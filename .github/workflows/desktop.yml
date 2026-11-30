@@ -34,9 +34,10 @@ jobs:
       - name: Point the app at the website
         shell: bash
         run: |
+          # desktop/config.json holds the site address; an APP_URL repository variable overrides it
           URL="${{ vars.APP_URL }}"
-          if [ -z "$URL" ]; then echo "Set the APP_URL repository variable (Settings → Secrets and variables → Actions → Variables) to your Render address."; exit 1; fi
-          echo "{ \"url\": \"$URL\" }" > config.json
+          if [ -n "$URL" ]; then echo "{ \"url\": \"$URL\" }" > config.json; fi
+          cat config.json
       - name: Set version
         shell: bash
         run: |

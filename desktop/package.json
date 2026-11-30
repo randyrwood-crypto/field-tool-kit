@@ -19,12 +19,57 @@
   "build": {
     "appId": "com.fieldtoolkit.desktop",
     "productName": "Field Tool Kit",
-    "files": ["main.js", "offline.html", "config.json", "build/icon.png"],
-    "directories": { "buildResources": "build", "output": "dist" },
-    "win": { "target": ["nsis"], "artifactName": "Field-Tool-Kit-Setup.${ext}" },
-    "nsis": { "oneClick": true, "perMachine": false, "createDesktopShortcut": true, "shortcutName": "Field Tool Kit" },
-    "mac": { "target": [{ "target": "dmg", "arch": ["universal"] }], "category": "public.app-category.business", "artifactName": "Field-Tool-Kit.${ext}" },
-    "linux": { "target": ["AppImage"], "artifactName": "Field-Tool-Kit.${ext}" },
-    "publish": [{ "provider": "github", "releaseType": "release" }]
+    "files": [
+      "main.js",
+      "offline.html",
+      "config.json",
+      "build/icon.png"
+    ],
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "Field-Tool-Kit-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "Field Tool Kit"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.business",
+      "artifactName": "Field-Tool-Kit.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "artifactName": "Field-Tool-Kit.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "randyrwood-crypto",
+        "repo": "field-tool-kit",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/randyrwood-crypto/field-tool-kit.git"
   }
 }

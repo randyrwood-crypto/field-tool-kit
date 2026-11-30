@@ -70,7 +70,7 @@ The site starts with one account: **Admin**. Its password is set privately in Re
 
 ### Desktop software (GitHub Actions)
 
-1. In GitHub, go to *Settings → Secrets and variables → Actions → Variables*. Add `APP_URL` = your Render address, for example `https://field-tool-kit.onrender.com`.
+1. `desktop/config.json` holds the site address (`https://field-tool-kit.onrender.com`). If the address changes, edit it there, or add an `APP_URL` repository variable in GitHub.
 2. Go to *Actions → Desktop app → Run workflow* and enter a version such as `1.0.0`. GitHub builds the Windows and Mac installers (about 10 minutes) and publishes them under *Releases*.
 3. Put the Releases link in Render as `DESKTOP_DOWNLOAD_URL`, for example `https://github.com/OWNER/field-tool-kit/releases/latest`. The site's **Get the app** page then shows a Download button.
 
