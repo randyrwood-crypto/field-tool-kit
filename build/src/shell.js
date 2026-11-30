@@ -40,7 +40,7 @@ const DemoApi = (() => {
     st = { users, nextId: users.length + 1, settings: { company: { name: 'Demo Well Services', logo: '', remit: ['Demo Well Services', 'P.O. Box 1000, Anytown, TX 75000'], disclaimer: 'THIS IS NOT AN INVOICE. SIGNATURE COPY ONLY. THIS COPY WILL BE RESUBMITTED WITH INVOICE FOR PAYMENT.' },
       districts: [{ name: 'East Texas', lines: ['East Texas Yard', '100 Industrial Blvd.', 'Anytown TX 75000'], taxRate: '8.25' }, { name: 'West Texas', lines: ['West Texas Yard', '200 County Rd. 100', 'Anytown TX 79700'], taxRate: '8.25' }] }, jobs: {} };
     const put = (data, owner, district) => { data.id = uid0(); data.gi.district = district; st.jobs[data.id] = { id: data.id, owner_id: owner, district, data, version: 1, updated_at: new Date().toISOString(), updated_by: owner }; };
-    const a = sampleJob(); delete a.sample; put(a, 5, 'East Texas');
+    const a = sampleJob(); delete a.sample; put(a, 5, 'East Texas'); st.jobs[a.id].crew = [6];   // C. Ortiz works nights on this one
     const b = sampleJob(); delete b.sample; Object.assign(b.gi, { customer: 'Rusk County Operating (sample)', lease: 'Henderson Unit', well: '7', ticket: '25-1191', start: '2025-12-12', end: '2025-12-13', daySup: 'C. Ortiz' }); put(b, 6, 'East Texas');
     const c = blankJob('Fishing'); Object.assign(c.gi, { customer: 'Permian Ridge Operating (sample)', address: '400 W. Illinois Ave.', cityState: 'Midland TX', zip: '79701', lease: 'Duck Pond', well: '4HM', county: 'Midland', state: 'TX', ticket: '124601', start: '2026-10-16', end: '2026-10-17', jobType: 'Fishing & Rental - Repairs and Maintenance Cased Hole', salesman: 'R. Wood', orderedBy: 'B. Gustus', daySup: 'B. Carter' });
     const L = (q, item, desc, min, add, d, tax, s = '2026-10-16', e = '2026-10-17') => ({ q, item, desc, po: '', min, add, start: s, stop: e, minDays: '1', addDays: add ? '1' : '0', d, tax });
@@ -61,14 +61,23 @@ const DemoApi = (() => {
   const pub = u => ({ id: u.id, username: u.username, name: u.name, role: u.role, district: u.district, must_change: !!u.must_change });
   const need = () => { const u = me(); if (!u) fail(401, 'Please sign in.'); return u; };
   const names = id => { const u = st.users.find(x => x.id === id); return u ? u.name + (u.active ? '' : ' (removed)') : 'Unassigned'; };
-  const out = (r, u) => { const s = jobSummary(r.data); return { id: r.id, owner_id: r.owner_id, owner_name: names(r.owner_id), district: r.district, customer: s.customer, well: s.well, ticket: s.ticket, start_date: s.start, job_type: s.jobType, amount: s.amount, version: r.version, updated_at: r.updated_at, updated_by_name: names(r.updated_by), can_edit: PERMS.canEditJob(u, r), can_delete: PERMS.canDeleteJob(u, r) }; };
+  const out = (r, u) => { const s = jobSummary(r.data); r.crew = r.crew || []; return { id: r.id, owner_id: r.owner_id, owner_name: names(r.owner_id), crew: r.crew.slice(), crew_names: r.crew.map(names), can_set_crew: PERMS.canSetCrew(u, r), district: r.district, customer: s.customer, well: s.well, ticket: s.ticket, start_date: s.start, job_type: s.jobType, amount: s.amount, version: r.version, updated_at: r.updated_at, updated_by_name: names(r.updated_by), can_edit: PERMS.canEditJob(u, r), can_delete: PERMS.canDeleteJob(u, r) }; };
   const clone = x => JSON.parse(JSON.stringify(x));
   function assign(u, body, cur) {
-    let ownerId = body.owner_id != null ? Number(body.owner_id) : (cur ? cur.owner_id : u.id); if (u.role === 'fts') ownerId = u.id;
+    let ownerId = body.owner_id != null ? Number(body.owner_id) : (cur ? cur.owner_id : u.id); if (u.role === 'fts') ownerId = cur ? cur.owner_id : u.id;
     const owner = st.users.find(x => x.id === ownerId && x.active);
-    const district = u.role === 'admin' ? String(body.district ?? cur?.district ?? owner?.district ?? '') : u.district;
+    const district = u.role === 'admin' ? String(body.district ?? cur?.district ?? owner?.district ?? '') : (cur && u.role === 'fts' ? cur.district : u.district);
     if (!(cur && cur.owner_id === ownerId && PERMS.same(cur.district, district)) && !PERMS.canAssign(u, owner || { id: ownerId, district }, district)) fail(403, 'You cannot assign the workbook to that tool hand or district.');
-    return { ownerId, district };
+    const was = cur ? (cur.crew || []) : []; let crew = was.filter(id => id !== ownerId);
+    if (Array.isArray(body.crew)) {
+      const want = [...new Set(body.crew.map(Number).filter(n => n > 0 && n !== ownerId))];
+      if (want.length !== was.length || want.some(id => !was.includes(id))) {
+        if (!PERMS.canSetCrew(u, cur || { owner_id: ownerId, district, crew: [] })) fail(403, 'You cannot change who is assigned to this workbook.');
+        for (const id of want.filter(id => !was.includes(id))) if (!PERMS.canBeOnCrew(u, st.users.find(x => x.id === id && x.active), district)) fail(403, 'Only supervisors and managers in this district can be assigned to the workbook.');
+      }
+      crew = want;
+    }
+    return { ownerId, district, crew };
   }
   return {
     async brand() { await load(); const c = st.settings.company || {}; return { name: c.name, logo: c.logo || '', logoW: c.logoW || 0, logoH: c.logoH || 0 }; },
@@ -89,10 +98,10 @@ const DemoApi = (() => {
     async listJobs() { const u = need(); return Object.values(st.jobs).filter(r => PERMS.canViewJob(u, r)).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map(r => out(r, u)); },
     async getJob(id) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); return { ...out(r, u), data: clone(r.data) }; },
     async createJob(b) { const u = need(); if (!PERMS.canCreateJob(u)) fail(403, 'Your account cannot create workbooks.'); const a = assign(u, b, null), data = clone(b.data); data.id = uid0(); data.gi.district = a.district;
-      st.jobs[data.id] = { id: data.id, owner_id: a.ownerId, district: a.district, data, version: 1, updated_at: new Date().toISOString(), updated_by: u.id }; persist(); return out(st.jobs[data.id], u); },
+      st.jobs[data.id] = { id: data.id, owner_id: a.ownerId, crew: a.crew, district: a.district, data, version: 1, updated_at: new Date().toISOString(), updated_by: u.id }; persist(); return out(st.jobs[data.id], u); },
     async saveJob(id, b) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); if (!PERMS.canEditJob(u, r)) fail(403, 'You can view and print this workbook but not change it.');
       if (Number(b.version) !== r.version) throw { status: 409, message: 'Someone else saved this workbook since you opened it.' };
-      const a = assign(u, b, r), data = clone(b.data); data.id = id; data.gi.district = a.district; Object.assign(r, { owner_id: a.ownerId, district: a.district, data, version: r.version + 1, updated_at: new Date().toISOString(), updated_by: u.id }); persist(); return out(r, u); },
+      const a = assign(u, b, r), data = clone(b.data); data.id = id; data.gi.district = a.district; Object.assign(r, { owner_id: a.ownerId, crew: a.crew, district: a.district, data, version: r.version + 1, updated_at: new Date().toISOString(), updated_by: u.id }); persist(); return out(r, u); },
     async deleteJob(id) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); if (!PERMS.canDeleteJob(u, r)) fail(403, 'Only a manager or admin can delete workbooks.'); delete st.jobs[id]; persist(); return { ok: true }; },
     reset() { try { localStorage.removeItem(KEY); sessionStorage.removeItem(SKEY); } catch (e) { } st = null; uid = null; }
   };
@@ -109,7 +118,8 @@ async function flush() {
   if (writing) { timer = setTimeout(flush, 500); return; }
   writing = true; dirty.clear();
   try {
-    const r = await API.saveJob(META.id, { data: J, version: META.version, owner_id: META.owner_id, district: J.gi.district });
+    const body = { data: J, version: META.version, district: J.gi.district }; if (META.ownerDirty) body.owner_id = META.owner_id; if (META.crewDirty) body.crew = META.crew;
+    const r = await API.saveJob(META.id, body); if (!r.pending) { delete META.ownerDirty; delete META.crewDirty; }
     META = { ...META, ...r, version: r.version ?? META.version }; status(r.pending ? (API.state().online ? 'Saved — uploading…' : 'Saved on this device') : 'All changes saved · ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
   } catch (e) {
     if (e.status === 401) return signedOut();
@@ -153,16 +163,17 @@ function newJob() {
   dlg.innerHTML = `<h2 style="margin-top:0">New workbook</h2>
     ${ME.role !== 'fts' ? `<div class="row" style="margin-bottom:10px"><div class="fld"><label for="nj-owner">Tool hand</label><select id="nj-owner">${ftsList.map(u => `<option value="${u.id}"${u.id === ME.id ? ' selected' : ''}>${H(u.name)} · ${H(roleName(u.role))}</option>`).join('')}</select></div>
       ${ME.role === 'admin' ? `<div class="fld"><label for="nj-dist">District</label><select id="nj-dist">${dists.map(d => `<option${PERMS.same(d, ME.district) ? ' selected' : ''}>${H(d)}</option>`).join('')}</select></div>` : ''}</div>` : ''}
+    ${ftsList.length > 1 || ME.role === 'fts' ? `<details class="njcrew"><summary>Add other supervisors (shift work)</summary><div class="crewlist">${USERS.filter(u => ['fts', 'manager'].includes(u.role) && !(ME.role === 'fts' && u.id === ME.id) && (ME.role === 'admin' || PERMS.same(u.district, ME.district))).map(u => `<label class="crewpick"><input type="checkbox" class="nj-crew" value="${u.id}"> ${H(u.name)}<small>${H(roleName(u.role))}</small></label>`).join('')}</div><p class="small muted" style="margin:6px 0 0">The lead tool hand is left off automatically. You can change this later in job setup.</p></details>` : ''}
     <p class="muted" style="margin:0 0 8px">Job type — switches on its usual forms; change them later in job setup.</p>
     <div class="chips" style="flex-direction:column">${Object.keys(PRESETS).map(p => `<button type="button" class="chip" data-np="${H(p)}" style="min-height:52px">${H(p)}<small>${PRESETS[p].map(k => MODS.find(m => m.k === k).n).join(' · ')}</small></button>`).join('')}</div>
     <div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-close>Cancel</button></div>`;
   dlg.showModal();
   dlg.onclick = async ev => { const t = ev.target.closest('[data-np],[data-close]'); if (!t) { if (ev.target === dlg) dlg.close(); return; }
-    const owner = $('#nj-owner')?.value, district = $('#nj-dist')?.value; dlg.close(); if (!t.dataset.np) return;
+    const owner = $('#nj-owner')?.value, district = $('#nj-dist')?.value, crewPick = [...dlg.querySelectorAll('.nj-crew:checked')].map(x => Number(x.value)); dlg.close(); if (!t.dataset.np) return;
     const data = blankJob(t.dataset.np), ow = USERS.find(u => String(u.id) === String(owner)) || ME;
     const dist = ME.role === 'admin' ? (district || ow.district) : ME.district;
     Object.assign(data.gi, { district: dist, daySup: ow.role === 'fts' ? ow.name : '' }); data.ft.taxRate = (SETTINGS.districts.find(d => PERMS.same(d.name, dist)) || {}).taxRate || '';
-    try { const r = await API.createJob({ data, owner_id: owner ? Number(owner) : ME.id, district: dist }); await openJob(r.id); $('#f-gi\\.customer')?.focus(); } catch (e) { toast(e.message); } };
+    try { const ownerN = owner ? Number(owner) : ME.id; const r = await API.createJob({ data, owner_id: ownerN, district: dist, crew: crewPick.filter(id => id !== ownerN) }); await openJob(r.id); $('#f-gi\\.customer')?.focus(); } catch (e) { toast(e.message); } };
 }
 async function importBackup(file) {
   try { const o = JSON.parse(await file.text()); const data = o.job || o; if (!data.gi || !data.mods) throw 0; delete data.sample;
@@ -182,25 +193,25 @@ SCR.login = () => `<div class="login"><div class="loginbox">
 
 function visibleJobs() {
   const q = DF.q.trim().toLowerCase();
-  return JOBS.filter(j => (!DF.fts || String(j.owner_id) === DF.fts) && (!DF.district || PERMS.same(j.district, DF.district)) && (!DF.customer || j.customer === DF.customer)
+  return JOBS.filter(j => (!DF.fts || String(j.owner_id) === DF.fts || (j.crew || []).map(String).includes(DF.fts)) && (!DF.district || PERMS.same(j.district, DF.district)) && (!DF.customer || j.customer === DF.customer)
     && (!DF.from || (j.start_date || '') >= DF.from) && (!DF.to || (j.start_date || '') <= DF.to)
     && (!q || [j.customer, j.well, j.ticket, j.owner_name, j.job_type, j.district].join(' ').toLowerCase().includes(q)));
 }
 SCR.dash = () => {
   const list = visibleJobs(), uniq = (a, f) => [...new Set(a.map(f).filter(Boolean))].sort((x, y) => x.localeCompare(y));
   const total = list.reduce((s, j) => s + (j.amount || 0), 0), month = today().slice(0, 7);
-  const fts = [...new Map(JOBS.map(j => [String(j.owner_id), j.owner_name])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  const fts = [...new Map(JOBS.flatMap(j => [[String(j.owner_id), j.owner_name], ...(j.crew || []).map((id, i) => [String(id), (j.crew_names || [])[i] || ''])]).filter(x => x[1])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const districtLocked = ME.role !== 'admin';
   const opt = (v, l, cur) => `<option value="${H(v)}"${String(cur) === String(v) ? ' selected' : ''}>${H(l)}</option>`;
   const grp = (arr, f) => { const m = new Map(); arr.forEach(x => { const k = f(x) || '—'; if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])); };
   const sumAmt = a => money(a.reduce((s, j) => s + (j.amount || 0), 0));
-  const row = j => `<tr><td><button type="button" class="linkbtn" data-sh="open" data-id="${H(j.id)}">${H(j.ticket || 'No ticket #')}</button>${j.needsDecision ? ' <span class="tag warn">Needs a decision</span>' : j.pending ? ' <span class="tag up">Not uploaded yet</span>' : ''}</td><td>${H(usDate(j.start_date))}</td><td class="hide-sm">${H(j.job_type || '')}</td><td class="n">${j.amount == null ? '' : money(j.amount)}</td>
+  const row = j => `<tr><td><button type="button" class="linkbtn" data-sh="open" data-id="${H(j.id)}">${H(j.ticket || 'No ticket #')}</button>${j.needsDecision ? ' <span class="tag warn">Needs a decision</span>' : j.pending ? ' <span class="tag up">Not uploaded yet</span>' : ''}${(j.crew || []).length ? `<div class="small muted">+ ${H((j.crew_names || []).join(', '))}</div>` : ''}${ME.role === 'fts' && j.owner_id !== ME.id ? ' <span class="tag">On crew</span>' : ''}</td><td>${H(usDate(j.start_date))}</td><td class="hide-sm">${H(j.job_type || '')}</td><td class="n">${j.amount == null ? '' : money(j.amount)}</td>
     <td class="small muted hide-sm">${H(new Date(j.updated_at).toLocaleDateString())} · ${H(j.updated_by_name || '')}</td>
     <td class="acts"><button type="button" class="btn sm" data-sh="open" data-id="${H(j.id)}">${j.can_edit ? 'Open' : 'View'}</button><button type="button" class="btn sm" data-sh="tpdf" data-id="${H(j.id)}" title="Field ticket PDF">Ticket PDF</button>${j.can_delete ? `<button type="button" class="btn sm danger ghost" data-sh="del" data-id="${H(j.id)}" aria-label="Delete workbook ${H(j.ticket || '')}">Delete</button>` : ''}</td></tr>`;
   const tree = grp(list, j => j.district).map(([d, a]) => `<details open class="g g1"><summary><b>${H(d)}</b><span>${a.length} workbook${a.length > 1 ? 's' : ''} · ${sumAmt(a)}</span></summary>
     ${grp(a, j => j.customer).map(([c, b]) => `<details open class="g g2"><summary><b>${H(c)}</b><span>${b.length} · ${sumAmt(b)}</span></summary>
       ${grp(b, j => j.well).map(([w, cc]) => `<details open class="g g3"><summary><b>${H(w)}</b><span>${cc.length}</span></summary>
-        ${grp(cc, j => j.owner_name).map(([o, dd]) => `<div class="g4"><div class="g4h">Tool hand: <b>${H(o)}</b></div><div class="scroll"><table class="grid dash jobs"><thead><tr><th>Ticket #</th><th>Start</th><th class="hide-sm">Job type</th><th class="n">Amount due</th><th class="hide-sm">Last saved</th><th></th></tr></thead><tbody>${dd.map(row).join('')}</tbody></table></div></div>`).join('')}
+        ${grp(cc, j => j.owner_name).map(([o, dd]) => `<div class="g4"><div class="g4h">Lead tool hand: <b>${H(o)}</b></div><div class="scroll"><table class="grid dash jobs"><thead><tr><th>Ticket #</th><th>Start</th><th class="hide-sm">Job type</th><th class="n">Amount due</th><th class="hide-sm">Last saved</th><th></th></tr></thead><tbody>${dd.map(row).join('')}</tbody></table></div></div>`).join('')}
       </details>`).join('')}</details>`).join('')}</details>`).join('');
   return `<div class="head"><div><h1>Workbooks</h1><p>${H(ME.name)} · ${H(roleName(ME.role))}${ME.district && ME.role !== 'admin' ? ' · ' + H(ME.district) + ' district' : ''}${['dispatcher', 'sales'].includes(ME.role) ? ' · view and print' : ''}</p></div>
     <div class="tiles"><div class="tile"><span>Workbooks</span><b>${list.length}</b></div><div class="tile"><span>Started this month</span><b>${list.filter(j => (j.start_date || '').startsWith(month)).length}</b></div><div class="tile"><span>Customers</span><b>${uniq(list, j => j.customer).length}</b></div><div class="tile k"><span>Ticket value</span><b>${money(total)}</b></div></div></div>
@@ -296,8 +307,21 @@ function assignPanel() {
   const owners = USERS.filter(u => u.id === ME.id || (u.role === 'fts' && (ME.role === 'admin' || PERMS.same(u.district, ME.district))));
   if (META && !owners.some(u => u.id === META.owner_id)) owners.unshift({ id: META.owner_id, name: META.owner_name, role: 'fts' });
   return `<div class="panel row assign"><div class="fld"><label for="as-dist">District</label><select id="as-dist" data-sh-assign="district"${ME.role === 'admin' && !RO ? '' : ' disabled'}>${(dists.some(d => PERMS.same(d, J.gi.district)) ? dists : [J.gi.district, ...dists]).filter(Boolean).map(d => `<option${PERMS.same(d, J.gi.district) ? ' selected' : ''}>${H(d)}</option>`).join('')}</select></div>
-    <div class="fld"><label for="as-owner">Tool hand</label><select id="as-owner" data-sh-assign="owner"${canReassign ? '' : ' disabled'}>${owners.map(u => `<option value="${u.id}"${u.id === META?.owner_id ? ' selected' : ''}>${H(u.name)}</option>`).join('')}</select></div>
-    <div class="small muted" style="align-self:center">Last saved ${META ? H(new Date(META.updated_at).toLocaleString()) + ' by ' + H(META.updated_by_name || '—') : ''}</div></div>`;
+    <div class="fld"><label for="as-owner">Lead tool hand</label><select id="as-owner" data-sh-assign="owner"${canReassign ? '' : ' disabled'}>${owners.map(u => `<option value="${u.id}"${u.id === META?.owner_id ? ' selected' : ''}>${H(u.name)}</option>`).join('')}</select></div>
+    <div class="small muted" style="align-self:center">Last saved ${META ? H(new Date(META.updated_at).toLocaleString()) + ' by ' + H(META.updated_by_name || '—') : ''}</div>
+    ${crewBox()}</div>`;
+}
+
+/* crew: other people assigned to this workbook (shift work, relief hands) */
+function crewBox() {
+  if (!META) return '';
+  const crew = META.crew || [], can = !RO && META.can_set_crew;
+  const pool = USERS.filter(u => ['fts', 'manager'].includes(u.role) && u.id !== META.owner_id && (ME.role === 'admin' || PERMS.same(u.district, J.gi.district)));
+  crew.forEach(id => { if (!pool.some(u => u.id === id)) pool.push({ id, name: (META.crew_names || [])[(META.crew || []).indexOf(id)] || 'Removed account', role: 'fts' }); });
+  const names = crew.map(id => (pool.find(u => u.id === id) || {}).name).filter(Boolean);
+  return `<div class="crew"><div class="crewhead"><b>Crew on this workbook</b><span class="small muted">${can ? 'Everyone ticked can open, edit and keep it offline — for shift work, relief hands and night supervisors.' : 'Set by the lead supervisor, a manager or an admin.'}</span></div>
+    ${can ? (pool.length ? `<div class="crewlist">${pool.sort((x, y) => x.name.localeCompare(y.name)).map(u => `<label class="crewpick"><input type="checkbox" data-crew="${u.id}"${crew.includes(u.id) ? ' checked' : ''}> ${H(u.name)}<small>${H(roleName(u.role))}</small></label>`).join('')}</div>` : '<span class="small muted">No other supervisors in this district yet.</span>')
+      : `<div class="small">${names.length ? H(names.join(', ')) : '<span class="muted">Only the lead tool hand.</span>'}</div>`}</div>`;
 }
 
 /* ----- shell events ----- */
@@ -357,7 +381,8 @@ document.addEventListener('change', async e => {
   const t = e.target;
   if (t.dataset.shRole) { try { await API.updateUser(t.dataset.shRole, { role: t.value }); toast('Role changed'); go('team'); } catch (x) { toast(x.message); go('team'); } return; }
   if (t.dataset.shAssign === 'district') { J.gi.district = t.value; if (!num(J.ft.taxRate)) J.ft.taxRate = (SETTINGS.districts.find(d => PERMS.same(d.name, t.value)) || {}).taxRate || ''; touch(); return; }
-  if (t.dataset.shAssign === 'owner') { META.owner_id = Number(t.value); META.owner_name = t.selectedOptions[0].textContent; touch(); return; }
+  if (t.dataset.shAssign === 'owner') { META.owner_id = Number(t.value); META.owner_name = t.selectedOptions[0].textContent; META.ownerDirty = true; META.crew = (META.crew || []).filter(id => id !== META.owner_id); touch(); renderJob(); return; }
+  if (t.dataset.crew) { const id = Number(t.dataset.crew); META.crew = (META.crew || []).filter(x => x !== id); if (t.checked) META.crew.push(id); META.crew_names = META.crew.map(x => (USERS.find(u => u.id === x) || {}).name || ''); META.crewDirty = true; touch(); return; }
 });
 /* logo upload: scaled down in the browser to at most 900 x 300 px */
 document.addEventListener('change', async e => {

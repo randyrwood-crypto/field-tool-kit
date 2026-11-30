@@ -32,13 +32,18 @@ All three use the same site and the same accounts. Updates reach everyone automa
 
 | Role | Sees | Edits workbooks | Deletes workbooks | Manages accounts |
 |---|---|---|---|---|
-| **FTS** (field tool supervisor) | Their own workbooks | Their own | No | No |
+| **FTS** (field tool supervisor) | Workbooks they lead or are on the crew of | Same | No | No |
 | **Dispatcher** | All workbooks in their district | No (view and print) | No | Adds and removes FTS accounts in their district |
 | **Sales** | All workbooks in their district | No (view and print) | No | Adds and removes FTS and Dispatcher accounts in their district |
 | **Manager** | All workbooks in their district | All in their district | In their district | Adds and removes FTS and Dispatcher accounts in their district |
 | **Admin** | Everything | Everything | Everything | Every account, every district, company settings |
 
 All of these rules are checked on the server, not just hidden in the page.
+
+**Crews (shift work).** Each workbook has a *lead tool hand* plus an optional *crew*: other supervisors (or managers) assigned to it, such as the night supervisor or a relief hand.
+- Everyone on the crew can open and edit the workbook, and it is kept on their devices for offline work.
+- The lead supervisor, a manager or an admin sets the crew from Job setup, or when creating the workbook. Crew members must be in the workbook's district.
+- Saving by a crew member never changes the lead. Removing someone from the crew takes the workbook off their dashboard.
 
 The site starts with one account: **Admin**. Its password is set privately in Render as `ADMIN_PASSWORD` and is never stored in GitHub. Sign-in names are not case-sensitive.
 

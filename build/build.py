@@ -27,6 +27,6 @@ open(os.path.join(PUB, 'sw.js'), 'w', encoding='utf-8').write(sw)
 if '--demo' in sys.argv:
     d = sys.argv[sys.argv.index('--demo') + 1]; os.makedirs(d, exist_ok=True)
     open(os.path.join(d, 'index.html'), 'w', encoding='utf-8').write(assemble('demo'))
-    for sub in ('lib', 'tools', 'fonts'):
+    for sub in ('lib', 'tools', 'fonts', 'icons'):
         if not os.path.exists(os.path.join(d, sub)): shutil.copytree(os.path.join(ROOT, 'public', sub), os.path.join(d, sub))
 print('built')

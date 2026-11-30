@@ -69,6 +69,22 @@ const { createApp, migrate } = require('../server/app');
   r = await ftsAa.put('/api/jobs/joffline12345').set(H).send({ data: off.data, version: 1 });
   ok(r.status === 409 && r.body.current && r.body.current.version === 2 && r.body.current.data.gi.customer === 'Cust Offline', 'stale upload gets the server copy back for merging');
   ok((await admin.delete('/api/jobs/joffline12345').set(H)).status === 200, 'clean up offline test workbook');
+
+  // crew: more than one supervisor on a workbook (shift work)
+  r = await ftsAa.post('/api/jobs').set(H).send({ ...job('Shift'), crew: [ftsB.id] }); const jS = r.body;
+  ok(r.status === 201 && jS.crew.length === 1 && jS.crew[0] === ftsB.id && jS.crew_names[0] === 'FTS B', 'lead FTS puts a district FTS on the crew');
+  r = await ftsBa.get('/api/jobs/' + jS.id); ok(r.status === 200 && r.body.can_edit && !r.body.can_delete && !r.body.can_set_crew, 'crew member can open and edit, not delete or change the crew');
+  const shiftData = r.body.data; shiftData.gi.rig = 'Night shift';
+  r = await ftsBa.put('/api/jobs/' + jS.id).set(H).send({ data: shiftData, version: r.body.version, owner_id: ftsB.id });
+  ok(r.status === 200 && r.body.owner_id === ftsA.id, 'crew member saves; the lead does not change');
+  ok((await ftsBa.put('/api/jobs/' + jS.id).set(H).send({ data: shiftData, version: r.body.version, crew: [] })).status === 403, 'crew member cannot change the crew');
+  ok((await ftsMa.get('/api/jobs/' + jS.id)).status === 404, 'FTS not on the crew cannot see it');
+  ok((await ftsAa.put('/api/jobs/' + jS.id).set(H).send({ data: shiftData, version: r.body.version, crew: [ftsB.id, ftsM.id] })).status === 403, 'lead cannot add a supervisor from another district');
+  ok((await dispatcher.put('/api/jobs/' + jS.id).set(H).send({ data: shiftData, version: r.body.version, crew: [] })).status === 403, 'dispatcher cannot change the crew');
+  r = await managerK.put('/api/jobs/' + jS.id).set(H).send({ data: shiftData, version: r.body.version, crew: [] }); ok(r.status === 200 && r.body.crew.length === 0, 'manager removes the crew member');
+  ok((await ftsBa.get('/api/jobs/' + jS.id)).status === 404, 'removed crew member loses access');
+  ok((await ftsBa.get('/api/jobs')).body.every(j => j.id !== jS.id), 'and it leaves their dashboard');
+  ok((await admin.delete('/api/jobs/' + jS.id).set(H)).status === 200, 'clean up crew test workbook');
   ok((await sales.post('/api/jobs').set(H).send(job('Nope'))).status === 403, 'sales cannot create');
   r = await ftsAa.post('/api/jobs').set(H).send(job('Steal', { owner_id: ftsB.id })); ok(r.status === 201 && r.body.owner_id === ftsA.id, 'FTS cannot create a workbook owned by someone else');
 

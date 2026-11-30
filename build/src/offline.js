@@ -64,7 +64,7 @@ const OfflineApi = (() => {
     } finally { syncing = false; await recount(); if (again) { again = false; schedule(300); } }
   }
   async function upload(rec) {
-    const body = { data: rec.data, owner_id: rec.meta.owner_id, district: rec.data.gi.district };
+    const body = { data: rec.data, district: rec.data.gi.district }; if (rec.isNew || rec.meta.ownerDirty) body.owner_id = rec.meta.owner_id; if (rec.isNew || rec.meta.crewDirty) body.crew = rec.meta.crew || [];
     if (rec.isNew) {
       const r = await http0('POST', '/api/jobs', body); setOnline(true);
       if (r.existed) return merge(rec, r);                       // an earlier upload already went through
@@ -80,7 +80,8 @@ const OfflineApi = (() => {
   async function settle(rec, meta, sent) {
     const cur = await jGet(rec.id) || rec;
     const changedSince = JSON.stringify(cur.data) !== JSON.stringify(sent);   // edited while uploading: upload again
-    const out = { ...cur, meta: { ...cur.meta, ...strip(meta) }, base: clone(sent), baseVersion: meta.version, isNew: false, dirty: changedSince, problem: '', conflict: null };
+    const keep = changedSince ? { ownerDirty: cur.meta.ownerDirty, crewDirty: cur.meta.crewDirty } : {};
+    const out = { ...cur, meta: { ...cur.meta, ...strip(meta), ownerDirty: undefined, crewDirty: undefined, ...keep }, base: clone(sent), baseVersion: meta.version, isNew: false, dirty: changedSince, problem: '', conflict: null };
     await jPut(out); hooks.synced(out); if (changedSince) again = true;
   }
   const strip = m => { const o = { ...m }; delete o.data; delete o.existed; return o; };
@@ -106,7 +107,7 @@ const OfflineApi = (() => {
     const local = Object.fromEntries((await jAll()).map(r => [r.id, r]));
     for (const j of list) {
       const rec = local[j.id];
-      const want = (j.owner_id === uid && j.can_edit) || rec;            // own workbooks, plus any opened on this device
+      const want = ((j.owner_id === uid || (j.crew || []).includes(uid)) && j.can_edit) || rec;   // own and crew workbooks, plus any opened on this device
       if (!want || (rec && (rec.dirty || rec.conflict))) continue;
       if (rec && rec.baseVersion === j.version) { if (JSON.stringify(rec.meta) !== JSON.stringify(j)) { rec.meta = { ...rec.meta, ...j }; await jPut(rec); } continue; }
       const full = await http0('GET', '/api/jobs/' + encodeURIComponent(j.id));
@@ -181,14 +182,17 @@ const OfflineApi = (() => {
     async createJob(b) {
       const me = await kvGet('me'), id = uid0(), data = clone(b.data); data.id = id; data.gi.district = b.district || data.gi.district;
       const owner = b.owner_id || uid, ou = ((await kvGet('users:' + uid)) || []).find(u => u.id === owner);
-      const meta = { id, owner_id: owner, owner_name: ou ? ou.name : me.user.name, district: data.gi.district, version: 0, updated_at: new Date().toISOString(), updated_by_name: me.user.name, can_edit: true, can_delete: false };
+      const crew = (b.crew || []).filter(x => x !== owner), users = (await kvGet('users:' + uid)) || [];
+      const meta = { id, owner_id: owner, owner_name: ou ? ou.name : me.user.name, crew, crew_names: crew.map(x => (users.find(u => u.id === x) || {}).name || ''), can_set_crew: true, district: data.gi.district, version: 0, updated_at: new Date().toISOString(), updated_by_name: me.user.name, can_edit: true, can_delete: false };
       const rec = { id, uid, data, base: null, baseVersion: 0, meta, dirty: true, isNew: true, localAt: Date.now() };
       await jPut(rec); await recount(); schedule(300);
       return summary(rec, meta);
     },
     async saveJob(id, b) {
       const rec = await jGet(id) || { id, uid, base: null, baseVersion: b.version, meta: {}, isNew: false };
-      rec.data = clone(b.data); rec.data.gi.district = b.district || rec.data.gi.district; rec.meta = { ...rec.meta, owner_id: b.owner_id ?? rec.meta.owner_id, district: rec.data.gi.district };
+      rec.data = clone(b.data); rec.data.gi.district = b.district || rec.data.gi.district; rec.meta = { ...rec.meta, district: rec.data.gi.district };
+      if (b.owner_id != null) rec.meta = { ...rec.meta, owner_id: b.owner_id, ownerDirty: true };
+      if (Array.isArray(b.crew)) rec.meta = { ...rec.meta, crew: b.crew.slice(), crewDirty: true };
       rec.dirty = true; rec.localAt = Date.now(); if (!rec.conflict) rec.problem = '';
       await jPut(rec); await recount(); schedule(online ? 1500 : 5000);
       return { ...rec.meta, version: rec.baseVersion, pending: true };

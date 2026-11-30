@@ -27,7 +27,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS jobs (
      id TEXT PRIMARY KEY, owner_id INTEGER, district TEXT NOT NULL DEFAULT '', customer TEXT, well TEXT, ticket TEXT,
      start_date TEXT, job_type TEXT, amount NUMERIC, data JSONB NOT NULL, version INTEGER NOT NULL DEFAULT 1,
-     created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_by INTEGER, created_by_client INTEGER)`
+     created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_by INTEGER, created_by_client INTEGER, crew JSONB NOT NULL DEFAULT '[]')`,
+  `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS crew JSONB NOT NULL DEFAULT '[]'`
 ];
 const DEFAULT_SETTINGS = {
   company: { name: 'Your Company', short: '', logo: '', logoW: 0, logoH: 0, remit: [], disclaimer: 'THIS IS NOT AN INVOICE. SIGNATURE COPY ONLY. THIS COPY WILL BE RESUBMITTED WITH INVOICE FOR PAYMENT.' },
@@ -185,19 +186,20 @@ function createApp(pool, opts = {}) {
   }));
 
   /* ---- workbooks ---- */
-  const nameOf = async ids => { if (!ids.length) return {}; const r = await q(`SELECT id, name, active FROM users`); return Object.fromEntries(r.rows.map(u => [u.id, u.active ? u.name : u.name + ' (removed)'])); };
-  const jobOut = (row, u, names) => ({ id: row.id, owner_id: row.owner_id, owner_name: names[row.owner_id] || 'Unassigned', district: row.district, customer: row.customer, well: row.well, ticket: row.ticket,
+  const nameOf = async () => { const r = await q(`SELECT id, name, active FROM users`); return Object.fromEntries(r.rows.map(u => [u.id, u.active ? u.name : u.name + ' (removed)'])); };
+  const crewOf = row => (Array.isArray(row.crew) ? row.crew : (typeof row.crew === 'string' ? JSON.parse(row.crew || '[]') : [])).map(Number);
+  const jobOut = (row, u, names) => ({ id: row.id, owner_id: row.owner_id, owner_name: names[row.owner_id] || 'Unassigned', crew: crewOf(row), crew_names: crewOf(row).map(id => names[id] || 'Removed account'), can_set_crew: P.canSetCrew(u, { ...row, crew: crewOf(row) }), district: row.district, customer: row.customer, well: row.well, ticket: row.ticket,
     start_date: row.start_date, job_type: row.job_type, amount: row.amount == null ? null : Number(row.amount), version: row.version, updated_at: row.updated_at, updated_by_name: names[row.updated_by] || '',
     can_edit: P.canEditJob(u, row), can_delete: P.canDeleteJob(u, row) });
   const summaryCols = (data, district) => { const s = C.jobSummary(data); return [s.customer, s.well, s.ticket, s.start, s.jobType, s.amount, district]; };
 
   app.get('/api/jobs', auth, wrap(async (req, res) => {
-    const rows = (await q(`SELECT id, owner_id, district, customer, well, ticket, start_date, job_type, amount, version, updated_at, updated_by FROM jobs ORDER BY updated_at DESC`)).rows.filter(r => P.canViewJob(req.user, r));
+    const rows = (await q(`SELECT id, owner_id, district, customer, well, ticket, start_date, job_type, amount, version, updated_at, updated_by, crew FROM jobs ORDER BY updated_at DESC`)).rows.map(r => ({ ...r, crew: crewOf(r) })).filter(r => P.canViewJob(req.user, r));
     const names = await nameOf(rows.flatMap(r => [r.owner_id, r.updated_by]).filter(Boolean));
     res.json(rows.map(r => jobOut(r, req.user, names)));
   }));
   app.get('/api/jobs/:id', auth, wrap(async (req, res) => {
-    const r = (await q(`SELECT * FROM jobs WHERE id = $1`, [req.params.id])).rows[0];
+    const r0 = (await q(`SELECT * FROM jobs WHERE id = $1`, [req.params.id])).rows[0], r = r0 && { ...r0, crew: crewOf(r0) };
     if (!r || !P.canViewJob(req.user, r)) return err(res, 404, 'Workbook not found.');
     const names = await nameOf([r.owner_id, r.updated_by].filter(Boolean));
     res.json({ ...jobOut(r, req.user, names), data: r.data });
@@ -205,12 +207,28 @@ function createApp(pool, opts = {}) {
   const resolveOwnerDistrict = async (req, body, current) => {
     const u = req.user;
     let ownerId = body.owner_id != null ? Number(body.owner_id) : (current ? current.owner_id : u.id);
-    if (u.role === 'fts') ownerId = u.id;
+    if (u.role === 'fts') ownerId = current ? current.owner_id : u.id;           // a supervisor never changes the lead (and never takes it over by saving)
     const owner = ownerId ? (await q(`SELECT * FROM users WHERE id = $1 AND active = true`, [ownerId])).rows[0] : null;
     if (ownerId && !owner && !(current && current.owner_id === ownerId)) return { error: 'That tool hand was not found.' };
-    let district = u.role === 'admin' ? String(body.district ?? current?.district ?? owner?.district ?? '').trim() : u.district;
+    let district = u.role === 'admin' ? String(body.district ?? current?.district ?? owner?.district ?? '').trim() : (current && u.role === 'fts' ? current.district : u.district);
     if (!(current && current.owner_id === ownerId && P.same(current.district, district)) && !P.canAssign(u, owner || { id: ownerId, district }, district)) return { error: 'You cannot assign the workbook to that tool hand or district.' };
-    return { ownerId, district };
+    /* crew: other people assigned to the workbook */
+    const was = current ? crewOf(current) : [];
+    let crew = was;
+    if (Array.isArray(body.crew)) {
+      const want = [...new Set(body.crew.map(Number).filter(n => Number.isInteger(n) && n > 0 && n !== ownerId))].slice(0, 30);
+      const changed = want.length !== was.length || want.some(id => !was.includes(id));
+      if (changed) {
+        if (!P.canSetCrew(u, current ? { ...current, crew: was } : { owner_id: ownerId, district, crew: [] })) return { error: 'You cannot change who is assigned to this workbook.' };
+        const added = want.filter(id => !was.includes(id));
+        if (added.length) {
+          const rows = (await q(`SELECT * FROM users WHERE active = true`)).rows;
+          for (const id of added) { const m = rows.find(x => x.id === id); if (!P.canBeOnCrew(u, m, district)) return { error: 'Only supervisors and managers in this district can be assigned to the workbook.' }; }
+        }
+      }
+      crew = want;
+    } else crew = was.filter(id => id !== ownerId);
+    return { ownerId, district, crew };
   };
   app.post('/api/jobs', auth, wrap(async (req, res) => {
     if (!P.canCreateJob(req.user)) return err(res, 403, 'Your account cannot create workbooks.');
@@ -226,13 +244,13 @@ function createApp(pool, opts = {}) {
     data.id = id; data.gi.district = a.district;
     if (JSON.stringify(data).length > 2.5e6) return err(res, 413, 'Workbook is too large.');
     const s = summaryCols(data, a.district);
-    const r = await q(`INSERT INTO jobs (id, owner_id, district, customer, well, ticket, start_date, job_type, amount, data, updated_by, created_by_client) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11) RETURNING *`,
-      [id, a.ownerId, a.district, s[0], s[1], s[2], s[3], s[4], s[5], JSON.stringify(data), req.user.id]);
+    const r = await q(`INSERT INTO jobs (id, owner_id, district, customer, well, ticket, start_date, job_type, amount, data, updated_by, created_by_client, crew) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11,$12) RETURNING *`,
+      [id, a.ownerId, a.district, s[0], s[1], s[2], s[3], s[4], s[5], JSON.stringify(data), req.user.id, JSON.stringify(a.crew)]);
     const names = await nameOf([a.ownerId, req.user.id]);
     res.status(201).json(jobOut(r.rows[0], req.user, names));
   }));
   app.put('/api/jobs/:id', auth, wrap(async (req, res) => {
-    const cur = (await q(`SELECT * FROM jobs WHERE id = $1`, [req.params.id])).rows[0];
+    const cur0 = (await q(`SELECT * FROM jobs WHERE id = $1`, [req.params.id])).rows[0], cur = cur0 && { ...cur0, crew: crewOf(cur0) };
     if (!cur || !P.canViewJob(req.user, cur)) return err(res, 404, 'Workbook not found.');
     if (!P.canEditJob(req.user, cur)) return err(res, 403, 'You can view and print this workbook but not change it.');
     const data = req.body?.data; if (!data || typeof data !== 'object' || !data.gi) return err(res, 400, 'Missing workbook data.');
@@ -242,14 +260,14 @@ function createApp(pool, opts = {}) {
     data.id = cur.id; data.gi.district = a.district;
     if (JSON.stringify(data).length > 2.5e6) return err(res, 413, 'Workbook is too large.');
     const s = summaryCols(data, a.district);
-    const r = await q(`UPDATE jobs SET owner_id = $1, district = $2, customer = $3, well = $4, ticket = $5, start_date = $6, job_type = $7, amount = $8, data = $9, version = version + 1, updated_at = now(), updated_by = $10
-      WHERE id = $11 AND version = $12 RETURNING *`, [a.ownerId, a.district, s[0], s[1], s[2], s[3], s[4], s[5], JSON.stringify(data), req.user.id, cur.id, cur.version]);
+    const r = await q(`UPDATE jobs SET owner_id = $1, district = $2, customer = $3, well = $4, ticket = $5, start_date = $6, job_type = $7, amount = $8, data = $9, version = version + 1, updated_at = now(), updated_by = $10, crew = $13
+      WHERE id = $11 AND version = $12 RETURNING *`, [a.ownerId, a.district, s[0], s[1], s[2], s[3], s[4], s[5], JSON.stringify(data), req.user.id, cur.id, cur.version, JSON.stringify(a.crew)]);
     if (!r.rows.length) return conflict((await q(`SELECT * FROM jobs WHERE id = $1`, [cur.id])).rows[0]);
     const names = await nameOf([a.ownerId, req.user.id]);
     res.json(jobOut(r.rows[0], req.user, names));
   }));
   app.delete('/api/jobs/:id', auth, wrap(async (req, res) => {
-    const cur = (await q(`SELECT * FROM jobs WHERE id = $1`, [req.params.id])).rows[0];
+    const cur0 = (await q(`SELECT * FROM jobs WHERE id = $1`, [req.params.id])).rows[0], cur = cur0 && { ...cur0, crew: crewOf(cur0) };
     if (!cur || !P.canViewJob(req.user, cur)) return err(res, 404, 'Workbook not found.');
     if (!P.canDeleteJob(req.user, cur)) return err(res, 403, 'Only a manager or admin can delete workbooks.');
     await q(`DELETE FROM jobs WHERE id = $1`, [cur.id]);

@@ -5,18 +5,20 @@
   const ROLE_NAMES = { fts: 'FTS (field tool supervisor)', dispatcher: 'Dispatcher', manager: 'Manager', sales: 'Sales', admin: 'Admin' };
   const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
-  /* Workbooks */
+  /* Workbooks. A workbook has a lead tool hand (owner_id) and an optional crew: other people assigned to it (shift work, relief hands). */
+  const crewIds = job => (Array.isArray(job && job.crew) ? job.crew : []).map(String);
+  const onCrew = (u, job) => !!u && !!job && (String(job.owner_id) === String(u.id) || crewIds(job).includes(String(u.id)));
   function canViewJob(u, job) {
     if (!u || !job) return false;
     if (u.role === 'admin') return true;
-    if (u.role === 'fts') return String(job.owner_id) === String(u.id);
+    if (onCrew(u, job)) return true;                                                                  // lead or crew, any role
     return ['dispatcher', 'manager', 'sales'].includes(u.role) && same(job.district, u.district);   // district only
   }
   function canEditJob(u, job) {
     if (!u || !job) return false;
     if (u.role === 'admin') return true;
     if (u.role === 'manager') return same(job.district, u.district);
-    if (u.role === 'fts') return String(job.owner_id) === String(u.id);
+    if (u.role === 'fts') return onCrew(u, job);
     return false;                                                                                     // dispatcher, sales: view and print only
   }
   const canCreateJob = u => !!u && ['fts', 'manager', 'admin'].includes(u.role);
@@ -27,6 +29,18 @@
     if (u.role === 'manager') return same(district, u.district) && (!ownerUser || same(ownerUser.district, u.district));
     if (u.role === 'fts') return String(ownerUser?.id) === String(u.id) && same(district, u.district);
     return false;
+  }
+  /* who may change a workbook's crew, and who may be put on it */
+  function canSetCrew(u, job) {
+    if (!u || !job) return false;
+    if (u.role === 'admin') return true;
+    if (u.role === 'manager') return same(job.district, u.district);
+    if (u.role === 'fts') return String(job.owner_id) === String(u.id);                              // the lead supervisor
+    return false;
+  }
+  function canBeOnCrew(u, member, district) {
+    if (!member || !['fts', 'manager'].includes(member.role)) return false;
+    return u.role === 'admin' || same(member.district, district);
   }
 
   /* Accounts */
@@ -41,5 +55,5 @@
   const canSeeUser = (u, target) => !!u && (u.role === 'admin' || String(u.id) === String(target.id) || same(target.district, u.district));
   const canEditSettings = u => !!u && u.role === 'admin';            // districts, company remit-to, tax rate
 
-  return { ROLES, ROLE_NAMES, canViewJob, canEditJob, canCreateJob, canDeleteJob, canAssign, manageableRoles, canSeeTeam, canManageUser, canSeeUser, canEditSettings, same };
+  return { ROLES, ROLE_NAMES, onCrew, crewIds, canSetCrew, canBeOnCrew, canViewJob, canEditJob, canCreateJob, canDeleteJob, canAssign, manageableRoles, canSeeTeam, canManageUser, canSeeUser, canEditSettings, same };
 });
