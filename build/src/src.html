@@ -252,7 +252,7 @@ const usDate = iso => iso ? (([y, m, d]) => `${+m}/${+d}/${y}`)(iso.split('-')) 
 const MODS = [
   { k: 'setup', n: 'Job setup', g: 'All jobs', always: 1 },
   { k: 'daily', n: 'Daily reports', g: 'Both', d: 'Job activity log and daily cost estimate, carried day to day (SDR / SP / CT sheets).' },
-  { k: 'ft', n: 'Field ticket', g: 'Both', d: 'Ticket lines with page totals and the ticket total, printed with the terms and conditions.' },
+  { k: 'ft', n: 'Field ticket', g: 'Both', d: 'Signature-page field ticket: line items, discounts, per-line tax and amount due; prints, PDF and Excel.' },
   { k: 'plugs', n: 'Plug milling', g: 'Drillout', d: 'Jointed-pipe plug and seat log with mill-time and WOB stats (Mill Data).' },
   { k: 'ct', n: 'CT milling', g: 'Drillout', d: 'Coiled-tubing plug log with stalls, sweeps and stats (CT Milling).' },
   { k: 'tally', n: 'Tubing tally', g: 'Both', d: 'Joint-by-joint tally: doubles, joints left, depth with KB and tools, capacities.' },
