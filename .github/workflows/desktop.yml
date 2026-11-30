@@ -1,0 +1,50 @@
+# Builds the desktop installers and publishes them as a GitHub Release.
+# Run it: GitHub → Actions → "Desktop app" → Run workflow (enter a version like 1.0.1),
+# or push a tag such as v1.0.1.
+name: Desktop app
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version number (e.g. 1.0.1)"
+        required: true
+        default: "1.0.0"
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Point the app at the website
+        shell: bash
+        run: |
+          URL="${{ vars.APP_URL }}"
+          if [ -z "$URL" ]; then echo "Set the APP_URL repository variable (Settings → Secrets and variables → Actions → Variables) to your Render address."; exit 1; fi
+          echo "{ \"url\": \"$URL\" }" > config.json
+      - name: Set version
+        shell: bash
+        run: |
+          V="${{ github.event.inputs.version }}"; [ -z "$V" ] && V="${GITHUB_REF_NAME#v}"
+          npm version "$V" --no-git-tag-version --allow-same-version
+      - run: npm install
+      - name: Build and publish
+        run: npx electron-builder --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"

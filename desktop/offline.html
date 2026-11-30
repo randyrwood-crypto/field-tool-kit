@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Field Tool Kit</title>
+<style>body{margin:0;font:16px/1.5 system-ui,Segoe UI,Arial,sans-serif;color:#1e293b;display:grid;place-items:center;min-height:100vh;background:#f6f7f9}
+.box{max-width:460px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:28px}h1{margin:0 0 8px;font-size:26px}
+button{background:#1E293B;color:#fff;border:0;border-radius:8px;padding:11px 18px;font-size:16px;cursor:pointer;margin-top:10px}</style></head>
+<body><div class="box"><h1>Can't reach Field Tool Kit</h1>
+<p>The first time you open the app it needs internet to sign in and copy itself onto this computer. After that it works with no signal.</p>
+<p>Connect to the internet and try again.</p><button id="retry">Try again</button></div>
+<script>const u = new URLSearchParams(location.search).get('url'); document.getElementById('retry').onclick = () => { if (u) location.href = u; };</script>
+</body></html>

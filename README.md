@@ -1,0 +1,124 @@
+# Field Tool Kit
+
+A web app for field service crews. It covers:
+
+- job setup and daily reports;
+- field tickets;
+- plug and CT milling logs;
+- tubing tallies and BHA drawings;
+- JSA, observations and comments.
+
+Every workbook is saved on the server. Tickets print, export to PDF, and export to Excel in a signature-page layout carrying your company's name and logo.
+
+**Works offline.** Supervisors install it on a laptop, tablet or phone. After the first sign-in it opens with no internet:
+
+- everything they enter is saved on the device;
+- it uploads by itself once they're back online, at the hotel, at home or at the yard.
+
+## Three ways to use it
+
+| | How people get it | Offline |
+|---|---|---|
+| **Website** | Open the Render address in Chrome, Edge or Safari | Yes, once opened on that device |
+| **Installed app** | On the site: **Get the app → Install app**. Adds a desktop or home-screen icon and its own window. On iPad/iPhone, use Share → Add to Home Screen in Safari. | Yes |
+| **Desktop software** | Download the installer from GitHub Releases (Windows `.exe`, Mac `.dmg`) | Yes |
+
+All three use the same site and the same accounts. Updates reach everyone automatically:
+
+- the website and installed app update the next time they're opened online;
+- the desktop software installs new GitHub releases by itself.
+
+## Who can do what
+
+| Role | Sees | Edits workbooks | Deletes workbooks | Manages accounts |
+|---|---|---|---|---|
+| **FTS** (field tool supervisor) | Their own workbooks | Their own | No | No |
+| **Dispatcher** | All workbooks in their district | No (view and print) | No | Adds and removes FTS accounts in their district |
+| **Sales** | All workbooks in their district | No (view and print) | No | Adds and removes FTS and Dispatcher accounts in their district |
+| **Manager** | All workbooks in their district | All in their district | In their district | Adds and removes FTS and Dispatcher accounts in their district |
+| **Admin** | Everything | Everything | Everything | Every account, every district, company settings |
+
+All of these rules are checked on the server, not just hidden in the page.
+
+The site starts with one account: **Admin**. Its password is set privately in Render as `ADMIN_PASSWORD` and is never stored in GitHub. Sign-in names are not case-sensitive.
+
+## How offline saving works
+
+- **Saving:** every change saves on the device immediately. The chip at the top shows "All uploaded", "Offline · 3 waiting" or "Uploading…". Click it to see what's waiting.
+- **New workbooks:** a supervisor can start a workbook with no signal. It uploads once and is never duplicated.
+- **Merging:** if a manager edits a workbook while the supervisor works on it offline, the two copies are merged section by section. For example, the manager's ticket change and the supervisor's daily report both survive.
+- **Clashes:** only when both changed the *same* section (job setup, ticket, tally, and so on) does the supervisor get asked "Mine or theirs?" for that section.
+- **Sign-in:** a device stays signed in for 30 days of no use, and it is renewed every time it connects. Removing an account or resetting its password locks that device out the next time it connects.
+- **Signing out:** with work not yet uploaded, the app warns first. That work stays on the device and uploads at the next sign-in.
+- **Needs internet:** the Team page, deleting workbooks, and opening a workbook that has never been opened on that device. A supervisor's own workbooks are kept on their device automatically.
+
+## Deploying (GitHub + Render)
+
+1. **GitHub:** this repository.
+2. **Render:**
+   1. Go to *New → Blueprint* and pick this repository.
+   2. Enter `ADMIN_PASSWORD` when asked.
+   3. Render creates the web service and the Postgres database from `render.yaml`.
+   4. Open the `https://…onrender.com` address and sign in as **Admin**.
+3. **Team page:** set the company name, logo, remit-to lines, districts and tax rates. Then add managers, who add their own FTS and dispatcher accounts.
+
+> **Free trial plans:** `render.yaml` uses Render's free plans.
+> - The site sleeps after 15 minutes idle, and the first visit after that takes about a minute.
+> - **Render deletes a free database after 30 days.**
+>
+> Before entering real tickets, change both `plan:` lines (`starter` for the web service, `basic-256mb` for the database) or change the plans in Render's dashboard.
+
+### Desktop software (GitHub Actions)
+
+1. In GitHub, go to *Settings → Secrets and variables → Actions → Variables*. Add `APP_URL` = your Render address, for example `https://field-tool-kit.onrender.com`.
+2. Go to *Actions → Desktop app → Run workflow* and enter a version such as `1.0.0`. GitHub builds the Windows and Mac installers (about 10 minutes) and publishes them under *Releases*.
+3. Put the Releases link in Render as `DESKTOP_DOWNLOAD_URL`, for example `https://github.com/OWNER/field-tool-kit/releases/latest`. The site's **Get the app** page then shows a Download button.
+
+For a new desktop version, run the workflow again with a higher number. Installed copies update themselves.
+
+The installers are not code-signed, so you'll see these warnings on first install:
+- **Windows:** "Windows protected your PC". Click *More info → Run anyway*.
+- **Mac:** right-click the app and choose *Open* the first time.
+
+Removing the warnings needs a code-signing certificate (Windows, about $100–400 a year) or an Apple Developer account ($99 a year).
+
+### Updating the site
+
+Push to GitHub and Render redeploys automatically.
+
+The page is built from `build/src`. After editing there, run `npm run build` to regenerate `public/index.html` and `public/sw.js`, then push.
+
+## Try it on your computer
+
+You need Node.js 18 or newer.
+
+```
+npm install
+npm run dev      # in-memory database, nothing kept; sign in as Admin / Admin1!
+npm test         # ticket math against a 33-line reference ticket + 75 server checks
+```
+
+Desktop app against your local server:
+
+```
+cd desktop && npm install && FTK_URL=http://localhost:3000 npm start
+```
+
+## Security notes
+
+- Passwords are stored only as bcrypt hashes.
+- Sign-in uses an httpOnly, secure cookie.
+- Sign-in attempts are rate-limited.
+- Data saved on a device stays in that browser or app's private storage until it is uploaded. A lost laptop with un-uploaded work loses that work, so upload when you can.
+- Back up the database from Render's dashboard. Each workbook can also be downloaded as a `.json` backup, PDF or Excel file.
+
+## Ticket math
+
+For each line:
+- **Subtotal** = qty × (minimum amount × min days + add'l amount × add'l days)
+- **Total** = subtotal less the line's discount %
+
+For the ticket:
+- **Subtotal** is the sum of the line totals.
+- **Tax** = the job's tax rate × the totals of lines marked *Tax*.
+- **Amount due** = subtotal + tax.

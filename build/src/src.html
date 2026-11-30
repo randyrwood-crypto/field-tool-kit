@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<link rel="icon" href="icons/favicon-32.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1E293B"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field Tool Kit</title>
+<style>@font-face{font-family:'Barlow';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/barlow-latin-400-normal.woff2) format('woff2')}@font-face{font-family:'Barlow';font-style:normal;font-weight:500;font-display:swap;src:url(fonts/barlow-latin-500-normal.woff2) format('woff2')}@font-face{font-family:'Barlow';font-style:normal;font-weight:600;font-display:swap;src:url(fonts/barlow-latin-600-normal.woff2) format('woff2')}@font-face{font-family:'Barlow';font-style:normal;font-weight:700;font-display:swap;src:url(fonts/barlow-latin-700-normal.woff2) format('woff2')}@font-face{font-family:'Barlow Condensed';font-style:normal;font-weight:600;font-display:swap;src:url(fonts/barlow-condensed-latin-600-normal.woff2) format('woff2')}@font-face{font-family:'Barlow Condensed';font-style:normal;font-weight:700;font-display:swap;src:url(fonts/barlow-condensed-latin-700-normal.woff2) format('woff2')}</style>
+<style>
+/* VOICE work tool for field hands and the office: plain, dense, fast to fill in on a tablet in the dog house
+   IDEA the paper field ticket and daily report, rebuilt: one job folder with a tab per form
+   PICTURE the live form itself, with the running totals and the BHA / milling graphics drawn from what is typed
+   COLOUR slate #1E293B bands, steel blue #60A5FA accent for the active tab and totals, white paper — neutral so any company's logo sits well on it
+   TYPE Barlow Condensed + Barlow
+   LAYOUT slate tab bar under a white logo strip; each form: title + total tiles across the top, then the form; one column on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121212);--ink:light-dark(#1a1a1a,#f1f1f1);--muted:light-dark(#5f5f5f,#a8a8a8);--panel:light-dark(#f4f4f2,#1c1c1c);--line:light-dark(#d6d6d6,#343434);--field:light-dark(#ffffff,#171717);--need:light-dark(#eef4fd,#172235);--k:#1E293B;--y:#60A5FA;--yd:light-dark(#1D4ED8,#93C5FD);--bad:light-dark(#b3261e,#ff8a80);--ok:light-dark(#1f7a3a,#7ddc98);--warn:light-dark(#a35c00,#ffc266)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;letter-spacing:-.01em;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,4vw,42px)}
+h2{font-size:24px;margin:28px 0 10px}
+h3{font-size:19px;margin:18px 0 8px}
+button,input,select,textarea{font:inherit;color:inherit}
+.top{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:10px max(3vw,16px);background:var(--bg);border-bottom:4px solid var(--y)}
+.plate{background:#fff;border-radius:6px;padding:4px 8px;display:flex;align-items:center}
+.plate img{height:44px;width:auto;max-width:220px;object-fit:contain;display:block}.plate[hidden]{display:none}
+.appname{font:700 20px/1 "Barlow Condensed",sans-serif}
+.appname small{display:block;font:500 13px Barlow,sans-serif;color:var(--muted);margin-top:3px}
+.jobbar{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.jobbar select{min-height:44px;max-width:320px;border:1px solid var(--line);border-radius:6px;background:var(--field);padding:0 10px}
+.status{font-size:13px;color:var(--muted);white-space:nowrap}
+.btn{min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--line);background:var(--field);cursor:pointer;font-weight:600}
+.btn:hover{border-color:var(--ink)}
+.btn.pri{background:var(--k);color:#fff;border-color:var(--k)}
+:root[data-theme=dark] .btn.pri{background:var(--y);color:#111;border-color:var(--y)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .btn.pri{background:var(--y);color:#111;border-color:var(--y)}}
+.btn.y{background:var(--y);color:#0b1220;border-color:#3B82F6}
+.btn.ghost{background:transparent}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px}
+.btn.danger{color:var(--bad)}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.tab:focus-visible{outline:3px solid var(--y);outline-offset:1px}
+nav.tabs{background:var(--k);display:flex;gap:2px;overflow-x:auto;padding:0 max(3vw,10px);scrollbar-width:thin}
+.tab{flex:none;color:#e9e9e9;text-decoration:none;padding:13px 14px 11px;font-weight:600;font-size:15px;border-bottom:3px solid transparent;white-space:nowrap}
+.tab:hover{color:#fff}
+.tab.on{color:var(--y);border-bottom-color:var(--y)}
+.tab .grp{display:block;font-size:11px;font-weight:500;color:#9a9a9a;line-height:1}
+main{max-width:1240px;margin:0 auto;padding:22px max(3vw,16px) 64px}
+.banner{background:var(--need);border:1px solid color-mix(in srgb,var(--y) 60%,var(--line));border-radius:8px;padding:10px 14px;margin-bottom:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:15px}
+.head{display:flex;gap:16px 24px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;margin-bottom:18px}
+.head p{margin:6px 0 0;color:var(--muted);max-width:60ch}
+.tiles{display:flex;gap:10px;flex-wrap:wrap}
+.tile{background:var(--panel);border-radius:8px;padding:10px 14px;min-width:130px;border-top:4px solid var(--line)}
+.tile.k{border-top-color:var(--y);background:var(--k);color:#fff}
+.tile b{display:block;font:700 clamp(22px,2.6vw,30px)/1.1 "Barlow Condensed",sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tile span{font-size:13px;color:inherit;opacity:.8}
+.panel{background:var(--panel);border-radius:10px;padding:16px;margin-bottom:16px}
+.cols2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.split{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}}
+.cols3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media(max-width:860px){.cols3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.cols2,.cols3{grid-template-columns:minmax(0,1fr)}}
+.sec{background:var(--k);color:var(--y);font:700 15px "Barlow Condensed",sans-serif;letter-spacing:.02em;padding:8px 12px;border-radius:6px 6px 0 0}
+.form{display:grid;grid-template-columns:minmax(120px,38%) minmax(0,1fr);border:1px solid var(--line);border-top:0;border-radius:0 0 6px 6px;overflow:hidden;background:var(--field)}
+.form label{background:var(--panel);font-size:14px;font-weight:600;padding:0 10px;display:flex;align-items:center;border-top:1px solid var(--line);min-height:44px}
+.form .f{border-top:1px solid var(--line);display:flex}
+.form .f input,.form .f select{border:0;border-radius:0;width:100%;min-height:44px;padding:0 10px;background:transparent}
+.form .sub{grid-column:1/-1;font:700 13px Barlow,sans-serif;padding:14px 10px 6px;border-top:1px solid var(--line);border-bottom:2px solid var(--y);background:var(--field)}
+input.blank,select.blank{background:var(--need)!important}
+.fld{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600}
+.fld input,.fld select,.fld textarea{min-height:44px;border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--field);font-weight:400;font-size:16px}
+.fld textarea{min-height:88px;resize:vertical}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.row>.fld{flex:1 1 160px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--field)}
+table.grid{border-collapse:collapse;width:100%;font-size:15px}
+.grid th{background:var(--k);color:#fff;font:600 13px/1.2 Barlow,sans-serif;text-align:left;padding:8px 6px;vertical-align:bottom;position:sticky;top:0}
+.grid th.n{text-align:right}
+.grid td{border-top:1px solid var(--line);padding:0;vertical-align:middle}
+.grid td input,.grid td select{width:100%;min-height:40px;border:0;background:transparent;padding:0 6px;font-size:16px}
+.grid td input.n{text-align:right;font-variant-numeric:tabular-nums}
+.grid td.calc{text-align:right;padding:0 8px;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;background:color-mix(in srgb,var(--panel) 70%,transparent)}
+.grid td.idx{color:var(--muted);text-align:right;padding:0 8px;font-size:13px;width:36px}
+.grid td.x{width:40px;text-align:center}
+.grid tfoot td{background:var(--panel);font-weight:700;padding:8px;text-align:right;white-space:nowrap}
+.grid tr:hover td{background:color-mix(in srgb,var(--y) 8%,transparent)}
+.del{width:36px;height:36px;border:0;background:transparent;color:var(--muted);font-size:20px;cursor:pointer;border-radius:6px}
+.del:hover{color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)}
+.add{margin-top:8px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.chip{min-height:40px;padding:4px 12px;border-radius:20px;border:1px solid var(--line);background:var(--field);cursor:pointer;font-size:14px;font-weight:600;line-height:1.1;text-align:left}
+.chip small{display:block;font-weight:500;color:var(--muted);font-size:12px}
+.chip.on{background:var(--k);color:var(--y);border-color:var(--k)}
+.chip.on small{color:#ddd}
+.mods{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px}
+.mod{display:flex;gap:10px;align-items:flex-start;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:12px;cursor:pointer;min-height:44px}
+.mod input{width:22px;height:22px;accent-color:#1D4ED8;margin:2px 0 0;flex:none}
+.mod b{display:block;font-size:15px}
+.mod span{font-size:13px;color:var(--muted)}
+.mod.on{border-color:var(--ink);box-shadow:inset 4px 0 0 var(--y)}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;background:var(--panel);color:var(--muted);margin-left:6px;vertical-align:2px}
+.bars{display:grid;gap:4px;font-size:13px}
+.bar{display:grid;grid-template-columns:5.5em minmax(0,1fr) 7.5em;gap:8px;align-items:center;cursor:pointer}
+.bar i{display:block;height:16px;background:var(--line);border-radius:3px;position:relative}
+.bar i em{position:absolute;inset:0 auto 0 0;background:var(--ink);border-radius:3px}
+.bar i u{position:absolute;inset:0 auto 0 0;background:var(--y);border-radius:3px}
+.bar.on{font-weight:700}
+.bar span:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.stat div{background:var(--field);padding:8px 10px}
+.stat span{display:block;font-size:12px;color:var(--muted)}
+.stat b{font:700 20px "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fig{position:relative;min-height:220px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig.auto{min-height:0}.fig.auto>svg{position:static;height:auto}
+.fig svg text{font-family:Barlow,sans-serif;fill:var(--ink)}
+.drawpanel,.drawpanel h3,.drawpanel p{color:#000}
+.drawpanel svg text{fill:#000}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.checks{display:grid;gap:2px}
+.checks label{display:flex;gap:10px;align-items:center;min-height:36px;font-size:15px;cursor:pointer}
+.checks input{width:20px;height:20px;accent-color:#1D4ED8}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{min-height:36px;padding:0 10px;border:0;background:var(--field);cursor:pointer;font-size:14px;font-weight:600}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.safe{background:var(--ok);color:#fff}
+.seg button.risk{background:var(--bad);color:#fff}
+.obsrow{display:grid;grid-template-columns:minmax(0,1.2fr) auto minmax(0,1fr);gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.obsrow p{margin:2px 0 0;font-size:13px;color:var(--muted)}
+.obsrow input{min-height:40px;border:1px solid var(--line);border-radius:6px;padding:0 8px;background:var(--field);width:100%}
+@media(max-width:640px){.obsrow{grid-template-columns:minmax(0,1fr) auto}.obsrow input{grid-column:1/-1}}
+.risk{display:inline-block;min-width:3em;text-align:center;border-radius:4px;padding:2px 6px;font-weight:700}
+.r1{background:#d8f0dc;color:#14532d}.r2{background:#fff1b8;color:#5c4400}.r3{background:#ffd0cc;color:#7f1d1d}
+.tc p{max-width:80ch;font-size:15px}
+.tc b{font-family:"Barlow Condensed",sans-serif;font-size:17px;margin-right:6px}
+dialog{border:0;border-radius:10px;padding:20px;max-width:min(520px,92vw);background:var(--bg);color:var(--ink);box-shadow:0 10px 40px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--k);color:#fff;padding:10px 16px;border-radius:8px;font-size:14px;z-index:9;display:none;max-width:92vw}
+.quick{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.quick .fld{flex:0 1 160px}
+.split2{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
+@media(max-width:1000px){.split2{grid-template-columns:minmax(0,1fr)}}
+.bhat td.dwgc{padding:2px 4px;width:64px}
+.dwg{width:56px;height:60px;border:1px dashed var(--line);border-radius:6px;background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:2px}
+.dwg img{width:100%;height:100%;object-fit:contain}
+.dwg span{font-size:11px;color:#666;line-height:1.1}
+.dwg:hover{border-color:var(--ink);border-style:solid}
+.bhat td.mv{white-space:nowrap;width:110px}
+.bhat td.mv .del{width:32px;font-size:15px}
+.bhat td.mv .del:disabled{opacity:.25;cursor:default}
+.bhat tfoot td{text-align:right}
+.emptyrow{padding:22px!important;text-align:center;color:var(--muted)}
+input.hl-red{color:var(--bad)!important;font-weight:700;background:color-mix(in srgb,var(--bad) 10%,transparent)!important}
+.stat div.bad{background:color-mix(in srgb,var(--bad) 16%,var(--field))}
+.stat div.warn{background:var(--need)}
+.drawpanel{position:sticky;top:12px;background:#fff;color:#1a1a1a;border:1px solid var(--line)}
+.drawpanel .seg button{background:#fff;color:#1a1a1a}
+.drawpanel .seg button.safe{background:#1a1a1a;color:#60A5FA}
+.string{margin-top:12px;max-height:calc(100vh - 120px);overflow-y:auto}
+.string .ws{display:grid;grid-template-columns:110px 1fr;align-items:end;height:34px}
+.string .ws i{display:block;width:18px;height:34px;margin:0 auto;background:linear-gradient(90deg,#8d8d8d,#d0d0d0 45%,#7a7a7a)}
+.string .ws span,.string .btm{font-size:12px;color:#555}
+.string .slot{display:grid;grid-template-columns:110px 1fr;align-items:center;height:var(--slot,74px)}
+.string .pic{display:flex;justify-content:center;align-items:center;height:var(--slot,74px);width:110px;overflow:hidden}
+.string .pic img{display:block;height:var(--slot,74px);max-width:110px}
+.string .pic img.fit{width:110px;object-fit:contain}
+.string .pic img.od{object-fit:fill}
+.string .noimg{height:var(--slot,74px)!important}
+.string .noimg{height:100%;background:repeating-linear-gradient(45deg,#ddd,#ddd 6px,#eee 6px,#eee 12px);border:1px solid #bbb}
+.string .lab{padding-left:8px;font-size:13px;line-height:1.25}
+.string .lab b{display:block}
+.string .lab span{color:#555;font-size:12px}
+.string .btm{text-align:left;padding:6px 0 0 4px;border-top:3px solid #60A5FA;margin-top:4px}
+.libdlg{max-width:min(1100px,96vw);width:96vw;max-height:92vh;padding:18px}
+.libhead{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.libcats .chip{font-size:13px;min-height:36px}
+.libgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;overflow-y:auto;max-height:58vh;padding:2px}
+.libitem{display:flex;flex-direction:column;align-items:center;gap:4px;border:1px solid var(--line);border-top:5px solid var(--c);border-radius:6px;background:#fff;color:#1a1a1a;padding:8px 6px;cursor:pointer;min-height:170px;text-align:center}
+.libitem:hover,.libitem:focus-visible{outline:3px solid var(--y);outline-offset:0}
+.libitem .li{height:108px;display:flex;align-items:center;justify-content:center}
+.libitem img{width:100px;height:108px;object-fit:contain}
+.libitem b{font-size:12px;line-height:1.2;font-weight:600}
+.libitem small{font-size:11px;color:#777}
+.tbar{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin:-8px 0 12px}
+.tbar span{margin-right:auto}
+.tbar select{min-height:36px;border:1px solid var(--line);border-radius:6px;background:var(--field);padding:0 8px;font-size:14px}
+.empty{padding:28px;text-align:center;color:var(--muted);border:2px dashed var(--line);border-radius:10px}
+footer{max-width:1240px;margin:0 auto;padding:0 max(3vw,16px) 30px;font-size:13px;color:var(--muted)}
+@media(max-width:600px){.top{gap:10px}.plate img{height:36px}.jobbar{margin-left:0;width:100%}.jobbar select{flex:1}.form{grid-template-columns:minmax(110px,42%) minmax(0,1fr)}.tile{min-width:0;flex:1 1 40%}}
+@media(prefers-reduced-motion:no-preference){.tile b{transition:color .3s}}
+.userbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.login{display:grid;place-items:center;min-height:60vh}.loginbox{width:min(440px,100%);background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;padding:26px}.loginbox h1{margin:0}
+.loginlogo{display:block;max-height:64px;max-width:260px;object-fit:contain;margin:0 0 14px}.err{color:#b3261e;min-height:1.2em;margin:8px 0}.demo{margin-top:18px;padding-top:14px;border-top:1px solid var(--line);font-size:14px}.demolist{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.demolist .chip{min-height:0;padding:6px 10px}
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.filters .fld{flex:1 1 150px}.filters .grow{flex:2 1 220px}
+details.g{border:1px solid var(--line);border-radius:10px;margin:0 0 10px;background:var(--card,#fff)}details.g>summary{cursor:pointer;padding:10px 14px;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;list-style:revert}details.g>summary span{color:var(--muted);font-size:13px}
+details.g1>summary{font-size:17px;border-left:6px solid #60A5FA;border-radius:10px}details.g2{margin:0 12px 10px}details.g3{margin:0 12px 10px;border-style:dashed}.g4{margin:0 12px 12px}.g4h{font-size:13px;color:var(--muted);margin:4px 0}
+table.dash td{vertical-align:middle}table.jobs{table-layout:fixed;min-width:640px}table.jobs th:nth-child(1){width:12%}table.jobs th:nth-child(2){width:11%}table.jobs th:nth-child(4){width:13%}table.jobs th:nth-child(5){width:17%}table.jobs th:last-child{width:250px}table.jobs td{overflow:hidden;text-overflow:ellipsis}@media(max-width:700px){table.jobs th:nth-child(1){width:26%}table.jobs th:nth-child(2){width:24%}table.jobs th:nth-child(4){width:24%}}table.dash td.acts{white-space:nowrap;text-align:right}table.dash .acts .btn{margin-left:4px}.linkbtn{background:none;border:0;padding:0;font:inherit;font-weight:700;color:inherit;text-decoration:underline;cursor:pointer}
+.assign{align-items:flex-end;margin-bottom:14px}.ro .grid .del,.ro .add{display:none}
+@media(max-width:700px){.hide-sm{display:none}}
+.grid input.chk,input.syncchip{border:1px solid var(--line);border-radius:999px;padding:6px 12px;font:600 13px Barlow,sans-serif;cursor:pointer;background:var(--card,#fff);color:inherit;display:inline-flex;align-items:center;gap:6px}
+.syncchip::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor}.syncchip.ok{color:#15803d}.syncchip.up{color:#1D4ED8}.syncchip.off{color:#9a6700}.syncchip.bad{color:#b3261e}.syncchip[hidden]{display:none}
+.tag.up{background:#dbeafe;color:#1e3a8a}.tag.warn{background:#fde2e1;color:#8c1d18}.plist{list-style:none;padding:0;margin:0 0 14px}.plist li{padding:8px 0;border-bottom:1px solid var(--line)}
+fieldset.pick{border:1px solid var(--line);border-radius:8px;margin:0 0 10px;padding:8px 12px;display:flex;gap:18px;flex-wrap:wrap}fieldset.pick legend{font-weight:700;padding:0 4px}fieldset.pick label{display:flex;gap:6px;align-items:center;min-height:32px}
+.chk{width:20px;height:20px;min-height:0;padding:0;margin:0 auto;display:block;accent-color:#1D4ED8}.tkgrid .grid{font-size:14px}.tkgrid .grid td input{padding-left:5px;padding-right:5px}.tkgrid .grid input[type=date]{font-size:13px}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="plate" id="brandplate" hidden></div>
+  <div class="appname">Field Tool Kit<small id="brandsub">Fishing · Drillout · Daily reports · Tickets · Tallies · Safety</small></div>
+  <div class="jobbar"><span class="status" id="status" aria-live="polite"></span><button type="button" class="syncchip" id="syncchip" data-sh="sync" hidden></button><nav class="userbar" id="userbar" aria-label="Account"></nav></div>
+</header>
+<nav class="tabs" id="tabs" aria-label="Forms"></nav>
+<main id="main"></main>
+<footer>Field Tool Kit — daily reports, field tickets, milling logs, tubing tallies, BHA drawings and safety forms.</footer>
+<dialog id="dlg"></dialog>
+<dialog id="lib" class="libdlg" aria-label="Tool drawing library"></dialog>
+<div class="toast" id="toast" role="status"></div>
+<input type="file" id="importfile" accept=".json,application/json" hidden>
+<script>
+/*PERMS*/
+</script>
+<script>
+/*CALC*/
+</script>
+<script>
+{
+const TC_RAW = /*TC*/;
+const tcList = () => TC_RAW.map(p => ({ n: p.n, t: p.t.replace(/\{COMPANY\}/g, (coName() || 'THE SERVICE COMPANY').toUpperCase()) }));
+const coInfo = () => (typeof SETTINGS !== 'undefined' && SETTINGS && SETTINGS.company) || {};
+const coName = () => coInfo().name && coInfo().name !== 'Your Company' ? coInfo().name : '';
+const logoUrl = () => coInfo().logo || '';
+const logoFmt = () => /^data:image\/jpeg/.test(logoUrl()) ? 'JPEG' : 'PNG';
+/* fit the company logo into a w x h box (points/pixels), keeping its shape */
+const logoFit = (w, h) => { const c = coInfo(), r = c.logoW && c.logoH ? c.logoW / c.logoH : 3; return r > w / h ? { w, h: w / r } : { w: h * r, h }; };
+const $ = s => document.querySelector(s);
+const H = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const f2 = (n, d = 2) => n == null || !Number.isFinite(n) ? '' : n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const f0 = n => f2(n, 0), f1 = n => f2(n, 1);
+const money = n => n == null || !Number.isFinite(n) ? '' : (n < 0 ? '-$' : '$') + f2(Math.abs(n));
+const getP = (o, p) => p.split('.').reduce((a, k) => a == null ? a : a[k], o);
+const setP = (o, p, v) => { const ks = p.split('.'); let a = o; for (let i = 0; i < ks.length - 1; i++) a = a[ks[i]] ?? (a[ks[i]] = /^\d+$/.test(ks[i + 1]) ? [] : {}); a[ks[ks.length - 1]] = v; };
+const uid = () => 'j' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const today = () => new Date().toISOString().slice(0, 10);
+const addDays = (iso, n) => { if (!iso) return ''; const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+const usDate = iso => iso ? (([y, m, d]) => `${+m}/${+d}/${y}`)(iso.split('-')) : '';
+
+/* ---------- modules ---------- */
+const MODS = [
+  { k: 'setup', n: 'Job setup', g: 'All jobs', always: 1 },
+  { k: 'daily', n: 'Daily reports', g: 'Both', d: 'Job activity log and daily cost estimate, carried day to day (SDR / SP / CT sheets).' },
+  { k: 'ft', n: 'Field ticket', g: 'Both', d: 'Ticket lines with page totals and the ticket total, printed with the terms and conditions.' },
+  { k: 'plugs', n: 'Plug milling', g: 'Drillout', d: 'Jointed-pipe plug and seat log with mill-time and WOB stats (Mill Data).' },
+  { k: 'ct', n: 'CT milling', g: 'Drillout', d: 'Coiled-tubing plug log with stalls, sweeps and stats (CT Milling).' },
+  { k: 'tally', n: 'Tubing tally', g: 'Both', d: 'Joint-by-joint tally: doubles, joints left, depth with KB and tools, capacities.' },
+  { k: 'bha', n: 'BHA', g: 'Both', d: 'BHA drawing sheet: pick tools from the 376-drawing library, stack them bottom-up, with depths, weights and clearance checks.' },
+  { k: 'jsa', n: 'JSA', g: 'Safety', d: 'Job safety analysis: PPE, site rules, job steps with L × E × C risk, sign-in.' },
+  { k: 'obs', n: 'Observation', g: 'Safety', d: 'BBS observation card: safe or at-risk behaviors with feedback.' },
+  { k: 'cmt', n: 'Comments', g: 'Safety', d: 'Comment card for tools left off, damaged equipment and the like.' },
+  { k: 'tc', n: 'Terms', g: 'Reference', always: 1 }
+];
+const PRESETS = {
+  'Fishing': ['daily', 'ft', 'tally', 'bha', 'jsa', 'obs', 'cmt'],
+  'Drillout — jointed pipe': ['daily', 'ft', 'plugs', 'tally', 'bha', 'jsa', 'obs', 'cmt'],
+  'Drillout — coiled tubing': ['daily', 'ft', 'ct', 'bha', 'jsa', 'obs', 'cmt']
+};
+const GI_L = [['customer', 'Customer name'], ['address', 'Address'], ['cityState', 'City & state'], ['zip', 'Zip code'], '#Company representative', ['dayCo', 'Day company man'], ['nightCo', 'Night company man'], ['coPhone', 'Company man phone'], ['coEmail', 'Company man email'], '#Well location', ['lease', 'Lease'], ['well', 'Well #'], ['county', 'County / parish'], ['city', 'City'], ['state', 'State'], ['field', 'Field']];
+const GI_R = [['ticket', 'Ticket number'], ['daySup', 'Day supervisor'], ['supPhone', 'Supervisor phone'], ['daySupEmail', 'Day supervisor email'], ['nightSup', 'Night supervisor'], ['nightSupEmail', 'Night supervisor email'], ['dispatcher', 'Dispatcher'], ['approvedBy', 'Approved by'], ['orderedBy', 'Ordered by'], ['start', 'Date started', 'date'], ['end', 'Date ended', 'date'], ['jobType', 'Job type'], ['salesman', 'Salesman'], ['shipVia', 'Shipped via'], ['rig', 'Rig name & no.'], ['afe', 'AFE / PO #'], ['workString', 'Work string'], ['collars', 'Drill collars'], ['hole', 'Hole / casing']];
+const PPE = ['Hard hat', 'Safety glasses', 'FR clothing', 'Safety shoes', 'Impact gloves', 'Cotton gloves', 'Ear plugs', 'Goggles / face shield', 'Apron / rubber gloves', 'Safety harness', 'Respirator'];
+const RULES = ['Rig announcement', 'Site orientation', 'Work permit', 'Rig alarms', 'Emergency action plan', 'H2S precautions', 'First aid', 'JSA review', 'Lock out / tag out', 'Fire fighting'];
+const TRAIN = ['H2S', 'First aid', 'Defensive driving', 'HAZCOM / GHS / SDS', 'Forklift driving', 'SafeLand / Rig Pass', 'Permit to work', 'Orientation', 'Energy isolation'];
+const OBS = [
+  ['1. Physical', [['1.1', 'Posture', 'Good posture standing, sitting, working: back straight, feet apart, eyes up.'], ['1.2', 'Lifting / lowering', 'Uses legs, back straight, weight close to body, knees bent.'], ['1.3', 'Line of fire', 'Positions body to avoid injury from moving hazards.'], ['1.4', 'Pinch points', 'Aware of and avoids pinch points; body parts kept out.'], ['1.5', 'Hand placement', 'Eyes on hands, aware of hand placement.'], ['1.6', 'Eyes on work', 'Watching where going and what doing.']]],
+  ['2. PPE', [['2.1', 'Head', 'Hard hat worn where hazards exist.'], ['2.2', 'Hand', 'Proper gloves; no rings, watches or jewelry.'], ['2.3', 'Eye / face', 'Proper eye and face protection for the task.'], ['2.4', 'Hearing', 'Hearing protection where the hazard exists.'], ['2.5', 'Fall', 'Protected from falling objects and falls from height (harness).'], ['2.6', 'Foot', 'Proper safety-toed shoes.'], ['2.7', 'Respiratory', 'Respiratory protection used when required.'], ['2.8', 'FRC', 'Proper FRC worn when the hazard exists.'], ['2.9', 'H2S monitor', 'Has an H2S monitor, maintained and worn properly.']]],
+  ['3. Documentation', [['3.1', 'Pre-job inspection', 'Physically conducts the pre-job inspection.'], ['3.2', 'JSA', 'Conducts a thorough JSA and briefs at the tailgate meeting.'], ['3.3', 'Lockout / tagout', 'Uses proper LOTO procedures when required.'], ['3.4', 'Job procedures', 'Follows correct job procedures, no shortcuts.']]],
+  ['4. Equipment', [['4.1', 'Tools', 'Right tool for the job, used properly.'], ['4.2', 'Guards', 'Machine guards in place.'], ['4.3', 'Barriers', 'Barriers established around machine.'], ['4.4', 'Material handling', 'Proper slings and taglines; not under suspended loads.']]],
+  ['5. Environment', [['5.1', 'Housekeeping', 'Area clear of debris, trip hazards and trash.'], ['5.2', 'Spill / leak prevention', 'Equipment maintained, leaks repaired, drip cloths available.'], ['5.3', 'Walking surfaces', 'Clear of trip hazards.'], ['5.4', 'Working surfaces', 'Clean, items stored properly.']]],
+  ['6. Driving / parking', [['6.1', 'Seatbelt', 'In use when the vehicle is moving.'], ['6.2', 'Defensive driving', 'Gives right of way, watches other drivers.'], ['6.3', 'Parking (backed in)', 'Parks where it does not have to back out.'], ['6.4', 'Parking (wheel chocks)', 'Wheels chocked when the vehicle is left unattended.'], ['6.5', 'Posted speeds', 'Travels at posted speeds, adjusts for conditions.'], ['6.6', 'GOAL (get out and look)', 'Checks around the vehicle before moving.'], ['6.7', 'Spotter', 'Uses a spotter when parking equipment or backing in tight.']]]
+];
+const OBSQ = [['activity', 'What activity was observed?'], ['atRisk', 'What at-risk behavior or condition was observed?'], ['why', 'Why was it at risk? (ask the worker)'], ['how', 'Why was it performed this way?'], ['action', 'Action taken (how the at-risk could be prevented)']];
+
+/* ---------- job model ---------- */
+function blankJob(preset) {
+  const mods = {}; (PRESETS[preset] || PRESETS['Fishing']).forEach(k => mods[k] = true);
+  return { id: uid(), created: Date.now(), updated: Date.now(), preset: preset || 'Fishing', gi: { start: today() }, mods,
+    daily: { start: '', detail: preset && preset.startsWith('Drillout'), days: [{ date: today(), acts: [{}, {}, {}], costs: [{}, {}] }] },
+    ft: { v: 2, req: '', taxRate: '', lines: [{ start: today(), stop: today(), minDays: '1', addDays: '0' }] }, plugs: [{ n: '1' }], ct: [{ n: '1' }],
+    tally: { kb: '', totJts: '', pipe: {}, tools: [{}, {}], jts: [] },
+    bha: [newBha(1)],
+    jsa: { checks: {}, steps: [{}, {}, {}], crew: [{}, {}] }, obs: { items: {} }, cmt: [{ date: today() }] };
+}
+function sampleJob() {
+  const j = blankJob('Drillout — jointed pipe'); j.id = 'sample'; j.sample = true;
+  j.gi = { customer: 'Pinewood Energy Partners', address: '1200 N. Kilgore St.', cityState: 'Kilgore, TX', zip: '75662', dayCo: 'R. Delgado', nightCo: 'T. Harmon', coPhone: '903-555-0148', coEmail: 'rdelgado@example.com', lease: 'Smith Lease', well: '2H', county: 'Rusk', city: 'Overton', state: 'TX', field: 'East Texas', ticket: '25-1184', daySup: 'J. Wells', supPhone: '903-555-0122', daySupEmail: 'jwells@example.com', nightSup: 'C. Ortiz', nightSupEmail: 'cortiz@example.com', district: 'Kilgore', start: '2025-12-08', end: '', jobType: 'Plug drillout', salesman: 'R. Wood', shipVia: 'Company truck', rig: 'Workover Rig 14', afe: 'AFE-25-0417', workString: '2 3/8" 4.7# L-80 EUE', collars: 'None', hole: '5 1/2" 20# P-110' };
+  j.daily = { start: '', detail: true, days: [
+    { date: '2025-12-08', acts: [{ t: '06:00', txt: 'Safety meeting & JSA with rig crew. Rigged up power swivel, pump and flowback.' }, { t: '08:30', cp: '2,850', wp: '450', pr: '3.0', rr: '3.1', wob: '6', txt: 'RIH w/ 4 5/8" junk mill & motor. Tagged plug #1, began milling.' }, { t: '16:30', txt: 'Milled plugs 1–6. Pumped 10 bbl sweep. Shut in, secured well for night.' }],
+      costs: [{ sn: 'PS-210', desc: 'Power swivel — day rate', q: '1', p: '1850', d: '10' }, { sn: 'MTR-375', desc: '3 3/4" drilling motor', q: '1', p: '1400', d: '10' }, { sn: '', desc: 'Junk mill 4 5/8"', q: '1', p: '950', d: '' }, { sn: '', desc: 'Service supervisor', q: '1', p: '1350', d: '' }] },
+    { date: '2025-12-09', acts: [{ t: '06:00', txt: 'Safety meeting. Opened well, 400 psi.' }, { t: '07:00', cp: '2,900', wp: '380', pr: '3.0', rr: '3.0', wob: '7', txt: 'Continued milling plugs 7–12. Circulated bottoms up clean.' }, { t: '15:00', txt: 'POOH, laid down motor & mill. Rigged down.' }],
+      costs: [{ sn: 'PS-210', desc: 'Power swivel — day rate', q: '1', p: '1850', d: '10' }, { sn: 'MTR-375', desc: '3 3/4" drilling motor', q: '1', p: '1400', d: '10' }, { sn: '', desc: 'Service supervisor', q: '1', p: '1350', d: '' }, { sn: '', desc: 'Mileage', q: '180', p: '3.25', d: '' }] }] };
+  j.ft = { req: 'PO-55120', lines: [{ date: '2025-12-08', end: '2025-12-09', pn: 'PS-210', desc: 'Power swivel', q: '2', p: '1850', d: '10' }, { date: '2025-12-08', end: '2025-12-09', pn: 'MTR-375', desc: '3 3/4" drilling motor', q: '2', p: '1400', d: '10' }, { date: '2025-12-08', end: '2025-12-08', pn: 'JM-458', desc: 'Junk mill 4 5/8"', q: '1', p: '950', d: '' }, { date: '2025-12-08', end: '2025-12-09', pn: 'SUP', desc: 'Service supervisor', q: '2', p: '1350', d: '' }, { date: '2025-12-09', end: '2025-12-09', pn: 'MILE', desc: 'Mileage', q: '180', p: '3.25', d: '' }] };
+  const dts = [22, 18, 25, 31, 19, 27, 24, 35, 21, 26, 29, 23];
+  j.plugs = dts.map((dt, i) => ({ n: String(i + 1), time: ['08:52', '09:40', '10:31', '11:28', '12:37', '13:22', '07:18', '08:05', '09:12', '10:01', '10:59', '12:02'][i], tag: String(8420 + i * 205 + (i % 3)), dt: String(dt), set: String(8420 + i * 205), trq: String(1500 + (i * 37) % 400), cp: '2,880', wp: String(450 - i * 6), pr: '3.0', rr: '3.1', n2: '', wob: String(5 + (i % 4)), ri: String(41 + (i % 5)), pu: String(46 + (i % 6)), rpm: String(80 + (i % 3) * 5), jt: String(268 + i * 6), cm: i === 7 ? '10 bbl sweep' : '' }));
+  j.tally = { kb: '13.5', totJts: '320', pipe: { tbgOd: '2.375', tbgWt: '4.7', tbgId: '1.995', tbgGrade: 'L-80', tbgThread: 'EUE 8rd', csgOd: '5.5', csgWt: '20', csgId: '4.778', csgSet: '15,850', ohId: '' },
+    tools: [{ desc: '4 5/8" junk mill', len: '1.10' }, { desc: '3 3/4" drilling motor', len: '18.42' }, { desc: 'Dual flapper check', len: '1.86' }, { desc: 'Hydraulic disconnect', len: '1.52' }, { desc: 'X-over 2 3/8" EUE', len: '0.65' }],
+    jts: Array.from({ length: 48 }, (_, i) => ({ len: (31.6 + Math.sin(i * 1.7) * 0.9).toFixed(2), note: i === 0 ? 'First joint in hole' : '' })) };
+  j.bha = [{ v: 2, name: '1', run: '1', date: '2025-12-08', by: 'J. Wells', notes: 'Milling composite frac plugs. Motor flow range 2.5–3.5 bpm.', well: { hole: '', csgOd: '5.5', csgWt: '20', csgId: '4.778', mw: '8.4', bottom: '10677', tof: '', ws: '2 3/8" 4.7# L-80 EUE', wsConn: '2-3/8 EUE 8RD Pin', fish: 'Composite frac plugs' }, tools: [
+    { tid: 'T036', desc: 'Junk mill 4-5/8', sn: 'JM-458', od: '4.625', id: '', fnOd: '', fnLen: '', top: '2-3/8 REG Pin', bot: 'N/A', len: '1.10', rem: '' },
+    { tid: 'T325', desc: 'Mud motor 3-3/4', sn: 'MTR-375', od: '3.75', id: '', fnOd: '3.75', fnLen: '12', top: '2-3/8 PAC Box', bot: '2-3/8 REG Box', len: '18.42', rem: 'Flow 2.5–3.5 bpm' },
+    { tid: 'T274', desc: 'Dual flapper valve', sn: 'DFC-112', od: '3.125', id: '1.0', fnOd: '', fnLen: '', top: '2-3/8 PAC Box', bot: '2-3/8 PAC Pin', len: '1.86', rem: '' },
+    { tid: 'T234', desc: 'Hydraulic disconnect', sn: 'HD-204', od: '3.125', id: '0.75', fnOd: '2.25', fnLen: '10', top: '2-3/8 PAC Box', bot: '2-3/8 PAC Pin', len: '1.52', rem: '5/8" ball' },
+    { tid: 'T227', desc: 'Crossover sub', sn: '', od: '3.06', id: '1.5', fnOd: '', fnLen: '', top: '2-3/8 EUE 8RD Box', bot: '2-3/8 PAC Pin', len: '0.65', rem: 'To workstring' }] }];
+  j.jsa = { task: 'Plug drillout with power swivel', checks: { ppe: { 'Hard hat': 1, 'Safety glasses': 1, 'FR clothing': 1, 'Safety shoes': 1, 'Impact gloves': 1, 'Ear plugs': 1 }, rules: { 'Site orientation': 1, 'H2S precautions': 1, 'JSA review': 1 }, train: { 'H2S': 1, 'SafeLand / Rig Pass': 1 } },
+    steps: [{ step: 'Rig up power swivel and pump lines', haz: 'Suspended loads, pinch points', l: '2', e: '4', c: '3', ctl: 'Taglines, spotter, stay out from under load' }, { step: 'Mill plugs under pressure', haz: 'High pressure, flowback', l: '2', e: '4', c: '4', ctl: 'Pressure-tested iron, restricted zone, choke watch' }, { step: 'Pull and lay down BHA', haz: 'Line of fire, dropped tools', l: '3', e: '4', c: '2', ctl: 'Hands off, use tool catcher' }],
+    topic: 'Pressure safety and line of fire', disc: 'Reviewed restricted zone around the flowback iron.', crew: [{ co: 'Service co.', name: 'J. Wells' }, { co: 'Pinewood Energy', name: 'R. Delgado' }] };
+  j.obs = { observer: 'J. Wells', date: '2025-12-09', time: '10:15', worker: 'Crew', items: { '1.2': 'safe', '1.3': 'safe', '2.1': 'safe', '2.2': 'risk', '2.3': 'safe', '4.4': 'safe', '5.1': 'safe' }, notes: { '2.2': 'Hand with a ring on; removed after talk.' }, feedback: 'yes', topics: 'Jewelry and hand injuries' };
+  j.cmt = [{ date: '2025-12-09', ini: 'JW', txt: 'Left 2 crossovers on location with rig. Motor MTR-375 back to shop for redress.' }];
+  return j;
+}
+const jobName = j => [j.gi?.lease, j.gi?.well].filter(Boolean).join(' ') || j.gi?.customer || 'Untitled job';
+
+function editing() { const a = document.activeElement; return a && $('#main').contains(a) && a.matches('input,textarea,select'); }
+/*SHELL*/
+
+/* ---------- field helpers ---------- */
+const val = p => getP(J, p) ?? '';
+function inp(p, t = 'text', o = {}) {
+  const v = val(p), cls = [t === 'num' ? 'n' : '', o.need && v === '' ? 'blank' : ''].join(' ');
+  const ph = o.ph ? ` placeholder="${H(o.ph)}"` : '';
+  if (t === 'chk') return `<input type="checkbox" class="chk" data-p="${p}" id="${o.id || 'f-' + p}"${v === true ? ' checked' : ''} aria-label="${H(o.label || '')}">`;
+  if (t === 'area') return `<textarea data-p="${p}" id="${o.id || 'f-' + p}" rows="${o.rows || 3}"${ph}>${H(v)}</textarea>`;
+  if (t === 'sel') return `<select data-p="${p}" id="${o.id || 'f-' + p}" aria-label="${H(o.label || '')}">${o.opts.map(x => `<option${String(x) === String(v) ? ' selected' : ''}>${H(x)}</option>`).join('')}</select>`;
+  const type = (t === 'num' ? 'text" inputmode="decimal' : t) + (o.list ? `" list="${o.list}` : '');
+  return `<input data-p="${p}" id="${o.id || 'f-' + p}" type="${type}" value="${H(v)}" class="${cls}"${ph} aria-label="${H(o.label || '')}" autocomplete="off">`;
+}
+function fld(label, p, t, o = {}) { return `<div class="fld"><label for="f-${p}">${H(label)}</label>${inp(p, t, o)}</div>`; }
+/* editable table: cols = [{k,l,t:'text'|'num'|'time'|'date'|'sel',w,calc:true,opts}] ; outputs filled by calc() via data-o */
+function grid(path, cols, o = {}) {
+  const rows = val(path) || [];
+  const head = (o.num ? '<th class="n">#</th>' : '') + cols.map(c => `<th class="${c.t === 'num' || c.calc ? 'n' : ''}" style="${c.wide ? 'width:38%;' : ''}${c.w ? 'min-width:' + c.w : ''}">${c.l}</th>`).join('') + '<th aria-label="Remove"></th>';
+  const body = rows.map((r, i) => `<tr>${o.num ? `<td class="idx">${i + 1}</td>` : ''}${cols.map(c => c.calc ? `<td class="calc" data-o="${path}.${i}.${c.k}"></td>` : `<td>${inp(`${path}.${i}.${c.k}`, c.t || 'text', { label: c.l.replace(/<[^>]+>/g, '') + ' row ' + (i + 1), opts: c.opts })}</td>`).join('')}<td class="x"><button type="button" class="del" data-del="${path}.${i}" aria-label="Remove row ${i + 1}">×</button></td></tr>`).join('');
+  const foot = o.foot ? `<tfoot><tr><td colspan="${cols.length + (o.num ? 1 : 0) - 1}">${o.foot[0]}</td><td data-o="${o.foot[1]}"></td><td></td></tr></tfoot>` : '';
+  return `<div class="scroll"><table class="grid"><thead><tr>${head}</tr></thead><tbody>${body || ''}</tbody>${foot}</table></div>
+    <button type="button" class="btn sm add" data-add="${path}"${o.tpl ? ` data-tpl='${H(JSON.stringify(o.tpl))}'` : ''}>+ ${o.add || 'Add row'}</button>`;
+}
+const COST_COLS = [{ k: 'sn', l: 'Serial / part #', w: '7em' }, { k: 'desc', l: 'Tool description', w: '14em', wide: 1 }, { k: 'q', l: 'Qty', t: 'num', w: '4.5em' }, { k: 'p', l: 'Price ea.', t: 'num', w: '6.5em' }, { k: 'd', l: 'Disc. %', t: 'num', w: '4.5em' }, { k: 'tot', l: 'Total', calc: 1, w: '7em' }];
+
+/* ---------- views ---------- */
+const V = {};
+let outs = () => ({}), figs = [], post = null;
+
+V.setup = () => {
+  const giCol = (list, title) => `<div><div class="sec">${title}</div><div class="form">${list.map(x => typeof x === 'string' ? `<div class="sub">${H(x.slice(1))}</div>` : `<label for="f-gi.${x[0]}">${H(x[1])}</label><div class="f">${inp('gi.' + x[0], x[2] || 'text', { need: 1, label: x[1] })}</div>`).join('')}</div></div>`;
+  const opt = MODS.filter(m => !m.always);
+  return `${J.sample ? sampleBanner() : ''}${assignPanel()}
+  <div class="head"><div><h1>Job setup</h1><p>Enter the job once. It fills the header of every report, ticket, tally and JSA. Shaded fields are still blank.</p></div>
+   <div class="tiles"><div class="tile k"><span>Job</span><b>${H(jobName(J))}</b></div><div class="tile"><span>Ticket #</span><b>${H(J.gi.ticket || '—')}</b></div></div></div>
+  <div class="cols2">${giCol(GI_L, 'CUSTOMER & WELL')}${giCol(GI_R, 'JOB & CREW')}</div>
+  <h2>Forms for this job</h2>
+  <p class="muted" style="margin-top:-4px">Pick a job type to switch on its usual forms, then add or remove any form. Turning one off hides it but keeps what was entered.</p>
+  <div class="chips">${Object.keys(PRESETS).map(p => `<button type="button" class="chip${J.preset === p ? ' on' : ''}" data-preset="${H(p)}">${H(p)}</button>`).join('')}</div>
+  <div class="mods">${opt.map(m => `<label class="mod${J.mods[m.k] ? ' on' : ''}"><input type="checkbox" data-mod="${m.k}"${J.mods[m.k] ? ' checked' : ''}><div><b>${H(m.n)}<span class="tag">${H(m.g)}</span></b><span>${H(m.d)}</span></div></label>`).join('')}</div>
+  <h2>Reports & backup</h2>
+  <div class="row">
+    <button type="button" class="btn y" data-act="printall">Print whole job</button>
+    <button type="button" class="btn y" data-act="pdfall">Whole job PDF</button>
+    <button type="button" class="btn y" data-act="xlsx">Save as Excel workbook</button>
+    <button type="button" class="btn" data-act="backup">Download backup (.json)</button>
+    ${!RO && PERMS.canCreateJob(ME) ? '<button type="button" class="btn" data-act="dup">Copy as new workbook</button>' : ''}
+    ${META && META.can_delete ? '<button type="button" class="btn danger ghost" data-act="delete">Delete this workbook</button>' : ''}
+  </div>
+  <p class="small muted">Whole job = job info, every daily report, the field ticket with terms, milling logs, tally, BHA and safety forms, for the forms switched on. Each form tab also has its own Print and PDF buttons. Print downloads a page that opens straight to your printer dialog. The Excel workbook has a sheet per form with live formulas, so manual edits in the yellow cells recalculate.</p>`;
+};
+const sampleBanner = () => `<div class="banner"><b>Example job.</b> Filled with sample data so you can see every form working. Nothing here is saved. <button type="button" class="btn pri sm" data-act="new">Start a real job</button></div>`;
+
+V.daily = () => {
+  const days = J.daily.days; if (ui.day >= days.length) ui.day = days.length - 1;
+  const i = ui.day, d = days[i], tot = dailyTotals(J.daily), max = Math.max(...tot.map(t => t.acc), 1);
+  const det = J.daily.detail, src = J.mods.plugs ? 'plugs' : J.mods.ct ? 'ct' : null;
+  const acols = det ? [{ k: 't', l: 'Time', t: 'time', w: '6.5em' }, { k: 'cp', l: 'Circ psi', t: 'num', w: '5em' }, { k: 'wp', l: 'WH psi', t: 'num', w: '5em' }, { k: 'pr', l: 'Pump bpm', t: 'num', w: '4.5em' }, { k: 'rr', l: 'Return bpm', t: 'num', w: '4.5em' }, { k: 'n2', l: 'N2 scfm', t: 'num', w: '4.5em' }, { k: 'wob', l: 'WOB', t: 'num', w: '4em' }, { k: 'txt', l: 'Operations & remarks', w: '22em', wide: 1 }]
+    : [{ k: 't', l: 'Time', t: 'time', w: '6.5em' }, { k: 'txt', l: 'Job activity (record actual events)', w: '22em', wide: 1 }];
+  outs = () => { const o = {}; const t = dailyTotals(J.daily)[i]; (d.costs || []).forEach((c, r) => o[`daily.days.${i}.costs.${r}.tot`] = money(lineAmt(c))); o.today = money(t.today); o.prev = money(t.prev); o.acc = money(t.acc); o['d.today'] = money(t.today); return o; };
+  return `${J.sample ? sampleBanner() : ''}<div class="head"><div><h1>Daily report — day ${i + 1}</h1><p>${H(jobName(J))} · ${H(J.gi.customer || 'Customer not set')} · Rig ${H(J.gi.rig || '—')}</p></div>
+    <div class="tiles"><div class="tile"><span>Today’s estimate</span><b data-o="today"></b></div><div class="tile"><span>Previous total</span><b data-o="prev"></b></div><div class="tile k"><span>Total accumulated</span><b data-o="acc"></b></div></div></div>
+  <div class="cols2" style="align-items:start">
+   <div class="panel"><h3 style="margin-top:0">Days on this job</h3>
+    <div class="bars">${tot.map((t, k) => `<div class="bar${k === i ? ' on' : ''}" data-day="${k}" role="button" tabindex="0"><span>Day ${k + 1}<br><small class="muted">${H(usDate(days[k].date))}</small></span><i><u style="width:${(t.acc / max * 100).toFixed(1)}%"></u><em style="width:${(t.prev / max * 100).toFixed(1)}%"></em></i><span>${money(t.acc)}</span></div>`).join('')}</div>
+    <p class="small muted">Black = carried in from earlier days, yellow = added that day.</p>
+    <div class="row"><button type="button" class="btn sm" data-act="addday">+ Add day</button>${days.length > 1 ? `<button type="button" class="btn sm danger ghost" data-act="delday">Delete day ${i + 1}</button>` : ''}</div></div>
+   <div class="panel"><div class="row">${fld('Date', `daily.days.${i}.date`, 'date')}${fld('Report by', `daily.days.${i}.by`, 'text', { ph: J.gi.daySup || '' })}</div>
+    ${i === 0 ? `<div class="row" style="margin-top:10px">${fld('Previous totaled estimate (carried from earlier work)', 'daily.start', 'num', { ph: '0.00' })}</div>` : `<p class="small muted">Previous total is carried from day ${i}: ${money(tot[i].prev)}.</p>`}
+    <div class="checks" style="margin-top:10px"><label><input type="checkbox" data-flag="daily.detail"${det ? ' checked' : ''}> Show pressure, rate and WOB columns (drillout layout)</label></div></div>
+  </div>
+  <h2>Job activity</h2>${grid(`daily.days.${i}.acts`, acols, { add: 'Add activity line' })}
+  ${src ? `<div class="row" style="margin-top:10px;align-items:center"><span class="small muted">Add milled plugs from the ${src === 'plugs' ? 'plug milling' : 'CT milling'} log:</span><div class="fld" style="flex:0 1 7em"><label for="pfrom">From plug #</label><input id="pfrom" inputmode="numeric"></div><div class="fld" style="flex:0 1 7em"><label for="pto">To plug #</label><input id="pto" inputmode="numeric"></div><button type="button" class="btn sm" data-act="plugremarks" data-src="${src}">Add plug remarks</button></div>` : ''}
+  <h2>Daily cost estimate</h2>${grid(`daily.days.${i}.costs`, COST_COLS, { add: 'Add cost line', foot: ['Today’s estimated cost', 'd.today'] })}`;
+};
+
+/*TICKET*/
+function millView(kind) {
+  const isCt = kind === 'ct', path = isCt ? 'ct' : 'plugs';
+  const cols = isCt ? [{ k: 'n', l: 'Plug / seat #', w: '4.5em' }, { k: 'time', l: 'Tag time', t: 'time', w: '6.5em' }, { k: 'set', l: 'Plug set depth (ft)', t: 'num', w: '6.5em' }, { k: 'tag', l: 'Plug tag depth (ft)', t: 'num', w: '6.5em' }, { k: 'off', l: 'Difference', calc: 1, w: '5em' }, { k: 'dt', l: 'Drill time (min)', t: 'num', w: '5em' }, { k: 'desc', l: 'Plug / seat description', w: '9em' }, { k: 'cp', l: 'Circ psi', t: 'num', w: '5em' }, { k: 'ri', l: 'Run-in wt (lb)', t: 'num', w: '5.5em' }, { k: 'pu', l: 'Pick-up wt (lb)', t: 'num', w: '5.5em' }, { k: 'wp', l: 'WH psi', t: 'num', w: '5em' }, { k: 'pr', l: 'Pump bpm', t: 'num', w: '4.5em' }, { k: 'rr', l: 'Return bpm', t: 'num', w: '4.5em' }, { k: 'n2', l: 'N2 scfm', t: 'num', w: '4.5em' }, { k: 'wob', l: 'WOB', t: 'num', w: '4em' }, { k: 'stalls', l: 'Stalls', t: 'num', w: '4em' }, { k: 'sweep', l: 'Sweep (bbl)', t: 'num', w: '4.5em' }, { k: 'cm', l: 'Comments', w: '12em' }]
+    : [{ k: 'n', l: 'Plug / seat #', w: '4.5em' }, { k: 'time', l: 'Tag time', t: 'time', w: '6.5em' }, { k: 'tag', l: 'Tag depth (ft)', t: 'num', w: '6.5em' }, { k: 'dt', l: 'Drill time (min)', t: 'num', w: '5em' }, { k: 'set', l: 'Actual set depth (ft)', t: 'num', w: '6.5em' }, { k: 'off', l: 'Depth difference', calc: 1, w: '5em' }, { k: 'trq', l: 'Free swivel torque', t: 'num', w: '5.5em' }, { k: 'cp', l: 'Circ psi', t: 'num', w: '5em' }, { k: 'wp', l: 'WH psi', t: 'num', w: '5em' }, { k: 'pr', l: 'Pump bpm', t: 'num', w: '4.5em' }, { k: 'rr', l: 'Return bpm', t: 'num', w: '4.5em' }, { k: 'n2', l: 'N2 scfm', t: 'num', w: '4.5em' }, { k: 'wob', l: 'WOB', t: 'num', w: '4em' }, { k: 'ri', l: 'Run-in wt (lb)', t: 'num', w: '5.5em' }, { k: 'pu', l: 'Pick-up wt (lb)', t: 'num', w: '5.5em' }, { k: 'rpm', l: 'RPM', t: 'num', w: '4em' }, { k: 'jt', l: 'Tag joint #', t: 'num', w: '4.5em' }, { k: 'cm', l: 'Comments (motor serial, sweeps…)', w: '12em' }];
+  outs = () => {
+    const rows = J[path], s = isCt ? ctStats(rows) : plugStats(rows), o = {};
+    rows.forEach((r, i) => { const a = num(r.set), b = num(r.tag); o[`${path}.${i}.off`] = a != null && b != null ? f1(a - b) : ''; });
+    Object.assign(o, { cnt: String(s.count), tot: s.totDt == null ? '—' : f0(s.totDt) + ' min', avgDt: s.avgDt == null ? '—' : f1(s.avgDt) + ' min',
+      s_minDt: f0(s.minDt), s_maxDt: f0(s.maxDt), s_avgDt: f1(s.avgDt), s_avgOff: f2(s.avgOff), s_minWob: f1(s.minWob), s_maxWob: f1(s.maxWob), s_avgWob: f1(s.avgWob), s_avgRi: f1(s.avgRi), s_avgPu: f1(s.avgPu), s_avgRpm: f1(s.avgRpm), s_avgTrq: f0(s.avgTrq), s_totStalls: f0(s.totStalls) });
+    return o;
+  };
+  const S = [['minDt', 'Min mill time (min)'], ['maxDt', 'Max mill time (min)'], ['avgDt', 'Avg mill time (min)'], ['avgOff', 'Avg depth difference (ft)'], ['minWob', 'Min WOB'], ['maxWob', 'Max WOB'], ['avgWob', 'Avg WOB'], ['avgRi', 'Avg run-in wt'], ['avgPu', 'Avg pick-up wt']].concat(isCt ? [['totStalls', 'Total stalls']] : [['avgRpm', 'Avg RPM'], ['avgTrq', 'Avg free swivel torque']]);
+  figs.push({ id: 'millfig', draw: (s, W) => drawMill(s, W, J[path]) });
+  return `${J.sample ? sampleBanner() : ''}<div class="head"><div><h1>${isCt ? 'CT milling log' : 'Plug milling log'}</h1><p>${H(jobName(J))} · ${H(isCt ? (J.gi.workString || 'Coiled tubing') : (J.gi.workString || 'Work string not set'))} · ${H(J.gi.hole || '')}</p></div>
+   <div class="tiles"><div class="tile"><span>Plugs logged</span><b data-o="cnt"></b></div><div class="tile"><span>Total mill time</span><b data-o="tot"></b></div><div class="tile k"><span>Average per plug</span><b data-o="avgDt"></b></div></div></div>
+  <div class="cols2" style="align-items:stretch"><div class="panel"><h3 style="margin-top:0">Drill time by plug</h3><div class="fig" id="millfig"></div></div>
+   <div class="panel"><h3 style="margin-top:0">Job summary (all plugs)</h3><div class="stat">${S.map(([k, l]) => `<div><span>${l}</span><b data-o="s_${k}"></b></div>`).join('')}</div></div></div>
+  <h2>Plug log</h2>${grid(path, cols, { add: 'Add plug', tpl: 'nextplug' })}`;
+}
+V.plugs = () => millView('plugs');
+V.ct = () => millView('ct');
+function drawMill(s, W, rows) {
+  const H2 = s.clientHeight || 220, pts = rows.map(r => ({ n: r.n || '', v: num(r.dt) })).filter(p => p.v != null);
+  if (!pts.length) return `<text x="${W / 2}" y="${H2 / 2}" text-anchor="middle" class="muted" style="fill:var(--muted)">Drill times appear here as plugs are logged</text>`;
+  const L = 34, R = 10, T = 14, B = 26, max = Math.max(...pts.map(p => p.v)) * 1.12, bw = (W - L - R) / pts.length, y = v => T + (H2 - T - B) * (1 - v / max), a = avg(pts.map(p => p.v));
+  const step = Math.ceil(pts.length / Math.max(1, Math.floor((W - L - R) / 26)));
+  let g = `<line x1="${L}" x2="${W - R}" y1="${H2 - B}" y2="${H2 - B}" stroke="var(--line)"/>`;
+  [0, .5, 1].forEach(f => { const v = max / 1.12 * f; g += `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="12" style="fill:var(--muted)">${Math.round(v)}</text>`; });
+  pts.forEach((p, i) => { const x = L + i * bw; g += `<rect x="${x + bw * .15}" y="${y(p.v)}" width="${Math.max(bw * .7, 1)}" height="${H2 - B - y(p.v)}" fill="var(--ink)" rx="2"><title>Plug ${H(p.n)}: ${p.v} min</title></rect>`; if (i % step === 0) g += `<text x="${x + bw / 2}" y="${H2 - 8}" text-anchor="middle" font-size="12" style="fill:var(--muted)">${H(p.n)}</text>`; });
+  g += `<line x1="${L}" x2="${W - R}" y1="${y(a)}" y2="${y(a)}" stroke="#60A5FA" stroke-width="3"/><text x="${W - R}" y="${y(a) - 6}" text-anchor="end" font-size="13" font-weight="700" style="paint-order:stroke;stroke:var(--panel);stroke-width:4px">avg ${f1(a)} min</text>`;
+  return g;
+}
+
+V.tally = () => {
+  const t = J.tally;
+  outs = () => {
+    const c = tallyCalc(t), o = {};
+    c.rows.forEach((r, i) => { o[`tally.jts.${i}.jt`] = r ? String(r.jt) : ''; o[`tally.jts.${i}.left`] = r && r.left != null ? String(r.left) : ''; o[`tally.jts.${i}.tub`] = r ? f2(r.tub) : ''; o[`tally.jts.${i}.depth`] = r ? f2(r.depth) : ''; });
+    Object.assign(o, { joints: String(c.joints), tubingT: f2(c.tubing) + ' ft', tubing: f2(c.tubing), depth: f2(c.depth) + ' ft', tools: f2(c.tools), withTools: f2(c.withTools), avgJt: f2(c.avgJt), avgStand: f2(c.avgStand), left: num(t.totJts) != null ? String(num(t.totJts) - c.joints) : '—',
+      capTbg: f2(c.capTbg, 5), capCsg: f2(c.capCsg, 5), capOh: f2(c.capOh, 5), annCsg: f2(c.annCsg, 5), annOh: f2(c.annOh, 5),
+      volTbg: c.capTbg != null ? f1(c.capTbg * c.tubing) : '', volAnn: c.annCsg != null ? f1(c.annCsg * c.tubing) : '', 'tools.sum': f2(c.tools) });
+    return o;
+  };
+  const pf = (k, l, ph) => `<div class="fld"><label for="f-tally.pipe.${k}">${l}</label>${inp('tally.pipe.' + k, 'num', { ph })}</div>`;
+  return `${J.sample ? sampleBanner() : ''}<div class="head"><div><h1>Tubing tally</h1><p>${H(jobName(J))} · ${H(J.gi.county || '')}${J.gi.state ? ', ' + H(J.gi.state) : ''} · A length of 50 ft or more counts as a double (2 joints).</p></div>
+   <div class="tiles"><div class="tile"><span>Joints in</span><b data-o="joints"></b></div><div class="tile"><span>Joints left</span><b data-o="left"></b></div><div class="tile"><span>Tubing</span><b data-o="tubingT"></b></div><div class="tile k"><span>Depth (KB + tools + tubing)</span><b data-o="depth"></b></div></div></div>
+  <div class="cols2" style="align-items:start">
+   <div class="panel"><h3 style="margin-top:0">Pipe & hole</h3>
+    <div class="row">${pf('tbgOd', 'Tubing OD (in)')}${pf('tbgWt', 'Tubing #/ft')}${pf('tbgId', 'Tubing ID (in)')}</div>
+    <div class="row" style="margin-top:8px"><div class="fld"><label for="f-tally.pipe.tbgGrade">Grade</label>${inp('tally.pipe.tbgGrade')}</div><div class="fld"><label for="f-tally.pipe.tbgThread">Thread</label>${inp('tally.pipe.tbgThread')}</div>${pf('tbgStr', 'Jt strength (lb)')}</div>
+    <div class="row" style="margin-top:8px">${pf('csgOd', 'Casing OD (in)')}${pf('csgId', 'Casing ID (in)')}${pf('csgSet', 'Casing set @ (ft)')}</div>
+    <div class="row" style="margin-top:8px">${pf('ohId', 'Open hole size (in)')}<div class="fld"><label for="f-tally.kb">KB correction (ft)</label>${inp('tally.kb', 'num', { ph: '0' })}</div><div class="fld"><label for="f-tally.totJts">Total jts (for joints left)</label>${inp('tally.totJts', 'num')}</div></div>
+   </div>
+   <div class="panel"><h3 style="margin-top:0">Totals & capacities</h3><div class="stat">
+    <div><span>Total tubing (ft)</span><b data-o="tubing"></b></div><div><span>Tools / BHA (ft)</span><b data-o="tools"></b></div><div><span>Tubing + tools (ft)</span><b data-o="withTools"></b></div>
+    <div><span>Avg joint (ft)</span><b data-o="avgJt"></b></div><div><span>Avg stand (ft)</span><b data-o="avgStand"></b></div><div><span>Tubing cap. (bbl/ft)</span><b data-o="capTbg"></b></div>
+    <div><span>Casing cap. (bbl/ft)</span><b data-o="capCsg"></b></div><div><span>Open hole cap. (bbl/ft)</span><b data-o="capOh"></b></div><div><span>Annulus csg × tbg (bbl/ft)</span><b data-o="annCsg"></b></div>
+    <div><span>Annulus OH × tbg (bbl/ft)</span><b data-o="annOh"></b></div><div><span>Tubing volume (bbl)</span><b data-o="volTbg"></b></div><div><span>Annulus volume to EOT (bbl)</span><b data-o="volAnn"></b></div></div>
+    <p class="small muted">Capacity = (ID ÷ 12)² × 0.7854 × 0.1781 bbl/ft, the same formula as the tally sheet. Volumes use total tubing length.</p></div>
+  </div>
+  <h2>Tools / BHA in the string</h2>${grid('tally.tools', [{ k: 'desc', l: 'Tool', w: '16em' }, { k: 'len', l: 'Length (ft)', t: 'num', w: '6em' }], { add: 'Add tool', foot: ['Tools total', 'tools.sum'] })}
+  <h2>Joints</h2>
+  <div class="cols2 panel" style="align-items:start">
+   <div><div class="quick"><div class="fld" style="flex:1 1 220px"><label for="qlen">Quick add — one or several lengths</label><input id="qlen" inputmode="decimal" autocomplete="off" placeholder="31.62  31.48  63.10"></div><button type="button" class="btn pri" data-act="addjt">Add</button></div>
+    <p class="small muted">Separate lengths with spaces or commas and press Enter. In the table, Enter in a length cell jumps to the next joint and adds a row at the end.</p>
+    <div class="row"><button type="button" class="btn sm" data-act="blank10">+ 10 blank rows</button><button type="button" class="btn sm" data-act="blank20">+ 20 blank rows</button></div></div>
+   <div><div class="fld"><label for="bulk">Paste or type a batch — one joint per line, a note after the length is kept</label><textarea id="bulk" rows="5" placeholder="31.62&#10;31.48 tag&#10;63.10&#10;31.55, 31.60, 31.71"></textarea></div>
+    <div class="row" style="margin-top:8px;align-items:center"><button type="button" class="btn" data-act="bulk">Add batch</button><span class="small muted" id="bulkcount" aria-live="polite">Paste a column from the field book or a spreadsheet.</span></div></div>
+  </div>
+  ${grid('tally.jts', [{ k: 'len', l: 'Length (ft)', t: 'num', w: '6em' }, { k: 'jt', l: 'Joint #', calc: 1 }, { k: 'left', l: 'Jts left', calc: 1 }, { k: 'tub', l: 'Tubing total', calc: 1 }, { k: 'depth', l: 'Depth w/ KB + tools', calc: 1 }, { k: 'note', l: 'Notes (tag, KOP, 30°/60°/90°, TD)', w: '14em' }], { num: 1, add: 'Add blank row' })}`;
+};
+
+/*BHA*/
+
+V.jsa = () => {
+  const j = J.jsa;
+  outs = () => { const o = {}; let mx = 0; (j.steps || []).forEach((s, i) => { const r = riskOf(s); mx = Math.max(mx, r || 0); o[`jsa.steps.${i}.risk`] = r == null ? '' : r; }); o.maxRisk = mx ? String(mx) : '—'; o.nsteps = String((j.steps || []).filter(s => s.step).length); o.ncrew = String((j.crew || []).filter(c => c.name).length); return o; };
+  const cl = (key, list, title, other) => `<div><div class="sec">${title}</div><div class="panel" style="border-radius:0 0 8px 8px"><div class="checks">${list.map(x => `<label><input type="checkbox" data-flag="jsa.checks.${key}.${x}"${j.checks?.[key]?.[x] ? ' checked' : ''}> ${H(x)}</label>`).join('')}</div>${fld('Other', 'jsa.' + other)}</div></div>`;
+  const lec = ['', '1', '2', '3', '4', '5'];
+  return `${J.sample ? sampleBanner() : ''}<div class="head"><div><h1>Job safety analysis</h1><p>Safety meeting and JSA for ${H(jobName(J))}.</p></div>
+   <div class="tiles"><div class="tile"><span>Job steps</span><b data-o="nsteps"></b></div><div class="tile"><span>Signed in</span><b data-o="ncrew"></b></div><div class="tile k"><span>Highest risk (of 125)</span><b data-o="maxRisk"></b></div></div></div>
+  <div class="panel"><div class="row">${fld('Company name', 'jsa.co', 'text', { ph: J.gi.customer || '' })}${fld('Lease name', 'jsa.lease', 'text', { ph: jobName(J) })}${fld('Job task', 'jsa.task')}</div>
+   <div class="row" style="margin-top:8px">${fld('Date', 'jsa.date', 'date')}${fld('Service office', 'jsa.office', 'text', { ph: J.gi.district || '' })}${fld('Service rep', 'jsa.rep', 'text', { ph: J.gi.daySup || '' })}</div>
+   <p class="small muted" style="margin-bottom:0">Blank company, lease, office and rep fields print from job setup.</p></div>
+  <div class="cols3">${cl('ppe', PPE, 'PPE REQUIREMENTS', 'otherPpe')}${cl('rules', RULES, 'LOCATION RULES', 'otherRules')}${cl('train', TRAIN, 'HSE TRAINING', 'otherTrain')}</div>
+  <h2>Job steps, hazards and controls</h2>
+  <p class="small muted" style="margin-top:-4px">L likelihood 1 almost impossible → 5 almost certain · E exposure 1 annually → 5 continuous · C consequence 1 first aid → 5 fatality. Risk = L × E × C (1–125).</p>
+  ${grid('jsa.steps', [{ k: 'step', l: 'Detailed job step', w: '13em' }, { k: 'haz', l: 'Potential hazards', w: '12em' }, { k: 'l', l: 'L', t: 'sel', opts: lec, w: '3.5em' }, { k: 'e', l: 'E', t: 'sel', opts: lec, w: '3.5em' }, { k: 'c', l: 'C', t: 'sel', opts: lec, w: '3.5em' }, { k: 'risk', l: 'Risk', calc: 1 }, { k: 'ctl', l: 'Control measures (barriers, PPE, procedures, safety precautions)', w: '16em' }], { num: 1, add: 'Add job step' })}
+  <div class="cols2" style="margin-top:16px"><div class="panel">${fld('Safety meeting topic', 'jsa.topic')}<div style="height:8px"></div>${fld('Discussion / corrective actions taken', 'jsa.disc', 'area')}<div style="height:8px"></div>${fld('Additional comments', 'jsa.notes', 'area')}</div>
+   <div><h3 style="margin-top:0">Sign-in</h3>${grid('jsa.crew', [{ k: 'co', l: 'Company', w: '9em' }, { k: 'name', l: 'Name (signature)', w: '11em' }], { add: 'Add person' })}
+    <div class="row" style="margin-top:12px">${fld('JSA review date', 'jsa.revDate', 'date')}${fld('Review conducted by', 'jsa.revBy')}</div></div></div>`;
+};
+
+V.obs = () => {
+  const o = J.obs; o.items = o.items || {}; o.notes = o.notes || {};
+  outs = () => { const v = Object.values(o.items); return { safe: String(v.filter(x => x === 'safe').length), risk: String(v.filter(x => x === 'risk').length) }; };
+  return `${J.sample ? sampleBanner() : ''}<div class="head"><div><h1>BBS observation</h1><p>${H(jobName(J))} · ${H(J.gi.customer || '')}</p></div>
+   <div class="tiles"><div class="tile"><span>Safe</span><b data-o="safe"></b></div><div class="tile k"><span>At risk</span><b data-o="risk"></b></div></div></div>
+  <div class="panel"><div class="row">${fld('Observer', 'obs.observer')}${fld('Date', 'obs.date', 'date')}${fld('Time', 'obs.time', 'time')}${fld('Lease', 'obs.lease', 'text', { ph: jobName(J) })}${fld('Company', 'obs.company', 'text', { ph: J.gi.customer || '' })}</div>
+   <div class="row" style="margin-top:10px;align-items:center"><span class="small" style="font-weight:600">Worker observed</span><div class="seg">${['Employee', 'Contractor', 'Crew', 'Individual'].map(w => `<button type="button" data-set="obs.worker" data-v="${w}" class="${o.worker === w ? 'safe' : ''}">${w}</button>`).join('')}</div></div></div>
+  <div class="cols2" style="align-items:start"><div>${OBS.map(([cat, items]) => `<h3>${cat}</h3>${items.map(([n, l, d]) => `<div class="obsrow"><div><b>${n} ${H(l)}</b><p>${H(d)}</p></div><div class="seg"><button type="button" data-obs="${n}" data-v="safe" class="${o.items[n] === 'safe' ? 'safe' : ''}">Safe</button><button type="button" data-obs="${n}" data-v="risk" class="${o.items[n] === 'risk' ? 'risk' : ''}">At risk</button></div><input data-p="obs.notes.${n}" value="${H(o.notes[n] || '')}" placeholder="Feedback / comments" aria-label="Comments for ${H(l)}"></div>`).join('')}`).join('')}</div>
+   <div class="panel" style="position:sticky;top:12px">${OBSQ.map(([k, l]) => fld(l, 'obs.' + k, 'area', { rows: 2 })).join('<div style="height:8px"></div>')}
+    <div style="height:8px"></div>${fld('Comments', 'obs.comments', 'area', { rows: 2 })}
+    <div class="row" style="margin-top:10px;align-items:center"><span class="small" style="font-weight:600">Feedback given</span><div class="seg"><button type="button" data-set="obs.feedback" data-v="yes" class="${o.feedback === 'yes' ? 'safe' : ''}">Yes</button><button type="button" data-set="obs.feedback" data-v="no" class="${o.feedback === 'no' ? 'risk' : ''}">No</button></div></div>
+    <div style="height:8px"></div>${fld('Topics discussed', 'obs.topics')}</div></div>`;
+};
+
+V.cmt = () => { outs = () => ({ n: String(J.cmt.filter(c => c.txt).length) });
+  return `${J.sample ? sampleBanner() : ''}<div class="head"><div><h1>Comment card</h1><p>Tools left off, damaged equipment, anything the shop or office needs to know.</p></div><div class="tiles"><div class="tile k"><span>Comments</span><b data-o="n"></b></div></div></div>
+  ${grid('cmt', [{ k: 'date', l: 'Date', t: 'date', w: '9em' }, { k: 'ini', l: 'Tool hand initials', w: '6em' }, { k: 'txt', l: 'Comments', w: '22em', wide: 1 }], { add: 'Add comment', tpl: 'today' })}`; };
+
+V.tc = () => { outs = () => ({}); return `<div class="head"><div><h1>Standard terms and conditions</h1><p>Print or export from this tab. “The Company” is the name set by your admin.</p></div></div><div class="tc">${tcList().map(p => `<p>${p.n ? `<b>${H(p.n)}.</b>` : ''}${H(p.t)}</p>`).join('')}</div>`; };
+
+/* ---------- render ---------- */
+function toolbar() {
+  const m = MODS.find(x => x.k === view); let sc = '';
+  if (view === 'daily' && J.daily.days.length > 1) sc = `<select id="pscope" aria-label="What to print"><option value="one">Day ${ui.day + 1} only</option><option value="all">All ${J.daily.days.length} days</option></select>`;
+  if (view === 'bha' && J.bha.length > 1) sc = `<select id="pscope" aria-label="What to print"><option value="one">This BHA only</option><option value="all">All ${J.bha.length} BHAs</option></select>`;
+  return `<div class="tbar"><button type="button" class="btn sm ghost" data-sh="go" data-to="dash">‹ Dashboard</button><span class="small muted">${view === 'setup' ? 'General information' : H(m.n)}</span>${sc}<button type="button" class="btn sm" data-act="print">Print</button><button type="button" class="btn sm pri" data-act="pdf">Save as PDF</button><button type="button" class="btn sm" data-act="xlsx" title="Whole job as an Excel workbook with live formulas">Excel workbook</button></div>`;
+}
+let ros = [];
+function renderJob() {
+  if (!J) return;
+  const on = MODS.filter(m => m.always || J.mods[m.k]);
+  if (!on.some(m => m.k === view)) view = 'setup';
+  try { if (location.hash.slice(1) !== view) history.replaceState(null, '', '#' + view); } catch (e) { }
+  $('#tabs').innerHTML = on.map(m => `<a href="#${m.k}" class="tab${m.k === view ? ' on' : ''}" data-view="${m.k}"><span class="grp">${H(m.g)}</span>${H(m.n)}</a>`).join('');
+  ros.forEach(r => r.disconnect()); ros = []; figs = []; outs = () => ({}); post = null; (J.bha || []).forEach(migrateBha);
+  $('#main').innerHTML = toolbar() + V[view]();
+  calc();
+  for (const f of figs) {
+    const box = document.getElementById(f.id); if (!box) continue;
+    box.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" role="img"></svg>'; const s = box.firstChild;
+    const draw = () => { const W = box.clientWidth || 300; if (!f.auto) s.setAttribute('viewBox', `0 0 ${W} ${box.clientHeight || 220}`); s.innerHTML = f.draw(s, W); };
+    const ro = new ResizeObserver(draw); ro.observe(box); ros.push(ro); f.redraw = draw;
+  }
+  applyRO();
+}
+function calc() {
+  const o = outs();
+  document.querySelectorAll('[data-o]').forEach(el => { const k = el.dataset.o; if (k in o) { const v = o[k]; if (el.closest('td') && k.endsWith('.risk') && v !== '') { el.innerHTML = `<span class="risk ${v > 60 ? 'r3' : v > 25 ? 'r2' : 'r1'}">${H(v)}</span>`; } else el.textContent = v; } });
+  figs.forEach(f => f.redraw && f.redraw());
+  if (post) post();
+}
+
+/* ---------- events ---------- */
+const main = $('#main');
+main.addEventListener('input', e => {
+  const el = e.target, p = el.dataset.p;
+  if (el.id === 'bulk') { const l = parseJoints(el.value); $('#bulkcount').textContent = l.length ? `${l.length} joint${l.length > 1 ? 's' : ''} ready · ${f2(l.reduce((s, j) => s + num(j.len), 0))} ft · Ctrl+Enter adds them` : 'Paste a column from the field book or a spreadsheet.'; return; }
+  if (!p || RO) return;
+  setP(J, p, el.type === 'checkbox' ? el.checked : el.value); if (el.classList.contains('blank') && el.value) el.classList.remove('blank');
+  touch(); calc();
+});
+main.addEventListener('change', e => {
+  const el = e.target; if (RO) return;
+  if (el.dataset.mod) { J.mods[el.dataset.mod] = el.checked; J.preset = ''; touch(); render(); }
+  if (el.dataset.flag) { setP(J, el.dataset.flag, el.checked); touch(); if (el.dataset.flag === 'daily.detail') render(); else calc(); }
+  if (el.tagName === 'SELECT' && el.dataset.p) { touch(); calc(); }
+});
+main.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.id === 'qlen') { e.preventDefault(); addJoint(); return; }
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.id === 'bulk') { e.preventDefault(); addJoints(parseJoints(e.target.value), 'bulk'); return; }
+  const m = e.key === 'Enter' && /^tally\.jts\.(\d+)\.len$/.exec(e.target.dataset.p || '');
+  if (m) { e.preventDefault(); const nx = +m[1] + 1; if (nx >= J.tally.jts.length) { J.tally.jts.push({}); touch(); render(); } document.querySelector(`[data-p="tally.jts.${nx}.len"]`)?.focus(); return; }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.day) { e.preventDefault(); ui.day = +e.target.dataset.day; render(); }
+});
+/* parse joint lengths: "31.6 31.5, 63.1" -> three joints; "31.62 tag at 8,400" -> one joint with a note */
+function parseJoints(text) {
+  const out = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    const toks = line.split(/[\s,;\t]+/).filter(Boolean); if (!toks.length) continue;
+    if (toks.every(x => num(x) != null)) toks.forEach(x => out.push({ len: x }));
+    else { const k = toks.findIndex(x => num(x) != null); if (k < 0) continue; out.push({ len: toks[k], note: toks.slice(k + 1).join(' ') || toks.slice(0, k).join(' ') }); }
+  }
+  return out.filter(j => num(j.len) > 0);
+}
+function addJoints(list, focusId) {
+  if (!list.length) { toast('No lengths found'); return false; }
+  const jts = J.tally.jts; while (jts.length && num(jts[jts.length - 1].len) == null && !jts[jts.length - 1].note) jts.pop();
+  jts.push(...list); touch(); render(); document.getElementById(focusId)?.focus();
+  document.querySelector('.grid tbody tr:last-child')?.scrollIntoView({ block: 'nearest' });
+  toast(list.length === 1 ? `Joint added: ${f2(num(list[0].len))} ft` : `${list.length} joints added (${f2(list.reduce((s, j) => s + num(j.len), 0))} ft)`);
+  return true;
+}
+function addJoint() { const el = $('#qlen'); addJoints(parseJoints(el.value.replace(/\n/g, ' ')), 'qlen'); }
+main.addEventListener('click', async e => {
+  const b = e.target.closest('button,[data-day],[data-view]'); if (!b) return;
+  const d = b.dataset; if (RO && !(d.day || d.bha != null || RO_KEEP.has(d.act))) return;
+  if (d.add) { const arr = getP(J, d.add) || []; let row = {};
+    if (d.tpl) { const t = JSON.parse(d.tpl); if (t === 'today') row = { date: today() }; if (t === 'nextplug') row = { n: String((Math.max(0, ...arr.map(r => num(r.n) || 0))) + 1) }; }
+    if (d.add === 'ft.lines') row = { start: arr.at(-1)?.start || today(), stop: arr.at(-1)?.stop || arr.at(-1)?.start || today(), minDays: '1', addDays: '0', tax: !!arr.at(-1)?.tax };
+    arr.push(row); setP(J, d.add, arr); touch(); render();
+    const rows = document.querySelectorAll(`[data-p^="${d.add}.${arr.length - 1}."]`); rows[0]?.focus(); return; }
+  if (d.del) { const parts = d.del.split('.'), idx = +parts.pop(), arr = getP(J, parts.join('.')); arr.splice(idx, 1); touch(); render(); return; }
+  if (d.day) { ui.day = +d.day; render(); return; }
+  if (d.bha) { ui.bha = +d.bha; render(); return; }
+  if (d.pick) { openLib(d.pick); return; }
+  if (d.mv) { const t = J.bha[ui.bha].tools, k = +d.mv, n2 = k + +d.d; if (n2 < 0 || n2 >= t.length) return; [t[k], t[n2]] = [t[n2], t[k]]; touch(); render(); document.querySelector(`[data-mv="${n2}"][data-d="${d.d}"]`)?.focus(); return; }
+  if (d.btdel) { const t = J.bha[ui.bha].tools, k = +d.btdel; ask(`Remove item ${k + 1}${t[k].desc ? ' — ' + t[k].desc : ''}?`, 'Tools above it drop down so the string stays continuous.', 'Remove', () => { t.splice(k, 1); touch(); render(); }); return; }
+  if (d.dmode) { J.bhaDraw = d.dmode; touch(); render(); return; }
+  if (d.preset) { J.preset = d.preset; MODS.forEach(m => { if (!m.always) J.mods[m.k] = PRESETS[d.preset].includes(m.k); }); J.daily.detail = d.preset.startsWith('Drillout'); touch(); render(); toast(`${d.preset} forms switched on`); return; }
+  if (d.obs) { J.obs.items[d.obs] = J.obs.items[d.obs] === d.v ? undefined : d.v; if (!J.obs.items[d.obs]) delete J.obs.items[d.obs]; touch(); render(); return; }
+  if (d.set) { setP(J, d.set, getP(J, d.set) === d.v ? '' : d.v); touch(); render(); return; }
+  const a = d.act; if (!a) return;
+  if (a === 'addday') { const last = J.daily.days.at(-1); J.daily.days.push({ date: addDays(last?.date, 1) || today(), acts: [{}, {}, {}], costs: (last?.costs || []).filter(c => c.desc).map(c => ({ sn: c.sn, desc: c.desc, q: c.q, p: c.p, d: c.d })) }); ui.day = J.daily.days.length - 1; touch(); render(); toast('Day added — yesterday’s cost lines copied in; edit or remove them'); return; }
+  if (a === 'delday') { ask(`Delete day ${ui.day + 1}?`, 'Its activity and cost lines are removed and later days are renumbered. The running totals recalculate.', 'Delete day', () => { J.daily.days.splice(ui.day, 1); ui.day = Math.max(0, ui.day - 1); touch(); render(); }); return; }
+  if (a === 'plugremarks') { const src = d.src, from = num($('#pfrom').value), to = num($('#pto').value); const rows = J[src].filter(r => { const n = num(r.n); return n != null && (from == null || n >= from) && (to == null || n <= to) && (num(r.tag) != null || num(r.dt) != null); });
+    if (!rows.length) { toast('No logged plugs in that range'); return; }
+    const acts = J.daily.days[ui.day].acts; rows.forEach(r => acts.push({ t: r.time || '', cp: r.cp || '', wp: r.wp || '', pr: r.pr || '', rr: r.rr || '', n2: r.n2 || '', wob: r.wob || '', txt: src === 'plugs' ? `Tag plug #${r.n} @ ${r.tag || '?'} ft, gone in ${r.dt || '?'} minutes, joint #${r.jt || '?'}` : `Tag plug #${r.n} @ ${r.tag || '?'} ft, gone in ${r.dt || '?'} minutes, ${r.stalls || 0} stalls` }));
+    touch(); render(); toast(`${rows.length} plug remark${rows.length > 1 ? 's' : ''} added`); return; }
+  if (a === 'importcosts') { const lines = []; J.daily.days.forEach(day => (day.costs || []).filter(c => c.desc || num(c.q) != null).forEach(c => lines.push({ q: c.q, item: c.sn || '', desc: c.desc, po: '', min: c.p, add: '', start: day.date, stop: day.date, minDays: '1', addDays: '0', d: c.d, tax: false }))); if (!lines.length) { toast('No daily cost lines yet'); return; }
+    ask(`Copy ${lines.length} cost lines onto the ticket?`, 'They are added below the existing ticket lines, each dated with its report day.', 'Copy lines', () => { J.ft.lines = (J.ft.lines || []).filter(l => l.desc || num(l.q) != null || l.item).concat(lines); touch(); render(); }); return; }
+  if (a === 'addjt') { addJoint(); return; }
+  if (a === 'bulk') { addJoints(parseJoints($('#bulk').value), 'bulk'); return; }
+  if (a === 'blank10' || a === 'blank20') { const n = a === 'blank10' ? 10 : 20, start = J.tally.jts.length; for (let k = 0; k < n; k++) J.tally.jts.push({}); touch(); render(); document.querySelector(`[data-p="tally.jts.${start}.len"]`)?.focus(); return; }
+  if (a === 'addbha') { const prev = J.bha[ui.bha], nb = newBha(J.bha.length + 1); if (prev?.well) nb.well = { ...prev.well }; J.bha.push(nb); ui.bha = J.bha.length - 1; touch(); render(); toast('New BHA page — well info copied from the last one'); return; }
+  if (a === 'libadd') { openLib('add'); return; }
+  if (a === 'blanktool') { J.bha[ui.bha].tools.push({}); touch(); render(); document.querySelector(`[data-p="bha.${ui.bha}.tools.${J.bha[ui.bha].tools.length - 1}.desc"]`)?.focus(); return; }
+  if (a === 'delbha') { ask(`Delete BHA ${J.bha[ui.bha].name || ''}?`, 'This BHA page and its tool list are removed.', 'Delete', () => { J.bha.splice(ui.bha, 1); ui.bha = 0; touch(); render(); }); return; }
+  if (a === 'new') return newJob();
+  if (a === 'dup') { const c = structuredClone(J); delete c.sample; c.gi.ticket = ''; try { await flush(); const r = await API.createJob({ data: c, owner_id: META.owner_id, district: J.gi.district }); await openJob(r.id); toast('Copied as a new workbook — set its ticket number'); } catch (x) { toast(x.message); } return; }
+  if (a === 'delete') { ask(`Delete ${jobName(J)}?`, 'The workbook is removed for everyone. Download a backup first if you may need it.', 'Delete workbook', async () => { try { dirty.clear(); await API.deleteJob(META.id); toast('Workbook deleted'); go('dash'); } catch (x) { toast(x.message); } }); return; }
+  if (a === 'backup') return save(`${fileBase()}.json`, JSON.stringify({ app: 'field-tool-kit', v: 1, job: J }, null, 1));
+  if (a === 'import') { $('#importfile').click(); return; }
+  if (a === 'xlsx') {
+    b.disabled = true; status('Building Excel workbook…');
+    try { const buf = await buildXlsx(J); await save(`${fileBase()}.xlsx`, buf); }
+    catch (err) { toast('The workbook could not be built here (' + (err?.message || 'error') + ').'); }
+    finally { b.disabled = false; status(RO ? 'View only' : dirty.size ? 'Saving…' : 'All changes saved'); }
+    return; }
+  if (['print', 'pdf', 'printall', 'pdfall'].includes(a)) {
+    const all = a.endsWith('all'), sc = $('#pscope')?.value, opt = {};
+    const keys = all ? ['setup', ...MODS.filter(m => !m.always && J.mods[m.k]).map(m => m.k)] : [view];
+    if (!all && sc !== 'all') { if (view === 'daily') opt.day = ui.day; if (view === 'bha') opt.bha = ui.bha; }
+    const label = all ? 'Job' : (view === 'setup' ? 'General info' : MODS.find(m => m.k === view).n) + (opt.day != null ? ' day ' + (opt.day + 1) : '') + (opt.bha != null ? ' ' + (J.bha[opt.bha].name || 'BHA') : '');
+    if (keys.includes('bha')) await prepToolImages(J);
+    const title = `${jobName(J)}${J.gi.ticket ? ' · Ticket ' + J.gi.ticket : ''} · ${label}`, S = sections(J, keys, opt), name = `${fileBase()} - ${label}`.replace(/[^\w #.-]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (a.startsWith('print')) { await save(name + ' (print).html', htmlFrom(S, title, true), 'Open the downloaded file — it goes straight to the print dialog'); return; }
+    b.disabled = true; status('Building PDF…');
+    try { const buf = await buildPdf(S, title); await save(name + '.pdf', buf); }
+    catch (err) { toast('The PDF could not be built here (' + (err?.message || 'error') + '). Use Print instead.'); }
+    finally { b.disabled = false; status(RO ? 'View only' : dirty.size ? 'Saving…' : 'All changes saved'); }
+    return; }
+});
+document.addEventListener('click', e => { const t = e.target.closest('[data-view]'); if (t && J) { e.preventDefault(); view = t.dataset.view; render(); window.scrollTo({ top: 0 }); } });
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (J && MODS.some(m => m.k === h)) { view = h; render(); } });
+{
+  const lib = $('#lib');
+  lib.addEventListener('click', e => { const t = e.target.closest('[data-tool],[data-libcat],[data-libclose]'); if (!t) { if (e.target === lib) lib.close(); return; }
+    if (t.dataset.tool) pickTool(t.dataset.tool); else if ('libcat' in t.dataset) { libState.cat = t.dataset.libcat; lib.querySelectorAll('[data-libcat]').forEach(c => c.classList.toggle('on', c === t)); libGrid(); } else lib.close(); });
+  lib.addEventListener('input', e => { if (e.target.id === 'libq') { libState.q = e.target.value; libGrid(); } });
+  lib.addEventListener('change', e => { if (e.target.id === 'libkeep') libState.keep = e.target.checked; });
+}
+function ask(title, body, ok, fn) {
+  const dlg = $('#dlg');
+  dlg.innerHTML = `<h2 style="margin-top:0">${H(title)}</h2><p>${H(body)}</p><div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-close>Cancel</button><button type="button" class="btn pri" data-ok>${H(ok)}</button></div>`;
+  dlg.showModal(); dlg.onclick = ev => { if (ev.target.closest('[data-ok]')) { dlg.close(); fn(); } else if (ev.target.closest('[data-close]') || ev.target === dlg) dlg.close(); };
+}
+const fileBase = () => `${J.gi.ticket || 'Workbook'} ${jobName(J)}`.replace(/[^\w #.-]+/g, ' ').replace(/\s+/g, ' ').trim();
+async function save(name, data, note) {
+  if (MODE !== 'server' && !dl) { try { dl = await window.claude?.use?.('downloads'); } catch (e) { } }
+  if (dl) { try { await dl.save({ filename: name, data }); toast(note || 'Saved ' + name); } catch (e) { if (e?.code !== 'declined') toast('Could not save the file (' + (e?.code || 'error') + ')'); } return; }
+  const type = /\.pdf$/i.test(name) ? 'application/pdf' : /\.xlsx$/i.test(name) ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : /\.html$/i.test(name) ? 'text/html' : 'application/json';
+  if (/\(print\)\.html$/.test(name)) { const w = window.open('', '_blank'); if (w) { w.document.open(); w.document.write(data); w.document.close(); return; } }
+  const url = URL.createObjectURL(new Blob([data], { type })), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); toast(note && !/print/i.test(note) ? note : 'Downloaded ' + name);
+}
+
+/*OUTPUT*/
+
+/* ---------- boot ---------- */
+boot();
+}
+</script>
+</body>
+</html>

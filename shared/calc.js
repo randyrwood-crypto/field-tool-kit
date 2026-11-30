@@ -1,0 +1,119 @@
+/* Field Tool Kit — calculations (shared by the page and the test harness) */
+const num = v => { if (v === '' || v == null || v === false) return null; const n = +String(v).replace(/[,$%\s]/g, ''); return Number.isFinite(n) ? n : null; };
+const sum = a => a.reduce((s, x) => s + x, 0);
+const vals = (rows, k) => rows.map(r => num(r[k])).filter(v => v != null);
+const avg = a => a.length ? sum(a) / a.length : null;
+const mn = a => a.length ? Math.min(...a) : null;
+const mx = a => a.length ? Math.max(...a) : null;
+
+/* cost line: qty x price less discount (entered as a percent, 10 = 10%) — SDR / SP / CT / FT rows */
+const lineAmt = c => { const q = num(c.q), p = num(c.p); if (q == null || q <= 0 || p == null) return null; return q * p * (1 - (num(c.d) || 0) / 100); };
+
+/* daily reports: today, previous (carried), accumulated */
+function dailyTotals(daily) {
+  let prev = num(daily.start) || 0;
+  return (daily.days || []).map(d => {
+    const today = sum((d.costs || []).map(lineAmt).filter(v => v != null));
+    const r = { today, prev, acc: prev + today }; prev += today; return r;
+  });
+}
+
+/* field ticket: printed 20 lines a page, page totals + ticket total */
+function ticketTotals(ft, per = 20) {
+  const lines = ft.lines || [], pages = [];
+  for (let i = 0; i < Math.max(lines.length, 1); i += per) pages.push(sum(lines.slice(i, i + per).map(lineAmt).filter(v => v != null)));
+  return { pages, total: sum(pages) };
+}
+
+/* plug milling (jointed pipe) — Mill Data; offset = actual set - tag */
+function plugStats(rows) {
+  const off = rows.map(r => (num(r.set) != null && num(r.tag) != null) ? num(r.set) - num(r.tag) : null).filter(v => v != null);
+  const dt = vals(rows, 'dt'), wob = vals(rows, 'wob');
+  return { count: rows.filter(r => num(r.tag) != null || num(r.dt) != null).length, minDt: mn(dt), maxDt: mx(dt), avgDt: avg(dt), totDt: dt.length ? sum(dt) : null,
+    avgOff: avg(off), minWob: mn(wob), maxWob: mx(wob), avgWob: avg(wob), avgRi: avg(vals(rows, 'ri')), avgPu: avg(vals(rows, 'pu')),
+    avgRpm: avg(vals(rows, 'rpm')), avgTrq: avg(vals(rows, 'trq')) };
+}
+/* CT milling — offset = set depth - tag depth; stalls summed */
+function ctStats(rows) {
+  const s = plugStats(rows); const st = vals(rows, 'stalls');
+  return Object.assign(s, { totStalls: st.length ? sum(st) : null });
+}
+
+/* tubing tally — a length of 50 ft or more is a double (2 joints), as in the workbook */
+const cap = id => { const d = num(id); return d == null ? null : (d / 12) ** 2 * 0.7854 * 0.1781; };
+const annCap = (outerId, innerOd) => { const a = num(outerId), b = num(innerOd); return a == null || b == null ? null : ((a / 12) ** 2 * 0.7854 - (b / 12) ** 2 * 0.7854) * 0.1781; };
+function tallyCalc(t) {
+  const tools = sum((t.tools || []).map(x => num(x.len) || 0)), kb = num(t.kb) || 0, tot = num(t.totJts);
+  let n = 0, cum = 0, singles = [];
+  const rows = (t.jts || []).map(j => {
+    const L = num(j.len); if (L == null) return null;
+    n += L < 50 ? 1 : 2; cum += L;
+    return { jt: n, left: tot != null ? tot - n : null, tub: cum, withTools: tools + cum, depth: kb + tools + cum };
+  });
+  const p = t.pipe || {};
+  return { rows, joints: n, tubing: cum, tools, withTools: cum + tools, depth: kb + tools + cum,
+    avgJt: n ? cum / n : null, avgStand: n ? cum / (n / 2) : null,
+    capTbg: cap(p.tbgId), capCsg: cap(p.csgId), capOh: cap(p.ohId), annCsg: annCap(p.csgId, p.tbgOd), annOh: annCap(p.ohId, p.tbgOd) };
+}
+
+/* BHA — running length from the top tool down, total length */
+function bhaCalc(b) {
+  let cum = 0; const rows = (b.tools || []).map(x => { const L = num(x.len); if (L == null) return null; cum += L; return cum; });
+  return { rows, total: cum };
+}
+
+
+/* BHA drawing sheet — tools[0] is item 1, the BOTTOM of the string */
+const r2 = (x, d) => { const v = Number(Math.round(Math.abs(x).toPrecision(12) + 'e' + d) + 'e-' + d); return x < 0 ? -v : v; };   /* Excel-style ROUND (half away from zero) */
+function bha2Calc(b) {
+  const w = b.well || {}, bottom = num(w.bottom), tools = b.tools || [];
+  let cum = 0;
+  const rows = tools.map(t => {
+    const L = num(t.len), od = num(t.od), id = num(t.id) || 0;
+    if (L != null) cum += L;
+    return { cum: L == null ? null : cum, depthTop: L == null || !bottom ? null : bottom - cum, wt: od == null || L == null ? null : Math.round(2.67 * (od ** 2 - id ** 2) * L) };
+  });
+  const ods = vals(tools, 'od'), ids = vals(tools, 'id'), maxOd = mx(ods), minId = mn(ids);
+  const ref = num(w.csgId) > 0 ? num(w.csgId) : num(w.hole) > 0 ? num(w.hole) : null;
+  const total = sum(tools.map(t => num(t.len) || 0)), totWt = sum(rows.map(r => r.wt || 0));
+  const mw = num(w.mw), bf = mw > 0 ? r2(1 - mw / 65.5, 4) : 1;
+  return { rows, total, totWt, maxOd, minId, ref, count: tools.filter(t => String(t.desc || '').trim()).length,
+    clearance: ref != null && maxOd != null ? r2((ref - maxOd) / 2, 3) : null,
+    cap: r2(sum(tools.map(t => (num(t.id) || 0) ** 2 * (num(t.len) || 0))) / 1029.4, 2),
+    displ: r2(sum(tools.map(t => ((num(t.od) || 0) ** 2 - (num(t.id) || 0) ** 2) * (num(t.len) || 0))) / 1029.4, 2),
+    bf, buoyed: Math.round(totWt * bf), topDepth: bottom ? bottom - total : null };
+}
+
+
+/* Field ticket: subtotal = qty x (minimum amount x min days + add'l amount x add'l days);
+   total = subtotal less the line's discount; tax on lines marked taxable; amount due = totals + tax */
+const cents = x => Math.round((x + Number.EPSILON) * 100) / 100;
+function tktLine(l) {
+  const q = num(l.q), mn = num(l.min); if (q == null || q <= 0 || mn == null) return null;
+  const md = num(l.minDays) ?? 1, ad = num(l.add) || 0, adays = num(l.addDays) || 0;
+  const sub = cents(q * (mn * md + ad * adays)), d = num(l.d) || 0;
+  return { sub, tot: cents(sub * (1 - d / 100)), disc: d > 0 };
+}
+function ticketCalc(ft) {
+  const lines = (ft && ft.lines) || [], rows = lines.map(tktLine), ok = rows.filter(Boolean);
+  const gross = cents(sum(ok.map(r => r.sub))), subtotal = cents(sum(ok.map(r => r.tot)));   /* ticket 'Subtotal' = sum of line TOTALs */
+  const discountable = cents(sum(ok.filter(r => r.disc).map(r => r.sub)));
+  const taxable = cents(sum(rows.map((r, i) => r && lines[i].tax ? r.tot : 0)));
+  const rate = num(ft && ft.taxRate) || 0, tax = cents(taxable * rate / 100);
+  return { rows, gross, subtotal, discountable, discount: cents(gross - subtotal), taxable, rate, tax, due: cents(subtotal + tax), count: ok.length };
+}
+/* older tickets (one price, one date) become the new line layout */
+function migrateTicket(ft) {
+  if (!ft || ft.v === 2) return ft;
+  ft.lines = (ft.lines || []).map(l => ({ q: l.q ?? '', item: l.pn || '', desc: l.desc || '', po: '', min: l.p ?? '', add: '', start: l.date || '', stop: l.end || l.date || '', minDays: '1', addDays: '0', d: l.d ?? '', tax: false }));
+  ft.taxRate = ft.taxRate ?? ''; ft.v = 2; return ft;
+}
+/* the numbers the dashboard lists for a workbook */
+function jobSummary(j) {
+  const g = (j && j.gi) || {}, t = j && j.mods && j.mods.ft && j.ft ? ticketCalc(migrateTicket(j.ft)) : null;
+  return { customer: g.customer || '', well: [g.lease, g.well].filter(Boolean).join(' '), ticket: g.ticket || '', start: g.start || '', end: g.end || '', jobType: g.jobType || '', amount: t ? t.due : null };
+}
+
+const riskOf = s => { const l = num(s.l), e = num(s.e), c = num(s.c); return l && e && c ? l * e * c : null; };
+
+if (typeof module !== 'undefined') module.exports = { num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };

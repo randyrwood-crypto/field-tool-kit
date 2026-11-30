@@ -1,0 +1,33 @@
+# Render Blueprint: one Node web service + one Postgres database.
+# In Render: New > Blueprint > pick this GitHub repo. You'll be asked for ADMIN_PASSWORD (and optionally DESKTOP_DOWNLOAD_URL).
+databases:
+  - name: ftk-db
+    plan: free                 # TRIAL: Render deletes a free database after 30 days — switch to basic-256mb before real use
+    databaseName: field_tool_kit
+    user: field_tool_kit
+
+services:
+  - type: web
+    name: field-tool-kit
+    runtime: node
+    plan: free                 # TRIAL: sleeps after 15 minutes idle — switch to starter for always-on
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ftk-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true    # random signing key for sign-in sessions
+      - key: ADMIN_USERNAME
+        value: Admin           # the only account the site starts with (sign-in names are not case-sensitive)
+      - key: ADMIN_PASSWORD
+        sync: false            # entered privately in Render, never stored in GitHub
+      - key: ADMIN_NAME
+        value: Admin
+      - key: DESKTOP_DOWNLOAD_URL
+        sync: false            # link to the desktop installers on GitHub Releases (optional)

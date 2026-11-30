@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Get the app · Field Tool Kit</title>
+<link rel="icon" href="icons/favicon-32.png"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1E293B">
+<style>
+@font-face{font-family:'Barlow';font-weight:400;src:url(fonts/barlow-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Barlow';font-weight:600;src:url(fonts/barlow-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Barlow Condensed';font-weight:700;src:url(fonts/barlow-condensed-latin-700-normal.woff2) format('woff2')}
+body{margin:0;font:16px/1.5 Barlow,system-ui,sans-serif;color:#1e293b;background:#f6f7f9}
+header{background:#fff;border-bottom:4px solid #60A5FA;padding:14px 24px;display:flex;gap:14px;align-items:center}
+header img{height:44px;max-width:220px;object-fit:contain}header b{font:700 22px 'Barlow Condensed',sans-serif}
+main{max-width:860px;margin:28px auto;padding:0 20px}
+h1{font:700 40px/1.05 'Barlow Condensed',sans-serif;margin:0 0 8px}h2{font:700 24px 'Barlow Condensed',sans-serif;margin:0 0 6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;margin:22px 0}
+.card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:20px}
+.btn{display:inline-block;background:#1E293B;color:#fff;border:0;border-radius:8px;padding:11px 18px;font:600 16px Barlow,sans-serif;text-decoration:none;cursor:pointer;margin-top:8px}
+.btn[disabled]{opacity:.45;cursor:default}.muted{color:#64748b}ol{padding-left:20px}a{color:#1D4ED8}
+</style>
+</head>
+<body>
+<header><img id="logo" alt="" hidden><b>Field Tool Kit</b><span class="muted" id="co"></span></header>
+<main>
+<h1>Get the app</h1>
+<p class="muted">Install it once while you have internet. After that it opens with no signal: everything you enter is saved on the device and uploads by itself the next time you're online — at the hotel, at home or at the yard.</p>
+<div class="grid">
+ <div class="card"><h2>Install from this page</h2><p>Works on Windows, Mac, Chromebook and Android in Chrome or Edge. Adds a desktop icon and its own window.</p>
+  <button class="btn" id="install" disabled>Install app</button><p class="muted" id="installnote" style="font-size:14px">If the button stays grey, use the install icon at the right end of the address bar, or the browser menu → <i>Install Field Tool Kit</i>.</p></div>
+ <div class="card"><h2>iPad or iPhone</h2><ol><li>Open this site in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow).</li><li>Tap <b>Add to Home Screen</b>.</li></ol><p class="muted" style="font-size:14px">Open it from the home-screen icon, not from a Safari bookmark — that keeps your offline work safe.</p></div>
+ <div class="card" id="desk" hidden><h2>Desktop software</h2><p>A downloadable program for Windows and Mac, if you'd rather install software than use the browser.</p><a class="btn" id="desklink" href="#">Download</a></div>
+</div>
+<p><a href="/">← Back to the sign-in page</a></p>
+</main>
+<script>
+let ev = null; const b = document.getElementById('install');
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); ev = e; b.disabled = false; });
+addEventListener('appinstalled', () => { b.textContent = 'Installed'; b.disabled = true; });
+if (matchMedia('(display-mode: standalone)').matches) { b.textContent = 'Already installed'; }
+b.onclick = async () => { if (!ev) return; ev.prompt(); await ev.userChoice; ev = null; b.disabled = true; };
+fetch('/api/brand').then(r => r.json()).then(x => {
+  if (x.logo) { const i = document.getElementById('logo'); i.src = x.logo; i.alt = x.name || ''; i.hidden = false; }
+  if (x.name && x.name !== 'Your Company') document.getElementById('co').textContent = x.name;
+  if (x.desktopUrl) { document.getElementById('desk').hidden = false; document.getElementById('desklink').href = x.desktopUrl; }
+}).catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+</script>
+</body>
+</html>

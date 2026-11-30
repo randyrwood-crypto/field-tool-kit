@@ -1,0 +1,30 @@
+{
+  "name": "field-tool-kit-desktop",
+  "productName": "Field Tool Kit",
+  "version": "1.0.0",
+  "description": "Desktop app for Field Tool Kit. Works offline and uploads when connected.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.fieldtoolkit.desktop",
+    "productName": "Field Tool Kit",
+    "files": ["main.js", "offline.html", "config.json", "build/icon.png"],
+    "directories": { "buildResources": "build", "output": "dist" },
+    "win": { "target": ["nsis"], "artifactName": "Field-Tool-Kit-Setup.${ext}" },
+    "nsis": { "oneClick": true, "perMachine": false, "createDesktopShortcut": true, "shortcutName": "Field Tool Kit" },
+    "mac": { "target": [{ "target": "dmg", "arch": ["universal"] }], "category": "public.app-category.business", "artifactName": "Field-Tool-Kit.${ext}" },
+    "linux": { "target": ["AppImage"], "artifactName": "Field-Tool-Kit.${ext}" },
+    "publish": [{ "provider": "github", "releaseType": "release" }]
+  }
+}
