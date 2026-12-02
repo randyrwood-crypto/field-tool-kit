@@ -28,8 +28,14 @@ const SCHEMA = [
      id TEXT PRIMARY KEY, owner_id INTEGER, district TEXT NOT NULL DEFAULT '', customer TEXT, well TEXT, ticket TEXT,
      start_date TEXT, job_type TEXT, amount NUMERIC, data JSONB NOT NULL, version INTEGER NOT NULL DEFAULT 1,
      created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_by INTEGER, created_by_client INTEGER, crew JSONB NOT NULL DEFAULT '[]')`,
-  `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS crew JSONB NOT NULL DEFAULT '[]'`
+  `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS crew JSONB NOT NULL DEFAULT '[]'`,
+  `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active'`,
+  `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS status_log JSONB NOT NULL DEFAULT '[]'`,
+  `CREATE TABLE IF NOT EXISTS attachments (
+     id SERIAL PRIMARY KEY, job_id TEXT NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'application/octet-stream', size INTEGER NOT NULL DEFAULT 0,
+     data BYTEA NOT NULL, note TEXT NOT NULL DEFAULT '', uploaded_by INTEGER, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`
 ];
+const FILE_MAX = 20 * 1024 * 1024, JOB_FILES_MAX = 150 * 1024 * 1024;   // per file, per workbook
 const DEFAULT_SETTINGS = {
   company: { name: 'Your Company', short: '', logo: '', logoW: 0, logoH: 0, remit: [], disclaimer: 'THIS IS NOT AN INVOICE. SIGNATURE COPY ONLY. THIS COPY WILL BE RESUBMITTED WITH INVOICE FOR PAYMENT.' },
   districts: [{ name: 'Main', lines: [], taxRate: '' }]
@@ -188,21 +194,24 @@ function createApp(pool, opts = {}) {
   /* ---- workbooks ---- */
   const nameOf = async () => { const r = await q(`SELECT id, name, active FROM users`); return Object.fromEntries(r.rows.map(u => [u.id, u.active ? u.name : u.name + ' (removed)'])); };
   const crewOf = row => (Array.isArray(row.crew) ? row.crew : (typeof row.crew === 'string' ? JSON.parse(row.crew || '[]') : [])).map(Number);
-  const jobOut = (row, u, names) => ({ id: row.id, owner_id: row.owner_id, owner_name: names[row.owner_id] || 'Unassigned', crew: crewOf(row), crew_names: crewOf(row).map(id => names[id] || 'Removed account'), can_set_crew: P.canSetCrew(u, { ...row, crew: crewOf(row) }), district: row.district, customer: row.customer, well: row.well, ticket: row.ticket,
+  const jsonCol = v => Array.isArray(v) ? v : (typeof v === 'string' ? JSON.parse(v || '[]') : (v || []));
+  const jobOut = (row, u, names, files) => ({ status: row.status || 'active', status_log: jsonCol(row.status_log).map(e => ({ ...e, by_name: names[e.by] || '' })), file_count: files ? (files[row.id] || 0) : undefined,
+    can_finalize: P.canFinalize(u, row), can_approve: P.canApprove(u, row), can_reopen: P.canReopen(u, row), can_reassign: P.canReassign(u, row), can_attach: P.canAttach(u, row), id: row.id, owner_id: row.owner_id, owner_name: names[row.owner_id] || 'Unassigned', crew: crewOf(row), crew_names: crewOf(row).map(id => names[id] || 'Removed account'), can_set_crew: P.canSetCrew(u, { ...row, crew: crewOf(row) }), district: row.district, customer: row.customer, well: row.well, ticket: row.ticket,
     start_date: row.start_date, job_type: row.job_type, amount: row.amount == null ? null : Number(row.amount), version: row.version, updated_at: row.updated_at, updated_by_name: names[row.updated_by] || '',
     can_edit: P.canEditJob(u, row), can_delete: P.canDeleteJob(u, row) });
   const summaryCols = (data, district) => { const s = C.jobSummary(data); return [s.customer, s.well, s.ticket, s.start, s.jobType, s.amount, district]; };
 
   app.get('/api/jobs', auth, wrap(async (req, res) => {
-    const rows = (await q(`SELECT id, owner_id, district, customer, well, ticket, start_date, job_type, amount, version, updated_at, updated_by, crew FROM jobs ORDER BY updated_at DESC`)).rows.map(r => ({ ...r, crew: crewOf(r) })).filter(r => P.canViewJob(req.user, r));
-    const names = await nameOf(rows.flatMap(r => [r.owner_id, r.updated_by]).filter(Boolean));
-    res.json(rows.map(r => jobOut(r, req.user, names)));
+    const rows = (await q(`SELECT id, owner_id, district, customer, well, ticket, start_date, job_type, amount, version, updated_at, updated_by, crew, status, status_log FROM jobs ORDER BY updated_at DESC`)).rows.map(r => ({ ...r, crew: crewOf(r) })).filter(r => P.canViewJob(req.user, r));
+    const names = await nameOf();
+    const files = Object.fromEntries((await q(`SELECT job_id, COUNT(*) AS n FROM attachments GROUP BY job_id`)).rows.map(x => [x.job_id, Number(x.n)]));
+    res.json(rows.map(r => jobOut(r, req.user, names, files)));
   }));
   app.get('/api/jobs/:id', auth, wrap(async (req, res) => {
     const r0 = (await q(`SELECT * FROM jobs WHERE id = $1`, [req.params.id])).rows[0], r = r0 && { ...r0, crew: crewOf(r0) };
     if (!r || !P.canViewJob(req.user, r)) return err(res, 404, 'Workbook not found.');
     const names = await nameOf([r.owner_id, r.updated_by].filter(Boolean));
-    res.json({ ...jobOut(r, req.user, names), data: r.data });
+    res.json(await fullOut(r, req.user));
   }));
   const resolveOwnerDistrict = async (req, body, current) => {
     const u = req.user;
@@ -252,7 +261,7 @@ function createApp(pool, opts = {}) {
   app.put('/api/jobs/:id', auth, wrap(async (req, res) => {
     const cur0 = (await q(`SELECT * FROM jobs WHERE id = $1`, [req.params.id])).rows[0], cur = cur0 && { ...cur0, crew: crewOf(cur0) };
     if (!cur || !P.canViewJob(req.user, cur)) return err(res, 404, 'Workbook not found.');
-    if (!P.canEditJob(req.user, cur)) return err(res, 403, 'You can view and print this workbook but not change it.');
+    if (!P.canEditJob(req.user, cur)) return err(res, 403, cur.status === 'approved' ? 'This workbook is archived. A manager can reopen it.' : cur.status === 'submitted' ? 'This workbook is finalized and waiting for approval. A manager can send it back for changes.' : 'You can view and print this workbook but not change it.');
     const data = req.body?.data; if (!data || typeof data !== 'object' || !data.gi) return err(res, 400, 'Missing workbook data.');
     const conflict = async row => { const names = await nameOf([row.owner_id, row.updated_by]); return res.status(409).json({ error: 'Someone else saved this workbook since you opened it.', version: row.version, current: { ...jobOut(row, req.user, names), data: row.data } }); };
     if (Number(req.body.version) !== cur.version) return conflict(cur);
@@ -270,8 +279,88 @@ function createApp(pool, opts = {}) {
     const cur0 = (await q(`SELECT * FROM jobs WHERE id = $1`, [req.params.id])).rows[0], cur = cur0 && { ...cur0, crew: crewOf(cur0) };
     if (!cur || !P.canViewJob(req.user, cur)) return err(res, 404, 'Workbook not found.');
     if (!P.canDeleteJob(req.user, cur)) return err(res, 403, 'Only a manager or admin can delete workbooks.');
-    await q(`DELETE FROM jobs WHERE id = $1`, [cur.id]);
+    await q(`DELETE FROM jobs WHERE id = $1`, [cur.id]); await q(`DELETE FROM attachments WHERE job_id = $1`, [cur.id]);
     res.json({ ok: true });
+  }));
+  const loadJob = async (req, res) => {
+    const r0 = (await q(`SELECT * FROM jobs WHERE id = $1`, [req.params.id])).rows[0], r = r0 && { ...r0, crew: crewOf(r0) };
+    if (!r || !P.canViewJob(req.user, r)) { err(res, 404, 'Workbook not found.'); return null; }
+    return r;
+  };
+  const fileCount = async id => Number((await q(`SELECT COUNT(*) AS n FROM attachments WHERE job_id = $1`, [id])).rows[0].n);
+  const fullOut = async (row, u) => ({ ...jobOut(row, u, await nameOf(), { [row.id]: await fileCount(row.id) }), data: row.data });
+
+  /* finalize → approve (archive) / send back → reopen */
+  app.post('/api/jobs/:id/status', auth, wrap(async (req, res) => {
+    const cur = await loadJob(req, res); if (!cur) return;
+    const action = String(req.body.action || ''), note = String(req.body.note || '').trim().slice(0, 1000);
+    const rules = { finalize: ['canFinalize', 'submitted', 'This workbook cannot be finalized right now.'], approve: ['canApprove', 'approved', 'Only a manager of this district or an admin can approve it, and only after it is finalized.'],
+      return: ['canApprove', 'returned', 'Only a manager of this district or an admin can send it back, and only after it is finalized.'], reopen: ['canReopen', 'active', 'Only a manager of this district or an admin can reopen an archived workbook.'] };
+    const rule = rules[action]; if (!rule) return err(res, 400, 'Unknown action.');
+    if (!P[rule[0]](req.user, cur)) return err(res, 403, rule[2]);
+    if (action === 'return' && !note) return err(res, 400, 'Say what needs fixing so the supervisor knows.');
+    const log = [...jsonCol(cur.status_log), { action, status: rule[1], by: req.user.id, at: new Date().toISOString(), note }].slice(-50);
+    const r = await q(`UPDATE jobs SET status = $1, status_log = $2, version = version + 1, updated_at = now(), updated_by = $3 WHERE id = $4 RETURNING *`, [rule[1], JSON.stringify(log), req.user.id, cur.id]);
+    res.json(await fullOut({ ...r.rows[0], crew: crewOf(r.rows[0]) }, req.user));
+  }));
+  /* managers and admins: change the lead and crew at any time, including archived workbooks */
+  app.patch('/api/jobs/:id/assign', auth, wrap(async (req, res) => {
+    const cur = await loadJob(req, res); if (!cur) return;
+    if (!P.canReassign(req.user, cur)) return err(res, 403, 'Only a manager of this district or an admin can reassign this workbook.');
+    const a = await resolveOwnerDistrict(req, { owner_id: req.body.owner_id ?? cur.owner_id, crew: Array.isArray(req.body.crew) ? req.body.crew : cur.crew, district: req.body.district }, cur);
+    if (a.error) return err(res, 403, a.error);
+    const data = { ...cur.data, gi: { ...(cur.data.gi || {}), district: a.district } };
+    const r = await q(`UPDATE jobs SET owner_id = $1, crew = $2, district = $3, data = $4, version = version + 1, updated_at = now(), updated_by = $5 WHERE id = $6 RETURNING *`, [a.ownerId, JSON.stringify(a.crew), a.district, JSON.stringify(data), req.user.id, cur.id]);
+    res.json(await fullOut({ ...r.rows[0], crew: crewOf(r.rows[0]) }, req.user));
+  }));
+
+  /* attachments: reports, procedures and photos kept with the workbook */
+  const fileOut = (f, u, job, names) => ({ id: f.id, name: f.name, type: f.type, size: f.size, note: f.note, uploaded_by: f.uploaded_by, uploaded_by_name: names[f.uploaded_by] || '', created_at: f.created_at, can_remove: P.canRemoveFile(u, job, f) });
+  app.get('/api/jobs/:id/files', auth, wrap(async (req, res) => {
+    const cur = await loadJob(req, res); if (!cur) return;
+    const names = await nameOf();
+    res.json((await q(`SELECT id, job_id, name, type, size, note, uploaded_by, created_at FROM attachments WHERE job_id = $1 ORDER BY created_at DESC, id DESC`, [cur.id])).rows.map(f => fileOut(f, req.user, cur, names)));
+  }));
+  app.post('/api/jobs/:id/files', auth, express.raw({ type: () => true, limit: FILE_MAX }), wrap(async (req, res) => {
+    const cur = await loadJob(req, res); if (!cur) return;
+    if (!P.canAttach(req.user, cur)) return err(res, 403, 'You cannot add files to this workbook.');
+    const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    if (!body.length) return err(res, 400, 'The file is empty.');
+    let name = ''; try { name = decodeURIComponent(String(req.get('X-Filename') || '')); } catch (e) { }
+    name = name.replace(/[\\/\x00-\x1f]/g, '_').trim().slice(0, 180) || 'file';
+    const type = String(req.get('X-File-Type') || 'application/octet-stream').replace(/[^\w.+\/-]/g, '').slice(0, 120) || 'application/octet-stream';
+    let note = ''; try { note = decodeURIComponent(String(req.get('X-Note') || '')).slice(0, 300); } catch (e) { }
+    const used = Number((await q(`SELECT COALESCE(SUM(size), 0) AS n FROM attachments WHERE job_id = $1`, [cur.id])).rows[0].n);
+    if (used + body.length > JOB_FILES_MAX) return err(res, 413, 'This workbook already holds 150 MB of files. Remove some first.');
+    const r = await q(`INSERT INTO attachments (job_id, name, type, size, data, note, uploaded_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, job_id, name, type, size, note, uploaded_by, created_at`, [cur.id, name, type, body.length, body, note, req.user.id]);
+    await q(`UPDATE jobs SET updated_at = now() WHERE id = $1`, [cur.id]);
+    res.status(201).json(fileOut(r.rows[0], req.user, cur, await nameOf()));
+  }));
+  app.get('/api/jobs/:id/files/:fid', auth, wrap(async (req, res) => {
+    const cur = await loadJob(req, res); if (!cur) return;
+    const f = (await q(`SELECT * FROM attachments WHERE id = $1 AND job_id = $2`, [Number(req.params.fid) || 0, cur.id])).rows[0];
+    if (!f) return err(res, 404, 'File not found.');
+    res.setHeader('Content-Type', /^(image\/(png|jpeg|gif|webp)|application\/pdf|text\/plain)$/.test(f.type) ? f.type : 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}`);
+    res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Cache-Control', 'private, no-store');
+    res.send(Buffer.isBuffer(f.data) ? f.data : Buffer.from(f.data));
+  }));
+  app.delete('/api/jobs/:id/files/:fid', auth, wrap(async (req, res) => {
+    const cur = await loadJob(req, res); if (!cur) return;
+    const f = (await q(`SELECT id, uploaded_by FROM attachments WHERE id = $1 AND job_id = $2`, [Number(req.params.fid) || 0, cur.id])).rows[0];
+    if (!f) return err(res, 404, 'File not found.');
+    if (!P.canRemoveFile(req.user, cur, f)) return err(res, 403, 'Only the person who added it, a manager or an admin can remove this file.');
+    await q(`DELETE FROM attachments WHERE id = $1`, [f.id]);
+    res.json({ ok: true });
+  }));
+
+  /* FTS utilization for the home page */
+  app.get('/api/utilization', auth, wrap(async (req, res) => {
+    const u = req.user, today = String(req.query.today || '').match(/^\d{4}-\d{2}-\d{2}$/) ? String(req.query.today) : new Date().toISOString().slice(0, 10);
+    const people = (await q(`SELECT id, name, district, role FROM users WHERE active = true AND role = 'fts' ORDER BY name`)).rows
+      .filter(p => u.role === 'admin' || (u.role === 'fts' ? p.id === u.id : P.same(p.district, u.district)));
+    const jobs = (await q(`SELECT id, owner_id, crew, status, data FROM jobs`)).rows.map(r => ({ ...r, crew: crewOf(r) }));
+    res.json({ today, rows: C.utilization(people, jobs, today) });
   }));
 
   app.use('/api', (req, res) => err(res, 404, 'Not found.'));

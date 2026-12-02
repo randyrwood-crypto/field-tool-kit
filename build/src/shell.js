@@ -27,7 +27,7 @@ const HttpApi = {
 
 /* ----- API: demo, kept in this browser, same rules as the server ----- */
 const DemoApi = (() => {
-  const KEY = 'ftk-demo-v3', SKEY = 'ftk-demo-session';
+  const KEY = 'ftk-demo-v5', SKEY = 'ftk-demo-session';
   const fail = (status, message) => { throw { status, message }; };
   const hash = async s => { try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('yj:' + s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (e) { return 'p:' + s; } };
   let st = null, uid = null;
@@ -48,6 +48,14 @@ const DemoApi = (() => {
       L('1', 'JARA-318', 'JAR, ACCELERATOR, 3-1/8" OD WITH 2-3/8" REG CONN.', '1800', '1800', '', true), L('1', 'S161', 'OVERSHOT, S150, 3-3/4" 2-3/8" REG BOX', '500', '500', '10', true), L('103', 'INSP', 'INSPECTION OF TOOLS, PER CONNECTION', '36', '', '10', true, '2026-10-17', '2026-10-17'),
       L('326', 'DIESEL', 'DIESEL FUEL CHARGES PER GALLON', '7', '', '', false, '2026-10-17', '2026-10-17'), L('1', 'ENVS', 'ENVIRONMENTAL SURCHARGE', '325', '', '', false, '2026-10-17', '2026-10-17')] };
     put(c, 8, 'West Texas');
+    /* keep the demo's open jobs current, so utilization has something to show */
+    const recent = (id, n) => { const j = st.jobs[id].data, t = new Date(), iso = k => { const x = new Date(t); x.setDate(t.getDate() - k); return x.toISOString().slice(0, 10); };
+      j.gi.start = iso(n - 1); j.gi.end = ''; (j.daily.days || []).forEach((d, i) => { d.date = iso(Math.max(0, n - 1 - i)); }); (j.ft.lines || []).forEach(l => { l.start = j.gi.start; l.stop = iso(0); }); };
+    recent(a.id, Math.min(new Date().getDate(), 3)); recent(b.id, Math.min(new Date().getDate(), 2)); recent(c.id, Math.min(new Date().getDate(), 2));
+    const d = sampleJob(); delete d.sample; Object.assign(d.gi, { customer: 'Cypress Creek Resources (sample)', lease: 'Bell Ranch', well: '1H', ticket: '25-1177', start: '2025-11-18', end: '2025-11-20', daySup: 'J. Wells' }); put(d, 5, 'East Texas');
+    st.jobs[d.id].status = 'submitted'; st.jobs[d.id].status_log = [{ action: 'finalize', status: 'submitted', by: 5, at: new Date(Date.now() - 36e5).toISOString(), note: '' }];
+    const e = sampleJob(); delete e.sample; Object.assign(e.gi, { customer: 'Pinewood Energy Partners', lease: 'Smith Lease', well: '1H', ticket: '25-1102', start: '2025-10-06', end: '2025-10-09', daySup: 'C. Ortiz' }); put(e, 6, 'East Texas');
+    st.jobs[e.id].status = 'approved'; st.jobs[e.id].status_log = [{ action: 'finalize', status: 'submitted', by: 6, at: '2025-10-09T20:00:00Z', note: '' }, { action: 'approve', status: 'approved', by: 2, at: '2025-10-10T15:00:00Z', note: '' }];
     persist();
   }
   const uid0 = () => 'j' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -61,7 +69,7 @@ const DemoApi = (() => {
   const pub = u => ({ id: u.id, username: u.username, name: u.name, role: u.role, district: u.district, must_change: !!u.must_change });
   const need = () => { const u = me(); if (!u) fail(401, 'Please sign in.'); return u; };
   const names = id => { const u = st.users.find(x => x.id === id); return u ? u.name + (u.active ? '' : ' (removed)') : 'Unassigned'; };
-  const out = (r, u) => { const s = jobSummary(r.data); r.crew = r.crew || []; return { id: r.id, owner_id: r.owner_id, owner_name: names(r.owner_id), crew: r.crew.slice(), crew_names: r.crew.map(names), can_set_crew: PERMS.canSetCrew(u, r), district: r.district, customer: s.customer, well: s.well, ticket: s.ticket, start_date: s.start, job_type: s.jobType, amount: s.amount, version: r.version, updated_at: r.updated_at, updated_by_name: names(r.updated_by), can_edit: PERMS.canEditJob(u, r), can_delete: PERMS.canDeleteJob(u, r) }; };
+  const out = (r, u) => { const s = jobSummary(r.data); r.crew = r.crew || []; return { id: r.id, owner_id: r.owner_id, owner_name: names(r.owner_id), crew: r.crew.slice(), crew_names: r.crew.map(names), can_set_crew: PERMS.canSetCrew(u, r), district: r.district, customer: s.customer, well: s.well, ticket: s.ticket, start_date: s.start, job_type: s.jobType, amount: s.amount, version: r.version, updated_at: r.updated_at, updated_by_name: names(r.updated_by), can_edit: PERMS.canEditJob(u, r), can_delete: PERMS.canDeleteJob(u, r), status: r.status || 'active', status_log: (r.status_log || []).map(e => ({ ...e, by_name: names(e.by) })), file_count: ((st.files || {})[r.id] || []).length, can_finalize: PERMS.canFinalize(u, r), can_approve: PERMS.canApprove(u, r), can_reopen: PERMS.canReopen(u, r), can_reassign: PERMS.canReassign(u, r), can_attach: PERMS.canAttach(u, r) }; };
   const clone = x => JSON.parse(JSON.stringify(x));
   function assign(u, body, cur) {
     let ownerId = body.owner_id != null ? Number(body.owner_id) : (cur ? cur.owner_id : u.id); if (u.role === 'fts') ownerId = cur ? cur.owner_id : u.id;
@@ -102,7 +110,22 @@ const DemoApi = (() => {
     async saveJob(id, b) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); if (!PERMS.canEditJob(u, r)) fail(403, 'You can view and print this workbook but not change it.');
       if (Number(b.version) !== r.version) throw { status: 409, message: 'Someone else saved this workbook since you opened it.' };
       const a = assign(u, b, r), data = clone(b.data); data.id = id; data.gi.district = a.district; Object.assign(r, { owner_id: a.ownerId, crew: a.crew, district: a.district, data, version: r.version + 1, updated_at: new Date().toISOString(), updated_by: u.id }); persist(); return out(r, u); },
-    async deleteJob(id) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); if (!PERMS.canDeleteJob(u, r)) fail(403, 'Only a manager or admin can delete workbooks.'); delete st.jobs[id]; persist(); return { ok: true }; },
+    async deleteJob(id) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); if (!PERMS.canDeleteJob(u, r)) fail(403, 'Only a manager or admin can delete workbooks.'); delete st.jobs[id]; if (st.files) delete st.files[id]; persist(); return { ok: true }; },
+    async setStatus(id, action, note) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.');
+      const rules = { finalize: ['canFinalize', 'submitted'], approve: ['canApprove', 'approved'], return: ['canApprove', 'returned'], reopen: ['canReopen', 'active'] }, rule = rules[action];
+      if (!rule || !PERMS[rule[0]](u, r)) fail(403, 'You cannot do that with this workbook right now.'); if (action === 'return' && !String(note || '').trim()) fail(400, 'Say what needs fixing so the supervisor knows.');
+      r.status = rule[1]; r.status_log = [...(r.status_log || []), { action, status: rule[1], by: u.id, at: new Date().toISOString(), note: String(note || '').trim() }]; r.version++; r.updated_at = new Date().toISOString(); r.updated_by = u.id; persist(); return { ...out(r, u), data: clone(r.data) }; },
+    async assignJob(id, b) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); if (!PERMS.canReassign(u, r)) fail(403, 'Only a manager of this district or an admin can reassign this workbook.');
+      const a = assign(u, { owner_id: b.owner_id ?? r.owner_id, crew: Array.isArray(b.crew) ? b.crew : r.crew, district: b.district }, r); Object.assign(r, { owner_id: a.ownerId, crew: a.crew, district: a.district, version: r.version + 1, updated_at: new Date().toISOString(), updated_by: u.id }); r.data.gi.district = a.district; persist(); return { ...out(r, u), data: clone(r.data) }; },
+    async listFiles(id) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); return ((st.files || {})[id] || []).map(f => ({ ...f, data: undefined, uploaded_by_name: names(f.uploaded_by), can_remove: PERMS.canRemoveFile(u, r, f), offline: true })); },
+    async getFile(id, f) { const x = ((st.files || {})[id] || []).find(y => y.id === f.id); if (!x) fail(404, 'File not found.'); const bin = atob(x.data), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: x.type }); },
+    async uploadFile(id, file, note) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); if (!PERMS.canAttach(u, r)) fail(403, 'You cannot add files to this workbook.'); if (file.size > 1.5e6) fail(413, 'The demo keeps files in this browser, so it takes files up to 1.5 MB. The real site takes up to 20 MB.');
+      const b64 = await new Promise((ok, no) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result).split(',')[1] || ''); rd.onerror = no; rd.readAsDataURL(file); });
+      st.files = st.files || {}; const l = st.files[id] = st.files[id] || []; const f = { id: Date.now(), name: file.name, type: file.type || 'application/octet-stream', size: file.size, note: note || '', uploaded_by: u.id, created_at: new Date().toISOString(), data: b64 }; l.unshift(f);
+      try { persist(); } catch (e) { l.shift(); fail(413, 'This browser is out of room for demo files.'); } return { ...f, data: undefined, uploaded_by_name: u.name, can_remove: true }; },
+    async deleteFile(id, fid) { const u = need(), r = st.jobs[id], l = (st.files || {})[id] || [], f = l.find(x => x.id === Number(fid)); if (!r || !f) fail(404, 'File not found.'); if (!PERMS.canRemoveFile(u, r, f)) fail(403, 'Only the person who added it, a manager or an admin can remove this file.'); l.splice(l.indexOf(f), 1); persist(); return { ok: true }; },
+    async utilization(today) { const u = need(); const people = st.users.filter(p => p.active && p.role === 'fts' && (u.role === 'admin' || (u.role === 'fts' ? p.id === u.id : PERMS.same(p.district, u.district)))); return { today, rows: utilization(people, Object.values(st.jobs).map(r => ({ ...r, crew: r.crew || [] })), today) }; },
+    state: () => ({ online: true, pending: 0, decisions: 0 }), sync() { }, async syncNow() { return { online: true, pending: 0 }; },
     reset() { try { localStorage.removeItem(KEY); sessionStorage.removeItem(SKEY); } catch (e) { } st = null; uid = null; }
   };
 })();
@@ -142,7 +165,7 @@ window.addEventListener('beforeunload', e => { if (dirty.size || writing) { flus
 function signedOut(msg) { if (API.state && API.state().pending) msg = (msg ? msg + ' ' : '') + 'Work saved on this device uploads after you sign in.'; if (SETTINGS && SETTINGS.company) BRAND = { ...BRAND, name: SETTINGS.company.name, logo: SETTINGS.company.logo || '' }; ME = null; J = null; META = null; SCREEN = 'login'; dirty.clear(); status(''); render(); if (msg) toast(msg); }
 async function go(screen) {
   if (SCREEN === 'job' && dirty.size) await flush();
-  if (screen === 'dash' || screen === 'team') { try { [JOBS, USERS] = await Promise.all([API.listJobs(), API.listUsers()]); } catch (e) { if (e.status === 401) return signedOut('Your session ended — please sign in again.'); toast(e.message); } }
+  if (screen === 'dash' || screen === 'team' || screen === 'archive') { try { [JOBS, USERS, UTIL] = await Promise.all([API.listJobs(), API.listUsers(), screen === 'dash' && API.utilization ? API.utilization(today()).catch(() => null) : Promise.resolve(UTIL)]); } catch (e) { if (e.status === 401) return signedOut('Your session ended — please sign in again.'); toast(e.message); } }
   SCREEN = screen; if (screen !== 'job') { J = null; META = null; }
   render(); window.scrollTo({ top: 0 });
 }
@@ -197,15 +220,15 @@ function visibleJobs() {
     && (!DF.from || (j.start_date || '') >= DF.from) && (!DF.to || (j.start_date || '') <= DF.to)
     && (!q || [j.customer, j.well, j.ticket, j.owner_name, j.job_type, j.district].join(' ').toLowerCase().includes(q)));
 }
-SCR.dash = () => {
-  const list = visibleJobs(), uniq = (a, f) => [...new Set(a.map(f).filter(Boolean))].sort((x, y) => x.localeCompare(y));
+function jobsScreen(archive) {
+  const list = visibleJobs().filter(j => archive ? j.status === 'approved' : j.status !== 'approved'), uniq = (a, f) => [...new Set(a.map(f).filter(Boolean))].sort((x, y) => x.localeCompare(y));
   const total = list.reduce((s, j) => s + (j.amount || 0), 0), month = today().slice(0, 7);
   const fts = [...new Map(JOBS.flatMap(j => [[String(j.owner_id), j.owner_name], ...(j.crew || []).map((id, i) => [String(id), (j.crew_names || [])[i] || ''])]).filter(x => x[1])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const districtLocked = ME.role !== 'admin';
   const opt = (v, l, cur) => `<option value="${H(v)}"${String(cur) === String(v) ? ' selected' : ''}>${H(l)}</option>`;
   const grp = (arr, f) => { const m = new Map(); arr.forEach(x => { const k = f(x) || '—'; if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])); };
   const sumAmt = a => money(a.reduce((s, j) => s + (j.amount || 0), 0));
-  const row = j => `<tr><td><button type="button" class="linkbtn" data-sh="open" data-id="${H(j.id)}">${H(j.ticket || 'No ticket #')}</button>${j.needsDecision ? ' <span class="tag warn">Needs a decision</span>' : j.pending ? ' <span class="tag up">Not uploaded yet</span>' : ''}${(j.crew || []).length ? `<div class="small muted">+ ${H((j.crew_names || []).join(', '))}</div>` : ''}${ME.role === 'fts' && j.owner_id !== ME.id ? ' <span class="tag">On crew</span>' : ''}</td><td>${H(usDate(j.start_date))}</td><td class="hide-sm">${H(j.job_type || '')}</td><td class="n">${j.amount == null ? '' : money(j.amount)}</td>
+  const row = j => `<tr><td><button type="button" class="linkbtn" data-sh="open" data-id="${H(j.id)}">${H(j.ticket || 'No ticket #')}</button>${j.needsDecision ? ' <span class="tag warn">Needs a decision</span>' : j.pending ? ' <span class="tag up">Not uploaded yet</span>' : ''}${(j.crew || []).length ? `<div class="small muted">+ ${H((j.crew_names || []).join(', '))}</div>` : ''}<div class="jtags">${ME.role === 'fts' && j.owner_id !== ME.id ? '<span class="tag">On crew</span>' : ''}${j.status === 'submitted' ? '<span class="tag st-sub">Waiting for approval</span>' : j.status === 'returned' ? '<span class="tag warn">Sent back</span>' : ''}${j.file_count ? `<span class="small muted" title="Attached files">${j.file_count} file${j.file_count > 1 ? 's' : ''}</span>` : ''}</div></td><td>${H(usDate(j.start_date))}</td><td class="hide-sm">${H(j.job_type || '')}</td><td class="n">${j.amount == null ? '' : money(j.amount)}</td>
     <td class="small muted hide-sm">${H(new Date(j.updated_at).toLocaleDateString())} · ${H(j.updated_by_name || '')}</td>
     <td class="acts"><button type="button" class="btn sm" data-sh="open" data-id="${H(j.id)}">${j.can_edit ? 'Open' : 'View'}</button><button type="button" class="btn sm" data-sh="tpdf" data-id="${H(j.id)}" title="Field ticket PDF">Ticket PDF</button>${j.can_delete ? `<button type="button" class="btn sm danger ghost" data-sh="del" data-id="${H(j.id)}" aria-label="Delete workbook ${H(j.ticket || '')}">Delete</button>` : ''}</td></tr>`;
   const tree = grp(list, j => j.district).map(([d, a]) => `<details open class="g g1"><summary><b>${H(d)}</b><span>${a.length} workbook${a.length > 1 ? 's' : ''} · ${sumAmt(a)}</span></summary>
@@ -213,7 +236,7 @@ SCR.dash = () => {
       ${grp(b, j => j.well).map(([w, cc]) => `<details open class="g g3"><summary><b>${H(w)}</b><span>${cc.length}</span></summary>
         ${grp(cc, j => j.owner_name).map(([o, dd]) => `<div class="g4"><div class="g4h">Lead tool hand: <b>${H(o)}</b></div><div class="scroll"><table class="grid dash jobs"><thead><tr><th>Ticket #</th><th>Start</th><th class="hide-sm">Job type</th><th class="n">Amount due</th><th class="hide-sm">Last saved</th><th></th></tr></thead><tbody>${dd.map(row).join('')}</tbody></table></div></div>`).join('')}
       </details>`).join('')}</details>`).join('')}</details>`).join('');
-  return `<div class="head"><div><h1>Workbooks</h1><p>${H(ME.name)} · ${H(roleName(ME.role))}${ME.district && ME.role !== 'admin' ? ' · ' + H(ME.district) + ' district' : ''}${['dispatcher', 'sales'].includes(ME.role) ? ' · view and print' : ''}</p></div>
+  return `${archive ? '' : noticesPanel() + utilPanel()}<div class="head"><div><h1>${archive ? 'Archive' : 'Workbooks'}</h1><p>${H(ME.name)} · ${H(roleName(ME.role))}${ME.district && ME.role !== 'admin' ? ' · ' + H(ME.district) + ' district' : ''}${['dispatcher', 'sales'].includes(ME.role) ? ' · view and print' : ''}</p></div>
     <div class="tiles"><div class="tile"><span>Workbooks</span><b>${list.length}</b></div><div class="tile"><span>Started this month</span><b>${list.filter(j => (j.start_date || '').startsWith(month)).length}</b></div><div class="tile"><span>Customers</span><b>${uniq(list, j => j.customer).length}</b></div><div class="tile k"><span>Ticket value</span><b>${money(total)}</b></div></div></div>
   <div class="panel filters">
     ${ME.role === 'fts' ? '' : `<div class="fld"><label for="df-fts">FTS name</label><select id="df-fts" data-df="fts">${opt('', 'All tool hands', DF.fts)}${fts.map(([id, n]) => opt(id, n, DF.fts)).join('')}</select></div>`}
@@ -224,9 +247,11 @@ SCR.dash = () => {
     <div class="fld grow"><label for="df-q">Search</label><input id="df-q" data-df="q" value="${H(DF.q)}" placeholder="Ticket #, well, customer…" autocomplete="off"></div>
     <button type="button" class="btn sm ghost" data-sh="clearf">Clear filters</button>
   </div>
-  <div class="row" style="margin-bottom:14px">${PERMS.canCreateJob(ME) ? `<button type="button" class="btn pri" data-sh="new">+ New workbook</button><button type="button" class="btn" data-sh="import">Import a backup</button>` : ''}<span class="small muted">Grouped by district › customer › well › tool hand.</span></div>
-  ${list.length ? tree : `<div class="empty">${JOBS.length ? 'No workbooks match these filters.' : PERMS.canCreateJob(ME) ? 'No workbooks yet — start one with “New workbook”.' : 'No workbooks in your district yet.'}</div>`}`;
-};
+  <div class="row" style="margin-bottom:14px">${archive ? '<span class="small muted">Approved workbooks. Open one to view, print or export it' + (['manager', 'admin'].includes(ME.role) ? ', reassign its people, or reopen it' : '') + '.</span>' : ''}${!archive && PERMS.canCreateJob(ME) ? `<button type="button" class="btn pri" data-sh="new">+ New workbook</button><button type="button" class="btn" data-sh="import">Import a backup</button>` : ''}<span class="small muted">Grouped by district › customer › well › tool hand.</span></div>
+  ${list.length ? tree : `<div class="empty">${archive ? 'Nothing archived yet. Workbooks land here once a manager approves them.' : JOBS.length ? 'No workbooks match these filters.' : PERMS.canCreateJob(ME) ? 'No workbooks yet — start one with “New workbook”.' : 'No workbooks in your district yet.'}</div>`}`;
+}
+SCR.dash = () => jobsScreen(false);
+SCR.archive = () => jobsScreen(true);
 SCR.team = () => {
   const roles = PERMS.manageableRoles(ME), dists = (SETTINGS.districts || []).map(d => d.name), admin = ME.role === 'admin';
   const byD = {}; USERS.forEach(u => (byD[u.district || 'All districts'] = byD[u.district || 'All districts'] || []).push(u));
@@ -270,7 +295,9 @@ SCR.account = () => `<div class="head"><div><h1>My account</h1><p>${H(ME.name)} 
 function userbar() {
   const el = $('#userbar'); if (MODE === 'server') syncChip(API.state());
   if (!ME) { el.innerHTML = ''; return; }
-  el.innerHTML = `<button type="button" class="btn sm${SCREEN === 'dash' ? ' pri' : ''}" data-sh="go" data-to="dash">Dashboard</button>
+  const waitN = JOBS.filter(j => j.status === 'submitted' && j.can_approve).length;
+  el.innerHTML = `<button type="button" class="btn sm${SCREEN === 'dash' ? ' pri' : ''}" data-sh="go" data-to="dash">Dashboard${waitN ? ` <span class="badge" aria-label="${waitN} waiting for approval">${waitN}</span>` : ''}</button>
+    <button type="button" class="btn sm${SCREEN === 'archive' ? ' pri' : ''}" data-sh="go" data-to="archive">Archive</button>
     ${PERMS.canSeeTeam(ME) || ME.role === 'admin' ? `<button type="button" class="btn sm${SCREEN === 'team' ? ' pri' : ''}" data-sh="go" data-to="team">Team</button>` : ''}
     <button type="button" class="btn sm ghost${SCREEN === 'account' ? ' pri' : ''}" data-sh="go" data-to="account" title="My account">${H(ME.name)} · ${H(roleName(ME.role))}</button>
     ${INSTALL_EV ? '<button type="button" class="btn sm" data-sh="install">Install app</button>' : ''}
@@ -297,30 +324,137 @@ const RO_KEEP = new Set(['print', 'pdf', 'xlsx', 'printall', 'pdfall', 'backup']
 function applyRO() {
   const m = $('#main'); m.classList.toggle('ro', RO);
   if (!RO) return;
-  m.querySelectorAll('input,textarea,select').forEach(el => { if (el.id !== 'pscope') el.disabled = true; });
+  m.querySelectorAll('input,textarea,select').forEach(el => { if (el.id !== 'pscope' && !el.hasAttribute('data-keep')) el.disabled = true; });
   m.querySelectorAll('button').forEach(b => { if (!(RO_KEEP.has(b.dataset.act) || b.dataset.day || b.dataset.bha != null || b.dataset.sh)) b.disabled = true; });
-  m.insertAdjacentHTML('afterbegin', `<div class="banner">View only — you can open, print and export this workbook, but not change it.</div>`);
+  if (!['submitted', 'approved'].includes(META && META.status)) m.querySelector('.tbar')?.insertAdjacentHTML('afterend', `<div class="banner">View only — you can open, print and export this workbook, but not change it.</div>`);
 }
 /* assignment panel at the top of job setup */
 function assignPanel() {
-  const dists = (SETTINGS.districts || []).map(d => d.name), canReassign = !RO && (ME.role === 'admin' || ME.role === 'manager');
+  const dists = (SETTINGS.districts || []).map(d => d.name), live = RO && META && META.can_reassign, canReassign = (!RO && (ME.role === 'admin' || ME.role === 'manager')) || live;
   const owners = USERS.filter(u => u.id === ME.id || (u.role === 'fts' && (ME.role === 'admin' || PERMS.same(u.district, ME.district))));
   if (META && !owners.some(u => u.id === META.owner_id)) owners.unshift({ id: META.owner_id, name: META.owner_name, role: 'fts' });
   return `<div class="panel row assign"><div class="fld"><label for="as-dist">District</label><select id="as-dist" data-sh-assign="district"${ME.role === 'admin' && !RO ? '' : ' disabled'}>${(dists.some(d => PERMS.same(d, J.gi.district)) ? dists : [J.gi.district, ...dists]).filter(Boolean).map(d => `<option${PERMS.same(d, J.gi.district) ? ' selected' : ''}>${H(d)}</option>`).join('')}</select></div>
-    <div class="fld"><label for="as-owner">Lead tool hand</label><select id="as-owner" data-sh-assign="owner"${canReassign ? '' : ' disabled'}>${owners.map(u => `<option value="${u.id}"${u.id === META?.owner_id ? ' selected' : ''}>${H(u.name)}</option>`).join('')}</select></div>
+    <div class="fld"><label for="as-owner">Lead tool hand</label><select id="as-owner" data-sh-assign="owner"${live ? ' data-keep data-live="1"' : ''}${canReassign ? '' : ' disabled'}>${owners.map(u => `<option value="${u.id}"${u.id === META?.owner_id ? ' selected' : ''}>${H(u.name)}</option>`).join('')}</select></div>
     <div class="small muted" style="align-self:center">Last saved ${META ? H(new Date(META.updated_at).toLocaleString()) + ' by ' + H(META.updated_by_name || '—') : ''}</div>
-    ${crewBox()}</div>`;
+    ${crewBox()}${live ? '<p class="small muted" style="flex-basis:100%;margin:4px 0 0">Changes to the lead and crew here save immediately — the workbook itself stays as it is.</p>' : ''}</div>`;
+}
+
+/* ----- workbook status: finalize, approve, send back, reopen ----- */
+function jobActions() {
+  if (!META) return '';
+  let h = '';
+  if (!RO) h += `<button type="button" class="btn sm" data-sh="savenow" title="Save now (Ctrl+S). Changes also save automatically.">Save now</button>`;
+  if (META.can_finalize) h += `<button type="button" class="btn sm fin" data-sh="finalize">Finalize</button>`;
+  if (META.can_approve) h += `<button type="button" class="btn sm ghost" data-sh="sendback" data-id="${H(META.id)}">Send back</button><button type="button" class="btn sm pri" data-sh="approve" data-id="${H(META.id)}">Approve &amp; archive</button>`;
+  if (META.can_reopen) h += `<button type="button" class="btn sm ghost" data-sh="reopen">Reopen</button>`;
+  return h ? `<div class="jact">${h}</div>` : '';
+}
+function statusBanner() {
+  if (!META) return '';
+  const log = META.status_log || [], last = log[log.length - 1] || {}, when = e => e && e.at ? new Date(e.at).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  if (META.status === 'submitted') return `<div class="banner st-b sub"><b>Finalized${META.queued || META.pending ? ' on this device' : ''}</b> ${META.queued || META.pending ? '— it goes to the manager for approval as soon as this device is online.' : `by ${H(last.by_name || '')} ${H(when(last))} — waiting for a manager's approval.`} ${META.can_approve ? 'Review it, then approve or send it back.' : 'It can be changed again only if a manager sends it back.'}</div>`;
+  if (META.status === 'returned') return `<div class="banner st-b ret"><b>Sent back by ${H(last.by_name || 'a manager')}</b> ${H(when(last))}: “${H(last.note || '')}” Make the changes, then click Finalize again.</div>`;
+  if (META.status === 'approved') { const ap = [...log].reverse().find(e => e.action === 'approve') || last; return `<div class="banner st-b arc"><b>Archived</b> — approved by ${H(ap.by_name || '')} ${H(when(ap))}. Open to view, print or export${META.can_reassign ? '; you can change who is assigned, or reopen it to make changes' : ''}.</div>`; }
+  return '';
+}
+async function saveNow() {
+  if (!J || RO) return;
+  clearTimeout(timer); timer = null; dirty.add(J.id);
+  await flush();
+  if (MODE !== 'server') return toast('Saved');
+  const st = API.state();
+  if (!st.online) return toast('Saved on this device. It uploads by itself when you have internet.');
+  status('Uploading…');
+  const r = await API.syncNow();
+  if (r.pending) toast(r.online ? `Saved on this device — ${r.pending} still uploading` : 'Saved on this device. It uploads by itself when you have internet.');
+  else { toast('Saved to the server'); status('All changes saved · ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })); }
+}
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's' && SCREEN === 'job') { e.preventDefault(); saveNow(); } });
+async function changeStatus(id, action, note) {
+  if (META && META.id === id) { clearTimeout(timer); await flush(); }
+  const r = await API.setStatus(id, action, note);
+  const msg = { finalize: r.queued ? 'Finalized on this device — it goes to the manager when you are back online' : 'Finalized — sent to the manager for approval', approve: 'Approved and moved to the archive', return: 'Sent back to the supervisor', reopen: 'Reopened — it is back in progress' }[action];
+  toast(msg);
+  if (SCREEN === 'job' && META && META.id === id) { if (action === 'approve') return go('dash'); return openJob(id, view); }
+  return go(SCREEN === 'archive' ? 'archive' : 'dash');
+}
+function sendBackDialog(id) {
+  const j = JOBS.find(x => x.id === id) || (META && META.id === id ? { ticket: J.gi.ticket, customer: J.gi.customer } : {}), dlg = $('#dlg');
+  dlg.innerHTML = `<h2 style="margin-top:0">Send back ${H(j.ticket || '')}?</h2><p>It goes back to the supervisor to fix and finalize again. Tell them what needs changing:</p>
+    <form id="sbform"><textarea id="sb-note" rows="3" style="width:100%" required placeholder="e.g. Add day 3 costs and the company man's signature"></textarea>
+    <div class="row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn pri">Send back</button></div></form>`;
+  dlg.showModal(); setTimeout(() => $('#sb-note').focus(), 30);
+  dlg.onclick = ev => { if (ev.target.closest('[data-close]')) dlg.close(); };
+  $('#sbform').onsubmit = async ev => { ev.preventDefault(); const note = $('#sb-note').value.trim(); if (!note) return; dlg.close(); try { await changeStatus(id, 'return', note); } catch (x) { toast(x.message); } };
+}
+
+/* ----- files attached to a workbook ----- */
+let FILES = null;
+const fmtSize = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n + ' B';
+function filesView() {
+  setTimeout(loadFiles, 0);
+  const can = META && META.can_attach;
+  return `<div class="head"><div><h1>Files</h1><p>Reports, procedures, photos and anything else for this job. Files are copied onto the crew's devices so they open with no signal, and stay with the workbook in the archive.</p></div></div>
+  ${can ? `<div class="panel row fileadd"><input type="file" id="fileinput" multiple hidden data-keep><div class="fld grow"><label for="filenote">Note for the crew (optional)</label><input id="filenote" data-keep placeholder="e.g. Updated fishing procedure — review before the next run"></div><button type="button" class="btn pri" data-sh="fileup">Add files</button><span class="small muted" style="flex-basis:100%">Up to 20 MB each. Adding files needs internet; opening them does not once they're on the device.</span></div>` : ''}
+  <div id="filelist" class="muted">Loading files…</div>`;
+}
+async function loadFiles() {
+  const box = $('#filelist'); if (!box || !META) return;
+  try { FILES = await API.listFiles(META.id); }
+  catch (e) { box.textContent = e.message || 'Could not load the files.'; return; }
+  META.file_count = FILES.length; const tab = document.querySelector('[data-view="files"] .cnt'); if (tab) tab.textContent = FILES.length || '';
+  if (!FILES.length) { box.innerHTML = `<div class="empty">No files yet.${META.can_attach ? ' Add reports, procedures or photos with “Add files”.' : ''}</div>`; return; }
+  box.classList.remove('muted');
+  box.innerHTML = `<div class="scroll"><table class="grid dash files"><thead><tr><th>File</th><th class="hide-sm">Note</th><th>Added</th><th class="n">Size</th><th class="hide-sm">On this device</th><th></th></tr></thead><tbody>
+    ${FILES.map(f => `<tr><td><button type="button" class="linkbtn" data-sh="fileget" data-id="${f.id}">${H(f.name)}</button>${f.note ? `<div class="small muted show-sm">${H(f.note)}</div>` : ''}</td><td class="hide-sm small">${H(f.note || '')}</td>
+      <td class="small">${H(f.uploaded_by_name || '')}<br><span class="muted">${H(new Date(f.created_at).toLocaleDateString())}</span></td><td class="n small">${fmtSize(f.size)}</td>
+      <td class="hide-sm small">${f.offline ? '<span class="ok">✓ Yes</span>' : '<span class="muted">After next download</span>'}</td>
+      <td class="acts"><button type="button" class="btn sm" data-sh="fileget" data-id="${f.id}">Download</button>${f.can_remove ? `<button type="button" class="btn sm danger ghost" data-sh="filedel" data-id="${f.id}" aria-label="Remove ${H(f.name)}">Remove</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+}
+document.addEventListener('change', async e => {
+  if (e.target.id !== 'fileinput') return;
+  const files = [...e.target.files], note = ($('#filenote') || {}).value || ''; e.target.value = '';
+  for (const f of files) { try { status('Uploading ' + f.name + '…'); await API.uploadFile(META.id, f, note); toast('Added ' + f.name); } catch (x) { toast(f.name + ': ' + x.message); } }
+  status(''); if ($('#filenote')) $('#filenote').value = ''; loadFiles();
+});
+
+/* ----- home page: approvals, sent-back notices, FTS utilization ----- */
+let UTIL = null;
+function noticesPanel() {
+  const wait = JOBS.filter(j => j.status === 'submitted' && j.can_approve), back = JOBS.filter(j => j.status === 'returned' && (j.owner_id === ME.id || (j.crew || []).includes(ME.id)));
+  const mine = JOBS.filter(j => j.status === 'submitted' && !j.can_approve && (j.owner_id === ME.id || (j.crew || []).includes(ME.id)));
+  const last = j => (j.status_log || [])[(j.status_log || []).length - 1] || {};
+  let h = '';
+  if (wait.length) h += `<section class="notice nt-wait" aria-labelledby="nt-wait"><h2 id="nt-wait">Waiting for your approval <span class="count">${wait.length}</span></h2><ul class="nlist">${wait.map(j => `<li><div><b>${H(j.ticket || 'No ticket #')}</b> · ${H(j.customer || '')} · ${H(j.well || '')}<br><span class="small muted">Finalized by ${H(last(j).by_name || j.owner_name)} ${last(j).at ? H(new Date(last(j).at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : ''} · lead ${H(j.owner_name)}${j.amount != null ? ' · ' + money(j.amount) : ''}</span></div>
+    <div class="acts"><button type="button" class="btn sm" data-sh="open" data-id="${H(j.id)}">Review</button><button type="button" class="btn sm ghost" data-sh="sendback" data-id="${H(j.id)}">Send back</button><button type="button" class="btn sm pri" data-sh="approve" data-id="${H(j.id)}">Approve &amp; archive</button></div></li>`).join('')}</ul></section>`;
+  if (back.length) h += `<section class="notice nt-back" aria-labelledby="nt-back"><h2 id="nt-back">Sent back to you <span class="count">${back.length}</span></h2><ul class="nlist">${back.map(j => `<li><div><b>${H(j.ticket || 'No ticket #')}</b> · ${H(j.customer || '')} · ${H(j.well || '')}<br><span class="small">${H(last(j).by_name || 'Manager')}: “${H(last(j).note || '')}”</span></div><div class="acts"><button type="button" class="btn sm pri" data-sh="open" data-id="${H(j.id)}">Open</button></div></li>`).join('')}</ul></section>`;
+  if (mine.length) h += `<p class="small muted" style="margin:0 0 14px">${mine.length} of your workbooks ${mine.length === 1 ? 'is' : 'are'} finalized and waiting for a manager's approval.</p>`;
+  return h;
+}
+function utilPanel() {
+  if (!UTIL || !UTIL.rows || !UTIL.rows.length) return '';
+  const r = UTIL.rows, mon = new Date(UTIL.today + 'T12:00:00').toLocaleDateString([], { month: 'long', year: 'numeric' });
+  const inN = r.filter(x => x.status === 'in').length, avg = Math.round(r.reduce((a, x) => a + x.pct, 0) / r.length);
+  const bar = p => `<span class="ubar" aria-hidden="true"><i style="width:${Math.min(100, p)}%"></i></span>`;
+  return `<section class="panel util" aria-labelledby="util-h"><div class="utilhead"><h2 id="util-h">FTS utilization — ${H(mon)}</h2><span class="small muted">${ME.role === 'fts' ? '' : `${inN} of ${r.length} on a job · average ${avg}% · `}days worked ÷ ${r[0].daysElapsed} days so far this month${UTIL.cached ? ' · offline copy' : ''}</span></div>
+  <div class="scroll"><table class="grid dash utab"><thead><tr><th>Supervisor</th><th>Status</th><th class="n">Days worked</th><th>Utilization</th><th>Current job</th><th class="n">Job total to date</th></tr></thead><tbody>
+  ${r.map(x => `<tr><td><b>${H(x.name)}</b>${ME.role === 'admin' ? `<div class="small muted">${H(x.district)}</div>` : ''}</td>
+    <td>${x.status === 'in' ? '<span class="tag st-in">In</span>' : '<span class="tag st-av">Available</span>'}</td>
+    <td class="n">${x.daysWorked} <span class="small muted">/ ${x.daysElapsed}</span></td>
+    <td><div class="upct">${bar(x.pct)}<b>${x.pct}%</b></div></td>
+    <td>${x.current ? `<button type="button" class="linkbtn" data-sh="open" data-id="${H(x.current.id)}">${H(x.current.customer || 'No customer yet')}</button> · ${H([x.current.lease, x.current.well].filter(Boolean).join(' ') || 'no lease')}<div class="small muted">${H(x.current.jobType || 'Job')}${x.current.ticket ? ' · ticket ' + H(x.current.ticket) : ''} · started ${H(usDate(x.current.start) || '—')} · day ${x.current.dayOnJob}${x.current.lastReport ? ' · last report ' + H(usDate(x.current.lastReport)) : ''}${x.current.lead ? '' : ' · on crew'}${x.openJobs > 1 ? ` · +${x.openJobs - 1} more open` : ''}</div>` : '<span class="muted">Not assigned to a job</span>'}</td>
+    <td class="n">${x.current ? money(x.current.total) : ''}</td></tr>`).join('')}</tbody></table></div></section>`;
 }
 
 /* crew: other people assigned to this workbook (shift work, relief hands) */
 function crewBox() {
   if (!META) return '';
-  const crew = META.crew || [], can = !RO && META.can_set_crew;
+  const crew = META.crew || [], live = RO && META.can_reassign, can = (!RO && META.can_set_crew) || live;
   const pool = USERS.filter(u => ['fts', 'manager'].includes(u.role) && u.id !== META.owner_id && (ME.role === 'admin' || PERMS.same(u.district, J.gi.district)));
   crew.forEach(id => { if (!pool.some(u => u.id === id)) pool.push({ id, name: (META.crew_names || [])[(META.crew || []).indexOf(id)] || 'Removed account', role: 'fts' }); });
   const names = crew.map(id => (pool.find(u => u.id === id) || {}).name).filter(Boolean);
   return `<div class="crew"><div class="crewhead"><b>Crew on this workbook</b><span class="small muted">${can ? 'Everyone ticked can open, edit and keep it offline — for shift work, relief hands and night supervisors.' : 'Set by the lead supervisor, a manager or an admin.'}</span></div>
-    ${can ? (pool.length ? `<div class="crewlist">${pool.sort((x, y) => x.name.localeCompare(y.name)).map(u => `<label class="crewpick"><input type="checkbox" data-crew="${u.id}"${crew.includes(u.id) ? ' checked' : ''}> ${H(u.name)}<small>${H(roleName(u.role))}</small></label>`).join('')}</div>` : '<span class="small muted">No other supervisors in this district yet.</span>')
+    ${can ? (pool.length ? `<div class="crewlist">${pool.sort((x, y) => x.name.localeCompare(y.name)).map(u => `<label class="crewpick"><input type="checkbox" data-crew="${u.id}"${live ? ' data-keep data-live="1"' : ''}${crew.includes(u.id) ? ' checked' : ''}> ${H(u.name)}<small>${H(roleName(u.role))}</small></label>`).join('')}</div>` : '<span class="small muted">No other supervisors in this district yet.</span>')
       : `<div class="small">${names.length ? H(names.join(', ')) : '<span class="muted">Only the lead tool hand.</span>'}</div>`}</div>`;
 }
 
@@ -337,6 +471,14 @@ document.addEventListener('click', async e => {
   if (k === 'demo-reset') return ask('Reset the demo?', 'All demo accounts and workbooks go back to the starting examples.', 'Reset', () => { DemoApi.reset(); toast('Demo data reset'); });
   if (k === 'open') return openJob(id);
   if (k === 'sync') return syncPanel();
+  if (k === 'savenow') { b.disabled = true; try { await saveNow(); } finally { b.disabled = false; } return; }
+  if (k === 'finalize') { const t = J.gi.ticket || 'this workbook'; return ask(`Finalize ${t}?`, `It goes to the district manager for approval. Once finalized, the supervisors can no longer change it unless a manager sends it back.${API.state && !API.state().online ? ' You are offline: it is finalized on this device and goes to the manager as soon as you are online.' : ''}`, 'Finalize', async () => { try { await changeStatus(META.id, 'finalize'); } catch (x) { toast(x.message); } }); }
+  if (k === 'approve') { const j = JOBS.find(x => x.id === id) || {}; return ask(`Approve ${j.ticket || (J && J.gi.ticket) || 'this workbook'}?`, 'It moves to the archive, read-only for everyone. A manager or admin can reopen it later if needed.', 'Approve & archive', async () => { try { await changeStatus(id, 'approve'); } catch (x) { toast(x.message); } }); }
+  if (k === 'sendback') return sendBackDialog(id);
+  if (k === 'reopen') return ask('Reopen this workbook?', 'It leaves the archive and goes back to in progress, so the crew can change it and finalize it again.', 'Reopen', async () => { try { await changeStatus(META.id, 'reopen'); } catch (x) { toast(x.message); } });
+  if (k === 'fileup') return $('#fileinput')?.click();
+  if (k === 'fileget') { const f = (FILES || []).find(x => String(x.id) === id); if (!f) return; try { b.disabled = true; const blob = await API.getFile(META.id, f); await save(f.name, new Uint8Array(await blob.arrayBuffer()), 'Downloaded ' + f.name); } catch (x) { toast(x.message); } finally { b.disabled = false; } return; }
+  if (k === 'filedel') { const f = (FILES || []).find(x => String(x.id) === id); if (!f) return; return ask(`Remove ${f.name}?`, 'It is removed from this workbook for everyone.', 'Remove file', async () => { try { await API.deleteFile(META.id, f.id); toast('File removed'); loadFiles(); } catch (x) { toast(x.message); } }); }
   if (k === 'install') { if (INSTALL_EV) { INSTALL_EV.prompt(); await INSTALL_EV.userChoice; INSTALL_EV = null; userbar(); } return; }
   if (k === 'syncnow') { API.sync(); $('#dlg').close(); return; }
   if (k === 'decide') return decidePanel(id);
@@ -381,6 +523,13 @@ document.addEventListener('change', async e => {
   const t = e.target;
   if (t.dataset.shRole) { try { await API.updateUser(t.dataset.shRole, { role: t.value }); toast('Role changed'); go('team'); } catch (x) { toast(x.message); go('team'); } return; }
   if (t.dataset.shAssign === 'district') { J.gi.district = t.value; if (!num(J.ft.taxRate)) J.ft.taxRate = (SETTINGS.districts.find(d => PERMS.same(d.name, t.value)) || {}).taxRate || ''; touch(); return; }
+  if (t.dataset.live && (t.dataset.shAssign === 'owner' || t.dataset.crew)) {
+    let owner = META.owner_id, crew = (META.crew || []).slice();
+    if (t.dataset.shAssign === 'owner') { owner = Number(t.value); crew = crew.filter(id => id !== owner); }
+    else { const id = Number(t.dataset.crew); crew = crew.filter(x => x !== id); if (t.checked) crew.push(id); }
+    try { const r = await API.assignJob(META.id, { owner_id: owner, crew }); META = { ...META, ...r }; delete META.data; toast('Assignment saved'); renderJob(); } catch (x) { toast(x.message); renderJob(); }
+    return;
+  }
   if (t.dataset.shAssign === 'owner') { META.owner_id = Number(t.value); META.owner_name = t.selectedOptions[0].textContent; META.ownerDirty = true; META.crew = (META.crew || []).filter(id => id !== META.owner_id); touch(); renderJob(); return; }
   if (t.dataset.crew) { const id = Number(t.dataset.crew); META.crew = (META.crew || []).filter(x => x !== id); if (t.checked) META.crew.push(id); META.crew_names = META.crew.map(x => (USERS.find(u => u.id === x) || {}).name || ''); META.crewDirty = true; touch(); return; }
 });

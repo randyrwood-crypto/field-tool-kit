@@ -47,6 +47,43 @@ All of these rules are checked on the server, not just hidden in the page.
 
 The site starts with one account: **Admin**. Its password is set privately in Render as `ADMIN_PASSWORD` and is never stored in GitHub. Sign-in names are not case-sensitive.
 
+## Finishing a job: finalize, approve, archive
+
+- **Finalize:** when the job is done, anyone on the crew clicks **Finalize**. The workbook locks for the supervisors and appears under **Waiting for your approval** on the district manager's dashboard, with a red count on the Dashboard button.
+- **Approve or send back:** the manager (or an admin) reviews it, then either approves it or sends it back with a note.
+  - **Approve & archive** moves the workbook to the **Archive**, where it is read-only.
+  - **Send back** returns it to the crew, who see the note on their dashboard. They make the fixes and finalize again.
+- **Archive:** anyone can pull archived workbooks to view, print or export, with the same visibility rules as the dashboard.
+  - FTS see the workbooks they led or crewed.
+  - Dispatchers, sales and managers see their district.
+  - Admins see everything.
+- **Old workbooks:** managers and admins can change the lead and crew on an archived workbook, or **Reopen** it to make changes.
+- **Offline:** a supervisor can finalize with no signal. It reaches the manager as soon as the device is back online.
+
+## Files on a workbook
+
+Managers, admins and the crew can attach reports, procedures, photos and other files to a workbook (**Files** tab, up to 20 MB each, 150 MB per workbook).
+- **In the field:** files are copied onto the crew's devices in the background, so they open with no signal.
+- **After approval:** files stay with the workbook in the archive.
+- **Removing files:** the person who added a file can remove it while the job is open. Managers and admins can remove any file.
+
+## FTS utilization (home page)
+
+For every supervisor the viewer can see, the home page shows:
+- **Days worked:** this month's days worked, counted from the daily report dates of workbooks they lead or crew.
+- **Utilization:** days worked ÷ days so far this month.
+- **Status:** **In**, or **Available** if they have no workbook in progress.
+- **Current job:** company, lease and well, job type, ticket, start date, day on the job and last report.
+- **Running total:** the job's total to date, from the daily cost estimates (or the ticket when there are no daily reports).
+
+Supervisors see their own row. District roles see their district. Admins see everyone.
+
+## Saving
+
+Every change saves automatically. **Save now** (or Ctrl+S) forces a save at any time:
+- **Online:** it saves and uploads immediately.
+- **Offline:** it saves on the device, and the work uploads by itself when there's signal.
+
 ## How offline saving works
 
 - **Saving:** every change saves on the device immediately. The chip at the top shows "All uploaded", "Offline · 3 waiting" or "Uploading…". Click it to see what's waiting.

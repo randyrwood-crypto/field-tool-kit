@@ -9,7 +9,7 @@ const OfflineApi = (() => {
   const listeners = new Set(), emit = () => listeners.forEach(f => { try { f(state()); } catch (e) { } });
   /* ----- IndexedDB, smallest useful wrapper ----- */
   function db() {
-    if (!dbp) dbp = new Promise((ok, no) => { const r = indexedDB.open(DBN, 1); r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('jobs', { keyPath: 'key' }); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    if (!dbp) dbp = new Promise((ok, no) => { const r = indexedDB.open(DBN, 2); r.onupgradeneeded = e => { const d = r.result; if (e.oldVersion < 1) { d.createObjectStore('kv'); d.createObjectStore('jobs', { keyPath: 'key' }); } if (e.oldVersion < 2) d.createObjectStore('files'); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
     return dbp;
   }
   const tx = async (store, mode, fn) => { const d = await db(); return new Promise((ok, no) => { const t = d.transaction(store, mode), s = t.objectStore(store); let out; Promise.resolve(fn(s)).then(v => { out = v; }); t.oncomplete = () => ok(out); t.onerror = () => no(t.error); t.onabort = () => no(t.error); }); };
@@ -22,6 +22,12 @@ const OfflineApi = (() => {
   const jDel = id => tx('jobs', 'readwrite', s => { s.delete(uid + ':' + id); });
   const jAll = () => tx('jobs', 'readonly', s => req(s.getAll())).then(a => a.filter(r => r.uid === uid));
   const clone = x => JSON.parse(JSON.stringify(x));
+  /* attachment files kept on the device, keyed user:workbook:file */
+  const fKey = (jid, fid) => uid + ':' + jid + ':' + fid;
+  const fGet = (jid, fid) => tx('files', 'readonly', s => req(s.get(fKey(jid, fid))));
+  const fPut = (jid, fid, blob) => tx('files', 'readwrite', s => { s.put(blob, fKey(jid, fid)); });
+  const fDelJob = async (jid, keep) => { const pre = uid + ':' + jid + ':'; const keys = await tx('files', 'readonly', s => req(s.getAllKeys())); const gone = keys.filter(k => String(k).startsWith(pre) && !(keep || []).includes(Number(String(k).slice(pre.length)))); if (gone.length) await tx('files', 'readwrite', s => { gone.forEach(k => s.delete(k)); }); };
+  const CACHE_FILE_MAX = 25 * 1024 * 1024;
   const isNet = e => !e || e.status == null || e.status === 0;          // fetch failed: no connection
   const wrapNet = async (fn, fallback) => {
     try { const r = await fn(); setOnline(true); return r; }
@@ -38,11 +44,11 @@ const OfflineApi = (() => {
   }
   const uid0 = () => 'j' + Date.now().toString(36) + Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join('');
   const summary = (rec, meta) => { const s = jobSummary(rec.data); return { ...meta, id: rec.id, customer: s.customer, well: s.well, ticket: s.ticket, start_date: s.start, job_type: s.jobType, amount: s.amount, district: rec.data.gi.district || meta.district,
-    pending: !!rec.dirty, problem: rec.problem || '', needsDecision: !!rec.conflict, updated_at: rec.dirty ? new Date(rec.localAt || Date.now()).toISOString() : meta.updated_at }; };
+    pending: !!rec.dirty || !!rec.pendingAction, problem: rec.problem || '', needsDecision: !!rec.conflict, updated_at: rec.dirty ? new Date(rec.localAt || Date.now()).toISOString() : meta.updated_at }; };
 
   /* ----- state shown in the sync chip ----- */
   let counts = { pending: 0, decisions: 0, problems: 0 };
-  async function recount() { const a = uid ? await jAll() : []; counts = { pending: a.filter(r => r.dirty).length, decisions: a.filter(r => r.conflict).length, problems: a.filter(r => r.problem && !r.conflict).length }; emit(); }
+  async function recount() { const a = uid ? await jAll() : []; counts = { pending: a.filter(r => r.dirty || r.pendingAction).length, decisions: a.filter(r => r.conflict).length, problems: a.filter(r => r.problem && !r.conflict).length }; emit(); }
   const state = () => ({ online, syncing, authLost, lastSync, ...counts });
 
   /* ----- uploading ----- */
@@ -59,6 +65,10 @@ const OfflineApi = (() => {
           if (e.status === 401) { authLost = true; break; }
           rec.problem = e.message || 'Upload refused'; await jPut(rec);
         }
+      }
+      for (const rec of (await jAll()).filter(r => r.pendingAction && !r.dirty && !r.conflict)) {
+        try { const r = await http0('POST', `/api/jobs/${encodeURIComponent(rec.id)}/status`, rec.pendingAction); setOnline(true); rec.pendingAction = null; rec.problem = ''; rec.meta = { ...rec.meta, ...strip(r) }; rec.baseVersion = r.version; rec.base = clone(r.data); await jPut(rec); hooks.synced(rec, false); }
+        catch (e) { if (isNet(e)) { setOnline(false); break; } if (e.status === 401) { authLost = true; break; } rec.pendingAction = null; rec.problem = 'Finalize not accepted: ' + (e.message || ''); await jPut(rec); }
       }
       if (online && !authLost) { await pull().catch(e => { if (isNet(e)) setOnline(false); }); lastSync = new Date(); }
     } finally { syncing = false; await recount(); if (again) { again = false; schedule(300); } }
@@ -107,14 +117,29 @@ const OfflineApi = (() => {
     const local = Object.fromEntries((await jAll()).map(r => [r.id, r]));
     for (const j of list) {
       const rec = local[j.id];
-      const want = ((j.owner_id === uid || (j.crew || []).includes(uid)) && j.can_edit) || rec;   // own and crew workbooks, plus any opened on this device
-      if (!want || (rec && (rec.dirty || rec.conflict))) continue;
+      const want = ((j.owner_id === uid || (j.crew || []).includes(uid)) && j.status !== 'approved') || rec;   // own and crew workbooks in progress, plus any opened on this device
+      if (!want) continue;
+      if (j.status !== 'approved' && (j.owner_id === uid || (j.crew || []).includes(uid))) await cacheFiles(j.id).catch(e => { if (isNet(e)) throw e; });
+      if (rec && (rec.dirty || rec.conflict || rec.pendingAction)) continue;
       if (rec && rec.baseVersion === j.version) { if (JSON.stringify(rec.meta) !== JSON.stringify(j)) { rec.meta = { ...rec.meta, ...j }; await jPut(rec); } continue; }
       const full = await http0('GET', '/api/jobs/' + encodeURIComponent(j.id));
       const n = { id: j.id, uid, data: full.data, base: clone(full.data), baseVersion: full.version, meta: strip(full), dirty: false, isNew: false };
       await jPut(n); hooks.synced(n, true);
     }
-    for (const r of Object.values(local)) if (!r.dirty && !r.conflict && !list.some(j => j.id === r.id)) await jDel(r.id);   // removed or no longer visible
+    for (const r of Object.values(local)) if (!r.dirty && !r.conflict && !r.pendingAction && !list.some(j => j.id === r.id)) { await jDel(r.id); await fDelJob(r.id, []); }   // removed or no longer visible
+  }
+
+  /* attachments: copy each workbook's files onto the device so they open with no signal */
+  async function cacheFiles(jid) {
+    const list = await http0('GET', `/api/jobs/${encodeURIComponent(jid)}/files`); await kvSet('files:' + uid + ':' + jid, list);
+    for (const f of list) {
+      if (f.size > CACHE_FILE_MAX || await fGet(jid, f.id)) continue;
+      const r = await fetch(`/api/jobs/${encodeURIComponent(jid)}/files/${f.id}`, { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
+      if (!r || !r.ok) { if (!r) throw { status: 0 }; continue; }
+      await fPut(jid, f.id, await r.blob());
+    }
+    await fDelJob(jid, list.map(f => f.id));
+    return list;
   }
 
   /* resolve a workbook that needs a decision */
@@ -138,7 +163,7 @@ const OfflineApi = (() => {
   const hooks = { synced() { }, conflict() { } };
   const api = {
     hooks, onChange(f) { listeners.add(f); f(state()); }, state, sync: () => schedule(50), decide, sectionName: k => SECT_NAMES[k] || k,
-    pendingList: async () => (await jAll()).filter(r => r.dirty || r.conflict),
+    pendingList: async () => (await jAll()).filter(r => r.dirty || r.conflict || r.pendingAction),
     get: id => jGet(id),
     async brand() { return wrapNet(async () => { const b = await http0('GET', '/api/brand'); kvSet('brand', b).catch(() => { }); return b; }, async () => (await kvGet('brand')) || { name: '', logo: '' }); },
     async me() {
@@ -169,7 +194,7 @@ const OfflineApi = (() => {
     },
     async getJob(id) {
       const rec = await jGet(id);
-      if (rec && (rec.dirty || rec.conflict || !online)) return { ...rec.meta, ...summary(rec, rec.meta), version: rec.baseVersion, data: clone(rec.data) };
+      if (rec && (rec.dirty || rec.conflict || rec.pendingAction || !online)) return { ...rec.meta, ...summary(rec, rec.meta), version: rec.baseVersion, data: clone(rec.data) };
       try {
         const r = await http0('GET', '/api/jobs/' + encodeURIComponent(id)); setOnline(true);
         await jPut({ id, uid, data: clone(r.data), base: clone(r.data), baseVersion: r.version, meta: strip(r), dirty: false, isNew: false });
@@ -197,6 +222,43 @@ const OfflineApi = (() => {
       await jPut(rec); await recount(); schedule(online ? 1500 : 5000);
       return { ...rec.meta, version: rec.baseVersion, pending: true };
     },
+    async syncNow() { clearTimeout(timer); await sync(); return state(); },
+    async setStatus(id, action, note) {
+      const rec = await jGet(id);
+      if (action === 'finalize' && (!online || (rec && rec.dirty))) {                    // finalize offline: queued, uploads after the work itself
+        if (!rec) throw { status: 0, message: 'This workbook is not saved on this device.' };
+        rec.pendingAction = { action, note: note || '' }; rec.meta = { ...rec.meta, status: 'submitted', can_edit: false, can_finalize: false };
+        await jPut(rec); await recount(); schedule(200);
+        return { ...rec.meta, version: rec.baseVersion, data: clone(rec.data), queued: true };
+      }
+      const r = await wrapNet(() => http0('POST', `/api/jobs/${encodeURIComponent(id)}/status`, { action, note }));
+      if (rec) { rec.meta = { ...rec.meta, ...strip(r) }; rec.baseVersion = r.version; rec.base = clone(r.data); if (!rec.dirty) rec.data = clone(r.data); await jPut(rec); }
+      return r;
+    },
+    async assignJob(id, b) { const r = await wrapNet(() => http0('PATCH', `/api/jobs/${encodeURIComponent(id)}/assign`, b)); const rec = await jGet(id); if (rec) { rec.meta = { ...rec.meta, ...strip(r) }; rec.baseVersion = r.version; rec.base = clone(r.data); if (!rec.dirty) rec.data = clone(r.data); await jPut(rec); } return r; },
+    async listFiles(id) {
+      const cached = async () => { const l = (await kvGet('files:' + uid + ':' + id)) || []; for (const f of l) f.offline = !!(await fGet(id, f.id)); return l; };
+      try { const l = await http0('GET', `/api/jobs/${encodeURIComponent(id)}/files`); setOnline(true); await kvSet('files:' + uid + ':' + id, l); for (const f of l) f.offline = !!(await fGet(id, f.id)); return l; }
+      catch (e) { if (isNet(e)) { setOnline(false); return cached(); } throw e; }
+    },
+    async getFile(id, f) {
+      const hit = await fGet(id, f.id); if (hit) return hit;
+      const r = await fetch(`/api/jobs/${encodeURIComponent(id)}/files/${f.id}`, { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
+      if (!r) { setOnline(false); throw { status: 0, message: 'This file is not on this device yet. Open it once while you have internet.' }; }
+      if (!r.ok) throw { status: r.status, message: 'Could not open the file (' + r.status + ').' };
+      const b = await r.blob(); if (b.size <= CACHE_FILE_MAX) await fPut(id, f.id, b).catch(() => { }); return b;
+    },
+    async uploadFile(id, file, note) {
+      if (!online) throw { status: 0, message: 'Adding files needs an internet connection.' };
+      let r;
+      try { r = await fetch(`/api/jobs/${encodeURIComponent(id)}/files`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream', 'X-YJ': '1', 'X-Filename': encodeURIComponent(file.name), 'X-File-Type': file.type || 'application/octet-stream', 'X-Note': encodeURIComponent(note || '') }, body: file }); }
+      catch (e) { setOnline(false); throw { status: 0, message: 'You are offline — adding files needs an internet connection.' }; }
+      const t = await r.json().catch(() => ({})); if (!r.ok) throw { status: r.status, message: t.error || (r.status === 413 ? 'That file is too large (20 MB limit).' : 'Upload failed (' + r.status + ')') };
+      if (file.size <= CACHE_FILE_MAX) await fPut(id, t.id, file).catch(() => { });
+      return t;
+    },
+    async deleteFile(id, fid) { return wrapNet(() => http0('DELETE', `/api/jobs/${encodeURIComponent(id)}/files/${fid}`)); },
+    async utilization(today) { return wrapNet(async () => { const r = await http0('GET', '/api/utilization?today=' + today); kvSet('util:' + uid, r).catch(() => { }); return r; }, async () => { const c = await kvGet('util:' + uid); return c ? { ...c, cached: true } : { today, rows: [], cached: true }; }); },
     async deleteJob(id) {
       const rec = await jGet(id);
       if (rec && rec.isNew) { await jDel(id); await recount(); return { ok: true }; }

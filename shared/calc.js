@@ -114,6 +114,39 @@ function jobSummary(j) {
   return { customer: g.customer || '', well: [g.lease, g.well].filter(Boolean).join(' '), ticket: g.ticket || '', start: g.start || '', end: g.end || '', jobType: g.jobType || '', amount: t ? t.due : null };
 }
 
+/* ---------- FTS utilization ----------
+   Days worked = dates of the daily reports in workbooks the person leads or is on the crew of
+   (or the job's start-to-end dates when it has no daily reports). Utilization = days worked ÷ days so far this month. */
+const isoD = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+function addDay(iso, n) { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function jobDates(j, todayIso) {
+  const ds = new Set(((j && j.daily && j.daily.days) || []).map(d => d.date).filter(isoD));
+  if (!ds.size && j && j.gi && isoD(j.gi.start)) {
+    const end = isoD(j.gi.end) ? j.gi.end : todayIso; let d = j.gi.start;
+    for (let i = 0; i < 366 && d <= end; i++) { ds.add(d); d = addDay(d, 1); }
+  }
+  return [...ds].filter(d => d <= todayIso).sort();
+}
+function jobRunningTotal(j) {
+  const t = j && j.daily && j.mods && j.mods.daily !== false ? dailyTotals(j.daily) : [];
+  if (t.length && t[t.length - 1].acc) return t[t.length - 1].acc;
+  const s = jobSummary(j); return s.amount || 0;
+}
+function utilization(people, jobs, todayIso) {
+  const month = todayIso.slice(0, 7), elapsed = Number(todayIso.slice(8, 10));
+  const y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7)), inMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return people.map(p => {
+    const mine = jobs.filter(j => String(j.owner_id) === String(p.id) || (j.crew || []).map(String).includes(String(p.id)));
+    const days = new Set(); mine.forEach(j => jobDates(j.data, todayIso).forEach(d => { if (d.startsWith(month)) days.add(d); }));
+    const open = mine.filter(j => ['active', 'returned'].includes(j.status || 'active')).sort((a, b) => String(b.data.gi.start || '').localeCompare(String(a.data.gi.start || '')));
+    const c = open[0], g = c ? c.data.gi || {} : null, cd = c ? jobDates(c.data, todayIso) : [];
+    return { id: p.id, name: p.name, district: p.district || '', daysWorked: days.size, daysElapsed: elapsed, daysInMonth: inMonth, pct: elapsed ? Math.round(days.size / elapsed * 100) : 0,
+      status: c ? 'in' : 'available', openJobs: open.length,
+      current: c ? { id: c.id, customer: g.customer || '', lease: g.lease || '', well: g.well || '', jobType: g.jobType || '', ticket: g.ticket || '', start: g.start || '', dayOnJob: cd.length,
+        lastReport: cd.length ? cd[cd.length - 1] : '', total: jobRunningTotal(c.data), lead: String(c.owner_id) === String(p.id) } : null };
+  });
+}
+
 const riskOf = s => { const l = num(s.l), e = num(s.e), c = num(s.c); return l && e && c ? l * e * c : null; };
 
-if (typeof module !== 'undefined') module.exports = { num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
+if (typeof module !== 'undefined') module.exports = { utilization, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };

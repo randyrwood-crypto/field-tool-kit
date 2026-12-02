@@ -14,8 +14,16 @@
     if (onCrew(u, job)) return true;                                                                  // lead or crew, any role
     return ['dispatcher', 'manager', 'sales'].includes(u.role) && same(job.district, u.district);   // district only
   }
+  /* Workbook status: active → submitted (finalized, waiting for approval) → approved (archived). A manager can send it back (returned) or reopen it. */
+  const STATUS = { active: 'In progress', returned: 'Sent back', submitted: 'Waiting for approval', approved: 'Archived' };
+  const statusOf = job => (job && job.status) || 'active';
+  const isArchived = job => statusOf(job) === 'approved';
+  const isDistrictBoss = (u, job) => !!u && (u.role === 'admin' || (u.role === 'manager' && same(job.district, u.district)));
   function canEditJob(u, job) {
     if (!u || !job) return false;
+    const st = statusOf(job);
+    if (st === 'approved') return false;                                                             // archived: read-only until reopened
+    if (st === 'submitted' && !isDistrictBoss(u, job)) return false;                                // waiting for approval: only the approver may still fix it
     if (u.role === 'admin') return true;
     if (u.role === 'manager') return same(job.district, u.district);
     if (u.role === 'fts') return onCrew(u, job);
@@ -30,11 +38,19 @@
     if (u.role === 'fts') return String(ownerUser?.id) === String(u.id) && same(district, u.district);
     return false;
   }
+  const canFinalize = (u, job) => canEditJob(u, job) && ['active', 'returned'].includes(statusOf(job));
+  const canApprove = (u, job) => isDistrictBoss(u, job) && statusOf(job) === 'submitted';             // approve (archive) or send back
+  const canReopen = (u, job) => isDistrictBoss(u, job) && statusOf(job) === 'approved';
+  const canReassign = (u, job) => isDistrictBoss(u, job);                                           // lead and crew, any status, archive included
+  /* attachments: reports, procedures, photos */
+  const canAttach = (u, job) => isDistrictBoss(u, job) || canEditJob(u, job);
+  const canRemoveFile = (u, job, file) => isDistrictBoss(u, job) || (canEditJob(u, job) && String(file.uploaded_by) === String(u.id));
   /* who may change a workbook's crew, and who may be put on it */
   function canSetCrew(u, job) {
     if (!u || !job) return false;
     if (u.role === 'admin') return true;
     if (u.role === 'manager') return same(job.district, u.district);
+    if (isArchived(job) || statusOf(job) === 'submitted') return false;
     if (u.role === 'fts') return String(job.owner_id) === String(u.id);                              // the lead supervisor
     return false;
   }
@@ -55,5 +71,5 @@
   const canSeeUser = (u, target) => !!u && (u.role === 'admin' || String(u.id) === String(target.id) || same(target.district, u.district));
   const canEditSettings = u => !!u && u.role === 'admin';            // districts, company remit-to, tax rate
 
-  return { ROLES, ROLE_NAMES, onCrew, crewIds, canSetCrew, canBeOnCrew, canViewJob, canEditJob, canCreateJob, canDeleteJob, canAssign, manageableRoles, canSeeTeam, canManageUser, canSeeUser, canEditSettings, same };
+  return { ROLES, ROLE_NAMES, STATUS, statusOf, isArchived, canFinalize, canApprove, canReopen, canReassign, canAttach, canRemoveFile, onCrew, crewIds, canSetCrew, canBeOnCrew, canViewJob, canEditJob, canCreateJob, canDeleteJob, canAssign, manageableRoles, canSeeTeam, canManageUser, canSeeUser, canEditSettings, same };
 });

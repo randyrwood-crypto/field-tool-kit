@@ -85,6 +85,52 @@ const { createApp, migrate } = require('../server/app');
   ok((await ftsBa.get('/api/jobs/' + jS.id)).status === 404, 'removed crew member loses access');
   ok((await ftsBa.get('/api/jobs')).body.every(j => j.id !== jS.id), 'and it leaves their dashboard');
   ok((await admin.delete('/api/jobs/' + jS.id).set(H)).status === 200, 'clean up crew test workbook');
+
+  // finalize → approval → archive
+  r = await ftsAa.post('/api/jobs').set(H).send(job('Final')); const jF = r.body;
+  ok(jF.status === 'active' && jF.can_finalize && !jF.can_approve, 'new workbook is in progress; FTS can finalize, not approve');
+  ok((await ftsAa.post(`/api/jobs/${jF.id}/status`).set(H).send({ action: 'approve' })).status === 403, 'FTS cannot approve');
+  r = await ftsAa.post(`/api/jobs/${jF.id}/status`).set(H).send({ action: 'finalize' }); ok(r.status === 200 && r.body.status === 'submitted' && !r.body.can_edit, 'FTS finalizes; workbook locks for them');
+  const fin = await ftsAa.get('/api/jobs/' + jF.id);
+  ok((await ftsAa.put('/api/jobs/' + jF.id).set(H).send({ data: fin.body.data, version: fin.body.version })).status === 403, 'FTS cannot edit while waiting for approval');
+  ok((await managerK.get('/api/jobs')).body.some(j => j.id === jF.id && j.status === 'submitted' && j.can_approve), 'district manager sees it waiting with approve rights');
+  ok((await mgrM.get('/api/jobs')).body.every(j => j.id !== jF.id), 'other district manager does not');
+  ok((await dispatcher.post(`/api/jobs/${jF.id}/status`).set(H).send({ action: 'approve' })).status === 403, 'dispatcher cannot approve');
+  ok((await managerK.post(`/api/jobs/${jF.id}/status`).set(H).send({ action: 'return' })).status === 400, 'sending back needs a note');
+  r = await managerK.post(`/api/jobs/${jF.id}/status`).set(H).send({ action: 'return', note: 'Add day 2 costs' });
+  ok(r.status === 200 && r.body.status === 'returned' && r.body.status_log.at(-1).note === 'Add day 2 costs' && r.body.status_log.at(-1).by_name === 'Mgr K', 'manager sends it back with a note');
+  ok((await ftsAa.get('/api/jobs/' + jF.id)).body.can_edit, 'FTS can edit again after it is sent back');
+  await ftsAa.post(`/api/jobs/${jF.id}/status`).set(H).send({ action: 'finalize' });
+  r = await managerK.post(`/api/jobs/${jF.id}/status`).set(H).send({ action: 'approve' }); ok(r.status === 200 && r.body.status === 'approved', 'manager approves — archived');
+  r = await managerK.get('/api/jobs/' + jF.id); ok(!r.body.can_edit && r.body.can_reopen && r.body.can_reassign, 'archived: read-only, manager can reopen and reassign');
+  ok((await managerK.put('/api/jobs/' + jF.id).set(H).send({ data: r.body.data, version: r.body.version })).status === 403, 'nobody edits an archived workbook without reopening');
+  ok((await ftsAa.get('/api/jobs')).body.some(j => j.id === jF.id && j.status === 'approved'), 'FTS can still pull their archived workbook');
+  ok((await ftsBa.get('/api/jobs/' + jF.id)).status === 404, 'other FTS cannot');
+  ok((await ftsAa.patch(`/api/jobs/${jF.id}/assign`).set(H).send({ crew: [ftsB.id] })).status === 403, 'FTS cannot reassign an archived workbook');
+  r = await managerK.patch(`/api/jobs/${jF.id}/assign`).set(H).send({ owner_id: ftsB.id, crew: [ftsA.id] });
+  ok(r.status === 200 && r.body.owner_id === ftsB.id && r.body.crew[0] === ftsA.id && r.body.status === 'approved', 'manager reassigns people on an archived workbook');
+  ok((await ftsBa.get('/api/jobs/' + jF.id)).status === 200, 'newly assigned FTS can pull it from the archive');
+  r = await managerK.post(`/api/jobs/${jF.id}/status`).set(H).send({ action: 'reopen' }); ok(r.status === 200 && r.body.status === 'active', 'manager reopens it');
+
+  // attachments
+  const up = (a, name, buf) => a.post(`/api/jobs/${jF.id}/files`).set(H).set('Content-Type', 'application/octet-stream').set('X-Filename', encodeURIComponent(name)).set('X-File-Type', 'application/pdf').send(buf);
+  r = await up(managerK, 'Procedure 1.pdf', Buffer.from('%PDF-1.4 test procedure')); ok(r.status === 201 && r.body.name === 'Procedure 1.pdf' && r.body.size === 23, 'manager attaches a procedure');
+  const fid = r.body.id;
+  r = await ftsBa.get(`/api/jobs/${jF.id}/files`); ok(r.status === 200 && r.body.length === 1 && !r.body[0].can_remove, 'FTS on the job sees it, cannot remove the manager’s file');
+  r = await ftsBa.get(`/api/jobs/${jF.id}/files/${fid}`).buffer(true).parse((res, cb) => { const c = []; res.on('data', d => c.push(d)); res.on('end', () => cb(null, Buffer.concat(c))); });
+  ok(r.status === 200 && r.body.toString() === '%PDF-1.4 test procedure' && /attachment/.test(r.headers['content-disposition']), 'FTS downloads it');
+  ok((await ftsMa.get(`/api/jobs/${jF.id}/files`)).status === 404, 'FTS not on the job cannot list files');
+  ok((await dispatcher.post(`/api/jobs/${jF.id}/files`).set(H).set('X-Filename', 'x.txt').send(Buffer.from('x'))).status === 403, 'dispatcher cannot attach');
+  r = await up(ftsBa, 'photo.jpg', Buffer.from('jpegdata')); ok(r.status === 201 && r.body.can_remove, 'FTS on the job can attach and remove their own file');
+  ok((await ftsBa.delete(`/api/jobs/${jF.id}/files/${fid}`).set(H)).status === 403, 'FTS cannot remove the manager’s file');
+  ok((await managerK.delete(`/api/jobs/${jF.id}/files/${r.body.id}`).set(H)).status === 200, 'manager can remove any file');
+  ok((await managerK.get('/api/jobs/' + jF.id)).body.file_count === 1, 'file count shown on the workbook');
+
+  // utilization
+  r = await managerK.get('/api/utilization?today=2026-12-02'); ok(r.status === 200 && r.body.rows.length && r.body.rows.every(x => x.district === 'Kilgore'), 'manager sees utilization for district supervisors');
+  r = await ftsAa.get('/api/utilization?today=2026-12-02'); ok(r.body.rows.length === 1 && r.body.rows[0].id === ftsA.id, 'FTS sees only their own');
+  ok((await admin.get('/api/utilization')).body.rows.some(x => x.district === 'Midland'), 'admin sees every district');
+  ok((await admin.delete('/api/jobs/' + jF.id).set(H)).status === 200 && (await admin.get(`/api/jobs/${jF.id}/files`)).status === 404, 'deleting a workbook removes its files');
   ok((await sales.post('/api/jobs').set(H).send(job('Nope'))).status === 403, 'sales cannot create');
   r = await ftsAa.post('/api/jobs').set(H).send(job('Steal', { owner_id: ftsB.id })); ok(r.status === 201 && r.body.owner_id === ftsA.id, 'FTS cannot create a workbook owned by someone else');
 
