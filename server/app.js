@@ -31,6 +31,7 @@ const SCHEMA = [
   `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS crew JSONB NOT NULL DEFAULT '[]'`,
   `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active'`,
   `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS status_log JSONB NOT NULL DEFAULT '[]'`,
+  `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS work JSONB NOT NULL DEFAULT '{}'`,
   `CREATE TABLE IF NOT EXISTS attachments (
      id SERIAL PRIMARY KEY, job_id TEXT NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'application/octet-stream', size INTEGER NOT NULL DEFAULT 0,
      data BYTEA NOT NULL, note TEXT NOT NULL DEFAULT '', uploaded_by INTEGER, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`
@@ -44,6 +45,13 @@ const LOGO_RE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/;
 
 async function migrate(pool, log = console) {
   for (const s of SCHEMA) await pool.query(s);
+  /* one time: workbooks saved before days were credited per person get credited to the people on them now */
+  const old = (await pool.query(`SELECT id, owner_id, crew, data, work FROM jobs`)).rows.filter(r => !r.work || !Object.keys(typeof r.work === 'string' ? JSON.parse(r.work) : r.work).length);
+  for (const r of old) {
+    const crew = (Array.isArray(r.crew) ? r.crew : JSON.parse(r.crew || '[]')).map(Number), today = new Date().toISOString().slice(0, 10);
+    const w = C.creditWork({}, C.jobDates(r.data, today), [r.owner_id, ...crew]);
+    if (Object.keys(w).length) await pool.query(`UPDATE jobs SET work = $1 WHERE id = $2`, [JSON.stringify(w), r.id]);
+  }
   const st = await pool.query(`SELECT key FROM settings WHERE key = 'app'`);
   if (!st.rows.length) await pool.query(`INSERT INTO settings (key, value) VALUES ('app', $1)`, [JSON.stringify(DEFAULT_SETTINGS)]);
   const n = await pool.query(`SELECT count(*)::int AS n FROM users`);
@@ -194,8 +202,12 @@ function createApp(pool, opts = {}) {
   /* ---- workbooks ---- */
   const nameOf = async () => { const r = await q(`SELECT id, name, active FROM users`); return Object.fromEntries(r.rows.map(u => [u.id, u.active ? u.name : u.name + ' (removed)'])); };
   const crewOf = row => (Array.isArray(row.crew) ? row.crew : (typeof row.crew === 'string' ? JSON.parse(row.crew || '[]') : [])).map(Number);
+  const objCol = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : (typeof v === 'string' ? JSON.parse(v || '{}') : {});
+  const workDay = () => { const d = new Date(); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };   // a day of slack for time zones
+  const credit = (prev, data, ownerId, crew) => C.creditWork(objCol(prev), C.jobDates(data, workDay()), [ownerId, ...crew]);
+  const workSummary = (row, names) => { const n = {}; Object.values(objCol(row.work)).forEach(ids => ids.forEach(id => { n[id] = (n[id] || 0) + 1; })); return Object.entries(n).map(([id, days]) => ({ id: Number(id), name: names[id] || 'Removed account', days })).sort((a, b) => b.days - a.days); };
   const jsonCol = v => Array.isArray(v) ? v : (typeof v === 'string' ? JSON.parse(v || '[]') : (v || []));
-  const jobOut = (row, u, names, files) => ({ status: row.status || 'active', status_log: jsonCol(row.status_log).map(e => ({ ...e, by_name: names[e.by] || '' })), file_count: files ? (files[row.id] || 0) : undefined,
+  const jobOut = (row, u, names, files) => ({ work_summary: row.work !== undefined ? workSummary(row, names) : undefined, status: row.status || 'active', status_log: jsonCol(row.status_log).map(e => ({ ...e, by_name: names[e.by] || '' })), file_count: files ? (files[row.id] || 0) : undefined,
     can_finalize: P.canFinalize(u, row), can_approve: P.canApprove(u, row), can_reopen: P.canReopen(u, row), can_reassign: P.canReassign(u, row), can_attach: P.canAttach(u, row), id: row.id, owner_id: row.owner_id, owner_name: names[row.owner_id] || 'Unassigned', crew: crewOf(row), crew_names: crewOf(row).map(id => names[id] || 'Removed account'), can_set_crew: P.canSetCrew(u, { ...row, crew: crewOf(row) }), district: row.district, customer: row.customer, well: row.well, ticket: row.ticket,
     start_date: row.start_date, job_type: row.job_type, amount: row.amount == null ? null : Number(row.amount), version: row.version, updated_at: row.updated_at, updated_by_name: names[row.updated_by] || '',
     can_edit: P.canEditJob(u, row), can_delete: P.canDeleteJob(u, row) });
@@ -253,8 +265,8 @@ function createApp(pool, opts = {}) {
     data.id = id; data.gi.district = a.district;
     if (JSON.stringify(data).length > 2.5e6) return err(res, 413, 'Workbook is too large.');
     const s = summaryCols(data, a.district);
-    const r = await q(`INSERT INTO jobs (id, owner_id, district, customer, well, ticket, start_date, job_type, amount, data, updated_by, created_by_client, crew) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11,$12) RETURNING *`,
-      [id, a.ownerId, a.district, s[0], s[1], s[2], s[3], s[4], s[5], JSON.stringify(data), req.user.id, JSON.stringify(a.crew)]);
+    const r = await q(`INSERT INTO jobs (id, owner_id, district, customer, well, ticket, start_date, job_type, amount, data, updated_by, created_by_client, crew, work) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11,$12,$13) RETURNING *`,
+      [id, a.ownerId, a.district, s[0], s[1], s[2], s[3], s[4], s[5], JSON.stringify(data), req.user.id, JSON.stringify(a.crew), JSON.stringify(credit({}, data, a.ownerId, a.crew))]);
     const names = await nameOf([a.ownerId, req.user.id]);
     res.status(201).json(jobOut(r.rows[0], req.user, names));
   }));
@@ -269,8 +281,8 @@ function createApp(pool, opts = {}) {
     data.id = cur.id; data.gi.district = a.district;
     if (JSON.stringify(data).length > 2.5e6) return err(res, 413, 'Workbook is too large.');
     const s = summaryCols(data, a.district);
-    const r = await q(`UPDATE jobs SET owner_id = $1, district = $2, customer = $3, well = $4, ticket = $5, start_date = $6, job_type = $7, amount = $8, data = $9, version = version + 1, updated_at = now(), updated_by = $10, crew = $13
-      WHERE id = $11 AND version = $12 RETURNING *`, [a.ownerId, a.district, s[0], s[1], s[2], s[3], s[4], s[5], JSON.stringify(data), req.user.id, cur.id, cur.version, JSON.stringify(a.crew)]);
+    const r = await q(`UPDATE jobs SET owner_id = $1, district = $2, customer = $3, well = $4, ticket = $5, start_date = $6, job_type = $7, amount = $8, data = $9, version = version + 1, updated_at = now(), updated_by = $10, crew = $13, work = $14
+      WHERE id = $11 AND version = $12 RETURNING *`, [a.ownerId, a.district, s[0], s[1], s[2], s[3], s[4], s[5], JSON.stringify(data), req.user.id, cur.id, cur.version, JSON.stringify(a.crew), JSON.stringify(credit(cur.work, data, cur.owner_id, cur.crew))]);
     if (!r.rows.length) return conflict((await q(`SELECT * FROM jobs WHERE id = $1`, [cur.id])).rows[0]);
     const names = await nameOf([a.ownerId, req.user.id]);
     res.json(jobOut(r.rows[0], req.user, names));
@@ -359,7 +371,7 @@ function createApp(pool, opts = {}) {
     const u = req.user, today = String(req.query.today || '').match(/^\d{4}-\d{2}-\d{2}$/) ? String(req.query.today) : new Date().toISOString().slice(0, 10);
     const people = (await q(`SELECT id, name, district, role FROM users WHERE active = true AND role = 'fts' ORDER BY name`)).rows
       .filter(p => u.role === 'admin' || (u.role === 'fts' ? p.id === u.id : P.same(p.district, u.district)));
-    const jobs = (await q(`SELECT id, owner_id, crew, status, data FROM jobs`)).rows.map(r => ({ ...r, crew: crewOf(r) }));
+    const jobs = (await q(`SELECT id, owner_id, crew, status, data, work FROM jobs`)).rows.map(r => ({ ...r, crew: crewOf(r), work: objCol(r.work) }));
     res.json({ today, rows: C.utilization(people, jobs, today) });
   }));
 

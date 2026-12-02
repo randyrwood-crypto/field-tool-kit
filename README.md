@@ -70,7 +70,7 @@ Managers, admins and the crew can attach reports, procedures, photos and other f
 ## FTS utilization (home page)
 
 For every supervisor the viewer can see, the home page shows:
-- **Days worked:** this month's days worked, counted from the daily report dates of workbooks they lead or crew.
+- **Days worked:** this month's days worked. Each daily report date is credited to the people on the workbook (lead and crew) when that day is first saved, and it stays with them even if the workbook is later reassigned. Job setup shows each person's days on that job.
 - **Utilization:** days worked ÷ days so far this month.
 - **Status:** **In**, or **Available** if they have no workbook in progress.
 - **Current job:** company, lease and well, job type, ticket, start date, day on the job and last report.

@@ -27,7 +27,7 @@ const HttpApi = {
 
 /* ----- API: demo, kept in this browser, same rules as the server ----- */
 const DemoApi = (() => {
-  const KEY = 'ftk-demo-v5', SKEY = 'ftk-demo-session';
+  const KEY = 'ftk-demo-v7', SKEY = 'ftk-demo-session';
   const fail = (status, message) => { throw { status, message }; };
   const hash = async s => { try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('yj:' + s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (e) { return 'p:' + s; } };
   let st = null, uid = null;
@@ -56,6 +56,7 @@ const DemoApi = (() => {
     st.jobs[d.id].status = 'submitted'; st.jobs[d.id].status_log = [{ action: 'finalize', status: 'submitted', by: 5, at: new Date(Date.now() - 36e5).toISOString(), note: '' }];
     const e = sampleJob(); delete e.sample; Object.assign(e.gi, { customer: 'Pinewood Energy Partners', lease: 'Smith Lease', well: '1H', ticket: '25-1102', start: '2025-10-06', end: '2025-10-09', daySup: 'C. Ortiz' }); put(e, 6, 'East Texas');
     st.jobs[e.id].status = 'approved'; st.jobs[e.id].status_log = [{ action: 'finalize', status: 'submitted', by: 6, at: '2025-10-09T20:00:00Z', note: '' }, { action: 'approve', status: 'approved', by: 2, at: '2025-10-10T15:00:00Z', note: '' }];
+    Object.values(st.jobs).forEach(r => credit(r, r.data));
     persist();
   }
   const uid0 = () => 'j' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -69,8 +70,10 @@ const DemoApi = (() => {
   const pub = u => ({ id: u.id, username: u.username, name: u.name, role: u.role, district: u.district, must_change: !!u.must_change });
   const need = () => { const u = me(); if (!u) fail(401, 'Please sign in.'); return u; };
   const names = id => { const u = st.users.find(x => x.id === id); return u ? u.name + (u.active ? '' : ' (removed)') : 'Unassigned'; };
-  const out = (r, u) => { const s = jobSummary(r.data); r.crew = r.crew || []; return { id: r.id, owner_id: r.owner_id, owner_name: names(r.owner_id), crew: r.crew.slice(), crew_names: r.crew.map(names), can_set_crew: PERMS.canSetCrew(u, r), district: r.district, customer: s.customer, well: s.well, ticket: s.ticket, start_date: s.start, job_type: s.jobType, amount: s.amount, version: r.version, updated_at: r.updated_at, updated_by_name: names(r.updated_by), can_edit: PERMS.canEditJob(u, r), can_delete: PERMS.canDeleteJob(u, r), status: r.status || 'active', status_log: (r.status_log || []).map(e => ({ ...e, by_name: names(e.by) })), file_count: ((st.files || {})[r.id] || []).length, can_finalize: PERMS.canFinalize(u, r), can_approve: PERMS.canApprove(u, r), can_reopen: PERMS.canReopen(u, r), can_reassign: PERMS.canReassign(u, r), can_attach: PERMS.canAttach(u, r) }; };
+  const out = (r, u) => { const s = jobSummary(r.data); r.crew = r.crew || []; return { id: r.id, owner_id: r.owner_id, owner_name: names(r.owner_id), crew: r.crew.slice(), crew_names: r.crew.map(names), can_set_crew: PERMS.canSetCrew(u, r), district: r.district, customer: s.customer, well: s.well, ticket: s.ticket, start_date: s.start, job_type: s.jobType, amount: s.amount, version: r.version, updated_at: r.updated_at, updated_by_name: names(r.updated_by), can_edit: PERMS.canEditJob(u, r), can_delete: PERMS.canDeleteJob(u, r), work_summary: workSum(r), status: r.status || 'active', status_log: (r.status_log || []).map(e => ({ ...e, by_name: names(e.by) })), file_count: ((st.files || {})[r.id] || []).length, can_finalize: PERMS.canFinalize(u, r), can_approve: PERMS.canApprove(u, r), can_reopen: PERMS.canReopen(u, r), can_reassign: PERMS.canReassign(u, r), can_attach: PERMS.canAttach(u, r) }; };
   const clone = x => JSON.parse(JSON.stringify(x));
+  const credit = (r, data) => { const t = new Date(); t.setDate(t.getDate() + 1); r.work = creditWork(r.work || {}, jobDates(data, t.toISOString().slice(0, 10)), [r.owner_id, ...(r.crew || [])]); };
+  const workSum = r => { const n = {}; Object.values(r.work || {}).forEach(ids => ids.forEach(id => { n[id] = (n[id] || 0) + 1; })); return Object.entries(n).map(([id, days]) => ({ id: Number(id), name: names(Number(id)), days })).sort((a, b) => b.days - a.days); };
   function assign(u, body, cur) {
     let ownerId = body.owner_id != null ? Number(body.owner_id) : (cur ? cur.owner_id : u.id); if (u.role === 'fts') ownerId = cur ? cur.owner_id : u.id;
     const owner = st.users.find(x => x.id === ownerId && x.active);
@@ -106,10 +109,10 @@ const DemoApi = (() => {
     async listJobs() { const u = need(); return Object.values(st.jobs).filter(r => PERMS.canViewJob(u, r)).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map(r => out(r, u)); },
     async getJob(id) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); return { ...out(r, u), data: clone(r.data) }; },
     async createJob(b) { const u = need(); if (!PERMS.canCreateJob(u)) fail(403, 'Your account cannot create workbooks.'); const a = assign(u, b, null), data = clone(b.data); data.id = uid0(); data.gi.district = a.district;
-      st.jobs[data.id] = { id: data.id, owner_id: a.ownerId, crew: a.crew, district: a.district, data, version: 1, updated_at: new Date().toISOString(), updated_by: u.id }; persist(); return out(st.jobs[data.id], u); },
+      st.jobs[data.id] = { id: data.id, owner_id: a.ownerId, crew: a.crew, district: a.district, data, version: 1, updated_at: new Date().toISOString(), updated_by: u.id }; credit(st.jobs[data.id], data); persist(); return out(st.jobs[data.id], u); },
     async saveJob(id, b) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); if (!PERMS.canEditJob(u, r)) fail(403, 'You can view and print this workbook but not change it.');
       if (Number(b.version) !== r.version) throw { status: 409, message: 'Someone else saved this workbook since you opened it.' };
-      const a = assign(u, b, r), data = clone(b.data); data.id = id; data.gi.district = a.district; Object.assign(r, { owner_id: a.ownerId, crew: a.crew, district: a.district, data, version: r.version + 1, updated_at: new Date().toISOString(), updated_by: u.id }); persist(); return out(r, u); },
+      const a = assign(u, b, r), data = clone(b.data); data.id = id; data.gi.district = a.district; credit(r, data); Object.assign(r, { owner_id: a.ownerId, crew: a.crew, district: a.district, data, version: r.version + 1, updated_at: new Date().toISOString(), updated_by: u.id }); persist(); return out(r, u); },
     async deleteJob(id) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); if (!PERMS.canDeleteJob(u, r)) fail(403, 'Only a manager or admin can delete workbooks.'); delete st.jobs[id]; if (st.files) delete st.files[id]; persist(); return { ok: true }; },
     async setStatus(id, action, note) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.');
       const rules = { finalize: ['canFinalize', 'submitted'], approve: ['canApprove', 'approved'], return: ['canApprove', 'returned'], reopen: ['canReopen', 'active'] }, rule = rules[action];
@@ -336,7 +339,7 @@ function assignPanel() {
   return `<div class="panel row assign"><div class="fld"><label for="as-dist">District</label><select id="as-dist" data-sh-assign="district"${ME.role === 'admin' && !RO ? '' : ' disabled'}>${(dists.some(d => PERMS.same(d, J.gi.district)) ? dists : [J.gi.district, ...dists]).filter(Boolean).map(d => `<option${PERMS.same(d, J.gi.district) ? ' selected' : ''}>${H(d)}</option>`).join('')}</select></div>
     <div class="fld"><label for="as-owner">Lead tool hand</label><select id="as-owner" data-sh-assign="owner"${live ? ' data-keep data-live="1"' : ''}${canReassign ? '' : ' disabled'}>${owners.map(u => `<option value="${u.id}"${u.id === META?.owner_id ? ' selected' : ''}>${H(u.name)}</option>`).join('')}</select></div>
     <div class="small muted" style="align-self:center">Last saved ${META ? H(new Date(META.updated_at).toLocaleString()) + ' by ' + H(META.updated_by_name || '—') : ''}</div>
-    ${crewBox()}${live ? '<p class="small muted" style="flex-basis:100%;margin:4px 0 0">Changes to the lead and crew here save immediately — the workbook itself stays as it is.</p>' : ''}</div>`;
+    ${workLine()}${crewBox()}${live ? '<p class="small muted" style="flex-basis:100%;margin:4px 0 0">Changes to the lead and crew here save immediately — the workbook itself stays as it is.</p>' : ''}</div>`;
 }
 
 /* ----- workbook status: finalize, approve, send back, reopen ----- */
@@ -444,6 +447,12 @@ function utilPanel() {
     <td><div class="upct">${bar(x.pct)}<b>${x.pct}%</b></div></td>
     <td>${x.current ? `<button type="button" class="linkbtn" data-sh="open" data-id="${H(x.current.id)}">${H(x.current.customer || 'No customer yet')}</button> · ${H([x.current.lease, x.current.well].filter(Boolean).join(' ') || 'no lease')}<div class="small muted">${H(x.current.jobType || 'Job')}${x.current.ticket ? ' · ticket ' + H(x.current.ticket) : ''} · started ${H(usDate(x.current.start) || '—')} · day ${x.current.dayOnJob}${x.current.lastReport ? ' · last report ' + H(usDate(x.current.lastReport)) : ''}${x.current.lead ? '' : ' · on crew'}${x.openJobs > 1 ? ` · +${x.openJobs - 1} more open` : ''}</div>` : '<span class="muted">Not assigned to a job</span>'}</td>
     <td class="n">${x.current ? money(x.current.total) : ''}</td></tr>`).join('')}</tbody></table></div></section>`;
+}
+
+function workLine() {
+  const w = (META && META.work_summary) || [];
+  if (!w.length) return '';
+  return `<div class="small worked" style="flex-basis:100%"><b>Days worked on this job:</b> ${w.map(x => `${H(x.name)} ${x.days}`).join(' · ')} <span class="muted">— each day stays with whoever was on the job when it was reported, even if the workbook is reassigned later.</span></div>`;
 }
 
 /* crew: other people assigned to this workbook (shift work, relief hands) */

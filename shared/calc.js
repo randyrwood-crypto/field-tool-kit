@@ -132,12 +132,24 @@ function jobRunningTotal(j) {
   if (t.length && t[t.length - 1].acc) return t[t.length - 1].acc;
   const s = jobSummary(j); return s.amount || 0;
 }
+/* who worked which day: each date is credited, when it first appears, to the people assigned to the workbook at that moment.
+   Later reassignments do not move days already credited; a date removed from the daily reports is uncredited. */
+function creditWork(work, dates, people) {
+  const ids = [...new Set(people.filter(x => x != null).map(Number))], out = {};
+  for (const d of dates) out[d] = work && Array.isArray(work[d]) && work[d].length ? work[d].map(Number) : ids.slice();
+  return out;
+}
+const hasWork = j => j && j.work && typeof j.work === 'object' && Object.keys(j.work).length > 0;
 function utilization(people, jobs, todayIso) {
   const month = todayIso.slice(0, 7), elapsed = Number(todayIso.slice(8, 10));
   const y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7)), inMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return people.map(p => {
     const mine = jobs.filter(j => String(j.owner_id) === String(p.id) || (j.crew || []).map(String).includes(String(p.id)));
-    const days = new Set(); mine.forEach(j => jobDates(j.data, todayIso).forEach(d => { if (d.startsWith(month)) days.add(d); }));
+    const days = new Set();
+    jobs.forEach(j => {                                            // days stay with the people who were on the job that day
+      if (hasWork(j)) Object.entries(j.work).forEach(([d, ids]) => { if (d.startsWith(month) && d <= todayIso && ids.map(String).includes(String(p.id))) days.add(d); });
+      else if (mine.includes(j)) jobDates(j.data, todayIso).forEach(d => { if (d.startsWith(month)) days.add(d); });
+    });
     const open = mine.filter(j => ['active', 'returned'].includes(j.status || 'active')).sort((a, b) => String(b.data.gi.start || '').localeCompare(String(a.data.gi.start || '')));
     const c = open[0], g = c ? c.data.gi || {} : null, cd = c ? jobDates(c.data, todayIso) : [];
     return { id: p.id, name: p.name, district: p.district || '', daysWorked: days.size, daysElapsed: elapsed, daysInMonth: inMonth, pct: elapsed ? Math.round(days.size / elapsed * 100) : 0,
@@ -149,4 +161,4 @@ function utilization(people, jobs, todayIso) {
 
 const riskOf = s => { const l = num(s.l), e = num(s.e), c = num(s.c); return l && e && c ? l * e * c : null; };
 
-if (typeof module !== 'undefined') module.exports = { utilization, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
+if (typeof module !== 'undefined') module.exports = { utilization, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };

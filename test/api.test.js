@@ -126,6 +126,22 @@ const { createApp, migrate } = require('../server/app');
   ok((await managerK.delete(`/api/jobs/${jF.id}/files/${r.body.id}`).set(H)).status === 200, 'manager can remove any file');
   ok((await managerK.get('/api/jobs/' + jF.id)).body.file_count === 1, 'file count shown on the workbook');
 
+  // days worked stay with the people who worked them
+  const iso = k => { const d = new Date(); d.setUTCDate(d.getUTCDate() - k); return d.toISOString().slice(0, 10); };
+  const wj = job('Work days'); wj.data.mods.daily = true; wj.data.daily = { start: '', days: [{ date: iso(1), costs: [] }, { date: iso(0), costs: [] }] };
+  r = await ftsAa.post('/api/jobs').set(H).send(wj); const jW = r.body;
+  ok(r.body.work_summary.length === 1 && r.body.work_summary[0].days === 2, 'lead is credited the days in the daily reports');
+  r = await managerK.patch(`/api/jobs/${jW.id}/assign`).set(H).send({ owner_id: ftsB.id, crew: [] });
+  ok(r.body.owner_id === ftsB.id && r.body.work_summary.length === 1 && r.body.work_summary[0].id === ftsA.id, 'reassigning does not move days already worked');
+  const wd = r.body.data; wd.daily.days.push({ date: iso(-1) > iso(0) ? iso(0) : iso(0), costs: [] }); wd.daily.days = [{ date: iso(2), costs: [] }, ...wd.daily.days.slice(0, 2)];
+  r = await ftsBa.put('/api/jobs/' + jW.id).set(H).send({ data: wd, version: r.body.version });
+  const ws = Object.fromEntries(r.body.work_summary.map(x => [x.id, x.days]));
+  ok(r.status === 200 && ws[ftsA.id] === 2 && ws[ftsB.id] === 1, 'a new day goes to the person now on the job; the old days stay with the first supervisor');
+  const ua = (await managerK.get('/api/utilization?today=' + iso(0))).body.rows, ra = ua.find(x => x.id === ftsA.id), rb = ua.find(x => x.id === ftsB.id);
+  const inMonth = d => d.slice(0, 7) === iso(0).slice(0, 7);
+  ok(ra.daysWorked >= [iso(1), iso(0)].filter(inMonth).length && rb.daysWorked >= [iso(2)].filter(inMonth).length, 'utilization counts each person’s own days');
+  ok((await admin.delete('/api/jobs/' + jW.id).set(H)).status === 200, 'clean up work-days workbook');
+
   // utilization
   r = await managerK.get('/api/utilization?today=2026-12-02'); ok(r.status === 200 && r.body.rows.length && r.body.rows.every(x => x.district === 'Kilgore'), 'manager sees utilization for district supervisors');
   r = await ftsAa.get('/api/utilization?today=2026-12-02'); ok(r.body.rows.length === 1 && r.body.rows[0].id === ftsA.id, 'FTS sees only their own');
