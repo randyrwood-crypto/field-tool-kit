@@ -257,6 +257,7 @@ const OfflineApi = (() => {
       if (file.size <= CACHE_FILE_MAX) await fPut(id, t.id, file).catch(() => { });
       return t;
     },
+    net(method, url, body) { return wrapNet(() => http0(method, url, body)); },
     async deleteFile(id, fid) { return wrapNet(() => http0('DELETE', `/api/jobs/${encodeURIComponent(id)}/files/${fid}`)); },
     async utilization(today) { return wrapNet(async () => { const r = await http0('GET', '/api/utilization?today=' + today); kvSet('util:' + uid, r).catch(() => { }); return r; }, async () => { const c = await kvGet('util:' + uid); return c ? { ...c, cached: true } : { today, rows: [], cached: true }; }); },
     async deleteJob(id) {

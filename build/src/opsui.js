@@ -1,0 +1,341 @@
+/* ================= tool inventory and billing (screens, workbook tabs, demo storage) ================= */
+const TOOL_ST = PERMS.TOOL_STATUS;
+const toolTag = s => `<span class="tag ts-${H(s)}">${H(TOOL_ST[s] || s)}</span>`;
+const catalog = () => (typeof TL !== 'undefined' ? TL.tools : []).map(t => ({ id: t[0], name: t[1], cat: t[2] }));
+const catOf = id => catalog().find(c => c.id === id);
+const statusTag = s => ({ submitted: '<span class="tag st-sub">Waiting for approval</span>', returned: '<span class="tag warn">Sent back</span>', billing: '<span class="tag st-bill">Sent to billing</span>', invoiced: '<span class="tag st-inv">Invoiced</span>', approved: '<span class="tag">Archived</span>' })[s] || '';
+const dt = v => v ? new Date(v).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+
+/* ----- server calls (through the offline layer: these need a connection, so two jobs can never grab the same tool) ----- */
+if (MODE === 'server') {
+  const n = (m, u, b) => OfflineApi.net(m, u, b).catch(e => { if (e && e.status === 0) e.message = 'You are offline. Tools and billing need an internet connection, so the register stays right for everyone.'; throw e; });
+  const jid = id => encodeURIComponent(id);
+  Object.assign(OfflineApi, {
+    listTools: () => n('GET', '/api/tools'), addTool: b => n('POST', '/api/tools', b), updateTool: (id, b) => n('PATCH', '/api/tools/' + id, b), toolHistory: id => n('GET', `/api/tools/${id}/history`),
+    jobTools: id => n('GET', `/api/jobs/${jid(id)}/tools`), checkout: (id, ids) => n('POST', `/api/jobs/${jid(id)}/tools/checkout`, { tool_ids: ids }), checkin: (id, items) => n('POST', `/api/jobs/${jid(id)}/tools/checkin`, { items }),
+    toolCharges: id => n('GET', `/api/jobs/${jid(id)}/tool-charges`),
+    getPriceBook: () => n('GET', '/api/pricebook'), savePriceBook: pb => n('PUT', '/api/pricebook', pb),
+    listInvoices: () => n('GET', '/api/invoices'), getInvoice: id => n('GET', `/api/jobs/${jid(id)}/invoice`), saveInvoice: (id, invoice) => n('PUT', `/api/jobs/${jid(id)}/invoice`, { invoice })
+  });
+}
+
+/* ----- demo: the same rules, kept in this browser ----- */
+function demoInvSummary(r) { const inv = r.invoice || {}; if (!inv.lines) return null; return { number: inv.number || '', total: OPS.invoiceTotals(inv).total, date: inv.date || '' }; }
+function demoInvoiceStep(st, r, action, u) {
+  const pb = st.pricebook || {}, now = new Date().toISOString().slice(0, 10);
+  if (action === 'approve' && !(r.invoice && r.invoice.lines)) r.invoice = OPS.draftInvoice(r.data, pb, now);
+  if (action === 'invoice') {
+    if (!(r.invoice && r.invoice.lines)) r.invoice = OPS.draftInvoice(r.data, pb, now);
+    if (!r.invoice.lines.length) throw { status: 400, message: 'The invoice has no lines.' };
+    if (!r.invoice.number) { const k = Number(pb.nextInvoice) || 10001; r.invoice.number = (pb.prefix ?? 'INV-') + k; pb.nextInvoice = k + 1; }
+    r.invoice.finalized_at = new Date().toISOString(); r.invoice.finalized_by = u.id;
+  }
+  if (action === 'reopen' && r.status === 'invoiced' && r.invoice) r.invoice = { ...r.invoice, number: '', finalized_at: null, finalized_by: null, voided: r.invoice.number };
+}
+function demoSeedOps(st, ids) {
+  const at = (d, h = 14) => { const x = new Date(); x.setDate(x.getDate() - d); x.setHours(h, 0, 0, 0); return x.toISOString(); };
+  const T = (serial, catalog_id, name, district, od, conn, status = 'available') => ({ id: 0, serial, catalog_id, name, category: (catOf(catalog_id) || {}).cat || '', district, status, job_id: null, od, id_size: '', conn, notes: '' });
+  const tools = [T('JA-318-04', 'T191', 'Jar, accelerator 3-1/8"', 'East Texas', '3.125', '2-3/8 REG'), T('JA-318-07', 'T191', 'Jar, accelerator 3-1/8"', 'East Texas', '3.125', '2-3/8 REG'),
+    T('OS-375-12', 'T235', 'Overshot S150 3-3/4"', 'East Texas', '3.75', '2-3/8 REG'), T('OS-375-15', 'T235', 'Overshot S150 3-3/4"', 'East Texas', '3.75', '2-3/8 REG'),
+    T('BS-318-02', 'T040', 'Bumper sub 3-1/8"', 'East Texas', '3.125', '2-3/8 REG'), T('JM-450-03', 'T150', 'Junk mill 4-1/2"', 'East Texas', '4.5', '2-3/8 REG', 'inspection'),
+    T('SP-275-01', 'T300', 'Spear, releasing 2-3/4"', 'East Texas', '2.75', '2-3/8 REG', 'repair'),
+    T('JA-318-21', 'T191', 'Jar, accelerator 3-1/8"', 'West Texas', '3.125', '2-3/8 REG'), T('OS-375-30', 'T235', 'Overshot S150 3-3/4"', 'West Texas', '3.75', '2-3/8 REG'), T('BS-318-11', 'T040', 'Bumper sub 3-1/8"', 'West Texas', '3.125', '2-3/8 REG')];
+  tools.forEach((t, i) => { t.id = i + 1; t.updated_at = at(30); });
+  const cat = { 'T191': 'T161', 'T235': 'T105', 'T040': 'T159', 'T150': 'T036', 'T300': 'T119' };   // drawing-library ids: fishing jar, overshot, bumper sub, junk mill, releasing spear
+  tools.forEach(t => { t.catalog_id = cat[t.catalog_id] || t.catalog_id; t.category = (catOf(t.catalog_id) || {}).cat || ''; });
+  const ev = []; let eid = 1; const E = (tool, job, action, d, by, note = '') => ev.push({ id: eid++, tool_id: tool, job_id: job, action, at: at(d), by_user: by, note });
+  tools.forEach(t => E(t.id, null, 'created', 60, 3));
+  /* a finished job last month: jar back, overshot sold */
+  E(2, ids.billing, 'checkout', 45, 6); E(4, ids.billing, 'checkout', 45, 6); E(2, ids.billing, 'return', 42, 6); E(4, ids.billing, 'sold', 42, 6, 'Left with customer at their request'); E(2, null, 'inspected', 40, 3, 'Passed');
+  tools[3].status = 'sold';
+  /* open jobs: tools out now */
+  const daysA = Math.min(new Date().getDate(), 3) - 1, daysC = Math.min(new Date().getDate(), 2) - 1;
+  E(1, ids.east, 'checkout', daysA, 5); E(3, ids.east, 'checkout', daysA, 5); tools[0].status = tools[2].status = 'on_job'; tools[0].job_id = tools[2].job_id = ids.east;
+  E(8, ids.west, 'checkout', daysC, 8); tools[7].status = 'on_job'; tools[7].job_id = ids.west;
+  E(6, ids.billing, 'checkout', 45, 6); E(6, ids.billing, 'return', 42, 6);
+  st.tools = tools; st.toolEvents = ev.sort((a, b) => a.at.localeCompare(b.at)); st.nextTool = tools.length + 1; st.nextToolEvent = eid;
+  const item = (code, description, type, price, add_price, sale_price, lih_price, catalog_id, taxable = true) => ({ code, description, type, unit: type === 'rental' ? 'day' : 'ea', price, add_price, sale_price, lih_price, account: '', taxable, catalog: catalog_id || '' });
+  st.pricebook = { items: [item('JARA-318', 'JAR, ACCELERATOR, 3-1/8" OD WITH 2-3/8" REG CONN.', 'rental', 1800, 900, '', 28500, tools[0].catalog_id), item('S161', 'OVERSHOT, S150, 3-3/4" 2-3/8" REG BOX', 'rental', 500, 250, 9800, 9800, tools[2].catalog_id),
+    item('BSUB-318', 'BUMPER SUB, 3-1/8" OD', 'rental', 650, 325, '', 14200, tools[4].catalog_id), item('JM-450', 'JUNK MILL, 4-1/2"', 'rental', 450, 225, 3800, 3800, tools[5].catalog_id), item('SPR-275', 'SPEAR, RELEASING, 2-3/4"', 'rental', 700, 350, '', 16500, tools[6].catalog_id),
+    item('SUP12', 'FISHING TOOL SUPERVISOR', 'service', 1850, 1850, '', ''), item('MILEAGE', 'OPERATOR MILEAGE, TRUCK & FUEL', 'charge', 385, 385, '', ''), item('INSP', 'INSPECTION OF TOOLS, PER CONNECTION', 'service', 36, '', '', ''), item('DIESEL', 'DIESEL FUEL CHARGES PER GALLON', 'consumable', 7, '', '', '', '', false)],
+    defaultAccount: '', terms: 'Net 30', prefix: 'INV-', nextInvoice: 10001, accounting: { package: '' } };
+  const r = st.jobs[ids.billing]; if (r) r.invoice = OPS.draftInvoice(r.data, st.pricebook, at(30).slice(0, 10));
+}
+function demoOps(S, need, persist, names, out, fail, clone) {
+  const st = () => { const s = S(); s.tools = s.tools || []; s.toolEvents = s.toolEvents || []; s.pricebook = s.pricebook || { items: [], terms: 'Net 30', prefix: 'INV-', nextInvoice: 10001 }; return s; };
+  const job = (u, id) => { const r = st().jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); return r; };
+  const label = id => { const r = st().jobs[id]; if (!r) return null; const s = jobSummary(r.data); return { id, ticket: s.ticket, customer: s.customer, well: s.well, district: r.district, owner_id: r.owner_id, crew: r.crew || [], status: r.status || 'active' }; };
+  const tOut = (t, u) => ({ ...clone(t), job: t.job_id ? label(t.job_id) : null, can_manage: PERMS.canManageTools(u, t.district) });
+  const event = (tool_id, job_id, action, by, note) => { const s = st(); s.toolEvents.push({ id: s.nextToolEvent = (s.nextToolEvent || 1) + 1, tool_id, job_id: job_id || null, action, at: new Date().toISOString(), by_user: by, note: String(note || '').slice(0, 500) }); };
+  const day = () => new Date().toISOString().slice(0, 10);
+  const str = (v, n) => String(v ?? '').trim().slice(0, n);
+  const serialTaken = (serial, not) => st().tools.some(t => t.id !== not && t.status !== 'retired' && t.serial.toLowerCase() === serial.toLowerCase());
+  return {
+    async listTools() { const u = need(); return st().tools.filter(t => PERMS.canSeeTools(u, t.district) || (t.job_id && st().jobs[t.job_id] && PERMS.canViewJob(u, st().jobs[t.job_id]))).sort((a, b) => a.district.localeCompare(b.district) || a.name.localeCompare(b.name) || a.serial.localeCompare(b.serial)).map(t => tOut(t, u)); },
+    async addTool(b) { const u = need(), district = u.role === 'admin' ? str(b.district, 80) : u.district; if (!PERMS.canManageTools(u, district)) fail(403, 'Only a dispatcher, manager or admin can add tools.');
+      const serial = str(b.serial, 60), name = str(b.name, 120); if (!serial || !name) fail(400, 'Enter the serial number and the tool.'); if (serialTaken(serial)) fail(409, `Serial ${serial} is already in the register.`);
+      const s = st(), t = { id: s.nextTool = (s.nextTool || s.tools.length + 1), serial, catalog_id: str(b.catalog_id, 10), name, category: str(b.category, 60), district, status: 'available', job_id: null, od: str(b.od, 20), id_size: str(b.id_size, 20), conn: str(b.conn, 60), notes: str(b.notes, 500), updated_at: new Date().toISOString() };
+      s.nextTool++; s.tools.push(t); event(t.id, null, 'created', u.id); persist(); return tOut(t, u); },
+    async updateTool(id, b) { const u = need(), t = st().tools.find(x => x.id === Number(id)); if (!t) fail(404, 'Tool not found.'); if (!PERMS.canManageTools(u, t.district)) fail(403, 'Only a dispatcher, manager or admin of this district can change this tool.');
+      const f = {}; for (const [k, n] of [['serial', 60], ['catalog_id', 10], ['name', 120], ['category', 60], ['od', 20], ['id_size', 20], ['conn', 60], ['notes', 500]]) if (b[k] !== undefined) f[k] = str(b[k], n);
+      if (u.role === 'admin' && b.district !== undefined) f.district = str(b.district, 80);
+      let action = 'edited';
+      if (b.status !== undefined && b.status !== t.status) { const from = t.status, to = String(b.status), ok = { inspection: ['available', 'repair'], repair: ['available', 'retired'], available: ['repair', 'retired'], lost: ['available'], retired: ['available'] }[from] || [];
+        if (!ok.includes(to)) fail(400, from === 'on_job' ? 'This tool is on a job. Check it in from that workbook first.' : `A tool that is ${TOOL_ST[from]} cannot be set to ${TOOL_ST[to] || to}.`);
+        f.status = to; action = from === 'inspection' && to === 'available' ? 'inspected' : to === 'repair' ? 'repair' : to === 'retired' ? 'retired' : from === 'lost' ? 'recovered' : 'available'; }
+      if (f.serial && serialTaken(f.serial, t.id)) fail(409, `Serial ${f.serial} is already in the register.`);
+      Object.assign(t, f, { updated_at: new Date().toISOString() }); event(t.id, null, action, u.id, b.note); persist(); return tOut(t, u); },
+    async toolHistory(id) { const u = need(), t = st().tools.find(x => x.id === Number(id)); if (!t) fail(404, 'Tool not found.');
+      const ev = st().toolEvents.filter(e => e.tool_id === t.id), used = {};
+      ev.filter(e => e.job_id).forEach(e => { const j = label(e.job_id) || { id: e.job_id, ticket: '(deleted workbook)' }; used[e.job_id] = used[e.job_id] || { ...j, from: e.at, to: null, end: null, visible: !!st().jobs[e.job_id] && PERMS.canViewJob(u, st().jobs[e.job_id]) }; if (['return', 'sold', 'lost'].includes(e.action)) { used[e.job_id].to = e.at; used[e.job_id].end = e.action; } });
+      const jl = Object.values(used).map(j => ({ ...j, days: OPS.daysBetween(j.from, j.to || day()) }));
+      return { tool: tOut(t, u), events: ev.map(e => ({ action: e.action, at: e.at, by_name: names(e.by_user), note: e.note, job: e.job_id ? (label(e.job_id) || { id: e.job_id, ticket: '(deleted)' }) : null })).reverse(), jobs: jl.reverse(), totals: { jobs: jl.length, days: jl.reduce((a, j) => a + j.days, 0), customers: new Set(jl.map(j => j.customer).filter(Boolean)).size } }; },
+    async jobTools(id) { const u = need(), r = job(u, id), ev = st().toolEvents.filter(e => e.job_id === id), byId = Object.fromEntries(st().tools.map(t => [t.id, t]));
+      return { can_move: PERMS.canMoveTools(u, r), tools: OPS.toolStints(ev, day()).map(s => { const t = byId[s.tool_id] || {}; return { tool_id: s.tool_id, serial: t.serial, name: t.name, catalog_id: t.catalog_id, od: t.od, status: t.status, out: s.from, back: s.to, end: s.end, days: s.days, on_job_now: t.job_id === id }; }),
+        events: ev.map(e => ({ tool_id: e.tool_id, action: e.action, at: e.at, by_name: names(e.by_user), note: e.note })).reverse() }; },
+    async checkout(id, ids) { const u = need(), r = job(u, id); if (!PERMS.canMoveTools(u, r)) fail(403, 'You cannot check tools out to this workbook.');
+      const res = ids.map(Number).map(tid => { const t = st().tools.find(x => x.id === tid); if (!t) return { id: tid, ok: false, error: 'not found' };
+        if (t.status !== 'available') return { id: tid, ok: false, error: t.status === 'on_job' ? `${t.serial} is already on another job` : `${t.serial} is ${TOOL_ST[t.status]}` };
+        if (!PERMS.canSeeTools(u, t.district)) return { id: tid, ok: false, error: `${t.serial} belongs to another district` };
+        t.status = 'on_job'; t.job_id = id; t.updated_at = new Date().toISOString(); event(t.id, id, 'checkout', u.id); return { id: tid, ok: true, serial: t.serial }; });
+      persist(); return { results: res }; },
+    async checkin(id, items) { const u = need(), r = job(u, id); if (!PERMS.canMoveTools(u, r) && !PERMS.canManageTools(u, r.district)) fail(403, 'You cannot check tools in on this workbook.');
+      const next = { return: 'inspection', sold: 'sold', lost: 'lost' };
+      const res = items.map(it => { const t = st().tools.find(x => x.id === Number(it.tool_id)); if (!next[it.action]) return { id: it.tool_id, ok: false, error: 'pick Returned, Sold or Lost in hole' };
+        if (!t || t.job_id !== id || t.status !== 'on_job') return { id: it.tool_id, ok: false, error: 'not checked out to this workbook' };
+        t.status = next[it.action]; t.job_id = null; t.updated_at = new Date().toISOString(); event(t.id, id, it.action, u.id, it.note); return { id: t.id, ok: true, serial: t.serial }; });
+      persist(); return { results: res }; },
+    async toolCharges(id) { const u = need(); job(u, id); return { lines: OPS.toolCharges(st().toolEvents.filter(e => e.job_id === id), Object.fromEntries(st().tools.map(t => [t.id, t])), st().pricebook, day()) }; },
+    async getPriceBook() { need(); return clone(st().pricebook); },
+    async savePriceBook(pb) { const u = need(); if (!PERMS.canEditPriceBook(u)) fail(403, 'Only billing or an admin can change the price book.');
+      const seen = new Set(); for (const i of pb.items) { const k = String(i.code || '').trim().toLowerCase(); if (!k) continue; if (seen.has(k)) fail(400, `Item ${i.code} is listed twice.`); seen.add(k); }
+      st().pricebook = { ...st().pricebook, ...clone(pb), items: clone(pb.items).filter(i => String(i.code || '').trim()) }; persist(); return clone(st().pricebook); },
+    async listInvoices() { const u = need(); if (!PERMS.isBilling(u)) fail(403, 'Only billing and admins can see invoices.');
+      return Object.values(st().jobs).filter(r => ['billing', 'invoiced'].includes(r.status)).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map(r => { const s = jobSummary(r.data), inv = r.invoice || {}, t = inv.lines ? OPS.invoiceTotals(inv) : null;
+        return { id: r.id, district: r.district, customer: s.customer, well: s.well, ticket: s.ticket, start_date: s.start, owner_name: names(r.owner_id), status: r.status, ticket_amount: s.amount, number: inv.number || '', date: inv.date || '', total: t ? t.total : s.amount, finalized_at: inv.finalized_at || null }; }); },
+    async getInvoice(id) { const u = need(), r = job(u, id); if (!PERMS.isBilling(u) && !PERMS.isArchived(r)) fail(403, 'There is no invoice yet.');
+      let inv = r.invoice; const fresh = !(inv && inv.lines); if (fresh) inv = OPS.draftInvoice(r.data, st().pricebook, day());
+      return { invoice: { ...clone(inv), finalized_by_name: inv.finalized_by ? names(inv.finalized_by) : '' }, totals: OPS.invoiceTotals(inv), fresh }; },
+    async saveInvoice(id, invoice) { const u = need(), r = job(u, id); if (!PERMS.canInvoice(u, r)) fail(403, 'Only billing can change the invoice, and only before it is finalized.');
+      r.invoice = OPS.cleanInvoice({ ...invoice, number: (r.invoice || {}).number || '', finalized_at: null, finalized_by: null }); r.updated_at = new Date().toISOString(); persist(); return { ...out(r, u), invoice: clone(r.invoice) }; }
+  };
+}
+
+/* ----- screen data ----- */
+let TOOLS = [], TF = { status: '', district: '', q: '' }, INVOICES = [], PB = null, PB_DIRTY = false;
+async function opsLoad(screen) {
+  if (screen === 'tools') { TOOLS = await API.listTools(); if (PERMS.isBilling(ME) && !PB) PB = await API.getPriceBook().catch(() => null); }
+  if (screen === 'billing') { [INVOICES, PB] = await Promise.all([API.listInvoices(), API.getPriceBook()]); PB_DIRTY = false; }
+}
+
+/* ----- Tools screen: the register ----- */
+SCR.tools = () => {
+  const manageAny = ['admin', 'manager', 'dispatcher'].includes(ME.role), admin = ME.role === 'admin';
+  const q = TF.q.trim().toLowerCase(), dists = [...new Set(TOOLS.map(t => t.district))].sort();
+  const list = TOOLS.filter(t => (!TF.status || t.status === TF.status) && (!TF.district || t.district === TF.district) && (!q || [t.serial, t.name, t.category, t.od, t.conn, t.job && t.job.customer, t.job && t.job.ticket].join(' ').toLowerCase().includes(q)));
+  const cnt = s => TOOLS.filter(t => t.status === s).length;
+  const opt = (v, l, cur) => `<option value="${H(v)}"${String(cur) === String(v) ? ' selected' : ''}>${H(l)}</option>`;
+  const acts = t => {
+    if (!t.can_manage) return '';
+    if (t.status === 'on_job' && t.job) return `<button type="button" class="btn sm" data-sh="op" data-op="tjob" data-id="${H(t.job.id)}">Check in…</button>`;
+    const b = (to, l, cls = '') => `<button type="button" class="btn sm ${cls}" data-sh="op" data-op="tstatus" data-id="${t.id}" data-to="${to}">${l}</button>`;
+    return { inspection: b('available', 'Passed inspection', 'pri') + b('repair', 'Needs repair'), repair: b('available', 'Back in service') + b('retired', 'Retire', 'ghost'), available: b('repair', 'Send to repair', 'ghost') + b('retired', 'Retire', 'ghost'), lost: b('available', 'Recovered'), retired: b('available', 'Back in service', 'ghost') }[t.status] || '';
+  };
+  return `<div class="head"><div><h1>Tools</h1><p>Every serialized tool, where it is, and every job it has been on. A tool on one job cannot be checked out to another until it is checked back in.</p></div>
+    <div class="tiles"><div class="tile"><span>Available</span><b>${cnt('available')}</b></div><div class="tile"><span>On a job</span><b>${cnt('on_job')}</b></div><div class="tile"><span>Inspection / repair</span><b>${cnt('inspection') + cnt('repair')}</b></div><div class="tile"><span>Sold / lost</span><b>${cnt('sold') + cnt('lost')}</b></div></div></div>
+  ${manageAny ? `<details class="panel addtool"${TOOLS.length ? '' : ' open'}><summary><b>Add a tool to the register</b></summary><form id="addtool" class="row" style="margin-top:10px">
+    <div class="fld"><label for="at-serial">Serial #</label><input id="at-serial" required autocapitalize="characters" placeholder="JA-318-04"></div>
+    <div class="fld grow"><label for="at-cat">Tool (from the drawing library, or type your own)</label><input id="at-cat" list="at-catlist" required placeholder="Start typing: jar, overshot, spear…"><datalist id="at-catlist">${catalog().map(c => `<option value="${H(c.name)} · ${H(c.id)}">${H(c.cat)}</option>`).join('')}</datalist></div>
+    <div class="fld"><label for="at-od">OD (in)</label><input id="at-od" inputmode="decimal" style="width:6em"></div>
+    <div class="fld"><label for="at-id">ID (in)</label><input id="at-id" inputmode="decimal" style="width:6em"></div>
+    <div class="fld"><label for="at-conn">Connection</label><input id="at-conn" placeholder="2-3/8 REG" style="width:9em"></div>
+    ${admin ? `<div class="fld"><label for="at-dist">District</label><select id="at-dist">${(SETTINGS.districts || []).map(d => opt(d.name, d.name, '')).join('')}</select></div>` : ''}
+    <div class="fld grow"><label for="at-notes">Notes</label><input id="at-notes"></div>
+    <button class="btn pri" type="submit">Add tool</button></form></details>` : ''}
+  <div class="panel filters">
+    <div class="fld"><label for="tf-status">Status</label><select id="tf-status" data-tf="status">${opt('', 'All statuses', TF.status)}${Object.entries(TOOL_ST).map(([k, l]) => opt(k, l, TF.status)).join('')}</select></div>
+    ${dists.length > 1 ? `<div class="fld"><label for="tf-dist">District</label><select id="tf-dist" data-tf="district">${opt('', 'All districts', TF.district)}${dists.map(d => opt(d, d, TF.district)).join('')}</select></div>` : ''}
+    <div class="fld grow"><label for="tf-q">Search</label><input id="tf-q" data-tf="q" value="${H(TF.q)}" placeholder="Serial, tool, size, customer, ticket…" autocomplete="off"></div></div>
+  ${list.length ? `<div class="scroll"><table class="grid dash tools"><thead><tr><th>Serial #</th><th>Tool</th><th class="hide-sm">Size / connection</th>${dists.length > 1 ? '<th class="hide-sm">District</th>' : ''}<th>Status</th><th>Where</th><th></th></tr></thead><tbody>
+    ${list.map(t => `<tr><td><button type="button" class="linkbtn" data-sh="op" data-op="thist" data-id="${t.id}"><b>${H(t.serial)}</b></button></td><td>${H(t.name)}${t.category ? `<div class="small muted">${H(t.category)}</div>` : ''}</td>
+      <td class="hide-sm small">${H([t.od && t.od + '" OD', t.id_size && t.id_size + '" ID', t.conn].filter(Boolean).join(' · '))}</td>${dists.length > 1 ? `<td class="hide-sm small">${H(t.district)}</td>` : ''}<td>${toolTag(t.status)}</td>
+      <td class="small">${t.job ? `<button type="button" class="linkbtn" data-sh="open" data-id="${H(t.job.id)}">${H(t.job.ticket || 'No ticket #')}</button> · ${H(t.job.customer || '')}<div class="muted">${H(t.job.well || '')}</div>` : t.status === 'available' ? '<span class="muted">In the yard</span>' : ''}</td>
+      <td class="acts"><button type="button" class="btn sm" data-sh="op" data-op="thist" data-id="${t.id}">History</button>${acts(t)}</td></tr>`).join('')}</tbody></table></div>`
+    : `<div class="empty">${TOOLS.length ? 'No tools match these filters.' : manageAny ? 'No tools in the register yet. Add your serialized tools above; supervisors then check them out to their workbooks.' : 'No tools in the register yet. A dispatcher or manager adds them.'}</div>`}`;
+};
+async function toolHistoryDialog(id) {
+  let h; try { h = await API.toolHistory(id); } catch (e) { return toast(e.message); }
+  const t = h.tool, dlg = $('#dlg'), word = { created: 'Added to the register', checkout: 'Checked out', return: 'Returned — to inspection', sold: 'Sold', lost: 'Lost in hole', inspected: 'Passed inspection — available', repair: 'Sent to repair', retired: 'Retired', recovered: 'Recovered — available', available: 'Back in service', edited: 'Details edited' };
+  dlg.innerHTML = `<h2 style="margin-top:0">${H(t.serial)} · ${H(t.name)}</h2><p class="muted" style="margin-top:-6px">${toolTag(t.status)} ${H(t.district)}${t.job ? ` · on ${H(t.job.ticket || '')} ${H(t.job.customer || '')}` : ''}</p>
+    <div class="tiles" style="margin:8px 0 14px"><div class="tile"><span>Jobs</span><b>${h.totals.jobs}</b></div><div class="tile"><span>Days out</span><b>${h.totals.days}</b></div><div class="tile"><span>Customers</span><b>${h.totals.customers}</b></div></div>
+    <h3>Jobs</h3>${h.jobs.length ? `<div class="scroll"><table class="grid dash"><thead><tr><th>Ticket</th><th>Customer / well</th><th>Out</th><th>Back</th><th class="n">Days</th><th>Ended</th></tr></thead><tbody>${h.jobs.map(j => `<tr><td>${j.visible ? `<button type="button" class="linkbtn" data-sh="open" data-id="${H(j.id)}" data-close>${H(j.ticket || 'No ticket #')}</button>` : H(j.ticket || '')}</td><td class="small">${H(j.customer || '')}<div class="muted">${H(j.well || '')}</div></td><td class="small">${dt(j.from)}</td><td class="small">${j.to ? dt(j.to) : '<b>Still out</b>'}</td><td class="n">${j.days}</td><td class="small">${j.end ? H({ return: 'Returned', sold: 'Sold', lost: 'Lost in hole' }[j.end]) : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Not on any job yet.</p>'}
+    <h3>Every event</h3><ul class="plist">${h.events.map(e => `<li><b>${H(word[e.action] || e.action)}</b>${e.job ? ` · ${H(e.job.ticket || '')} ${H(e.job.customer || '')}` : ''}<br><span class="small muted">${H(new Date(e.at).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }))} · ${H(e.by_name)}${e.note ? ' · “' + H(e.note) + '”' : ''}</span></li>`).join('')}</ul>
+    <div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-close>Close</button></div>`;
+  dlg.showModal(); dlg.onclick = ev => { if (ev.target.closest('[data-close]') || ev.target === dlg) dlg.close(); };
+}
+function noteDialog(title, text, label, placeholder, required, then) {
+  const dlg = $('#dlg');
+  dlg.innerHTML = `<h2 style="margin-top:0">${H(title)}</h2><p>${H(text)}</p><form id="ndform"><textarea id="nd-note" rows="3" style="width:100%" placeholder="${H(placeholder)}"${required ? ' required' : ''}></textarea>
+    <div class="row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn pri">${H(label)}</button></div></form>`;
+  dlg.showModal(); setTimeout(() => $('#nd-note').focus(), 30);
+  dlg.onclick = ev => { if (ev.target.closest('[data-close]')) dlg.close(); };
+  $('#ndform').onsubmit = ev => { ev.preventDefault(); const n = $('#nd-note').value.trim(); if (required && !n) return; dlg.close(); then(n); };
+}
+
+/* ----- workbook tab: tools on this job ----- */
+let JT = null;
+function toolsView() {
+  setTimeout(loadJobTools, 0);
+  return `<div class="head"><div><h1>Tools on this job</h1><p>Check serialized tools out to this workbook and back in when the job is done. Each tool can be on only one job at a time; returned tools go to inspection before they are available again.</p></div></div><div id="jtbox" class="muted">Loading tools…</div>`;
+}
+async function loadJobTools() {
+  const box = $('#jtbox'); if (!box || !META) return;
+  let avail = [];
+  try { JT = await API.jobTools(META.id); if (JT.can_move) avail = (await API.listTools()).filter(t => t.status === 'available' && PERMS.same(t.district, META.district)); }
+  catch (e) { box.textContent = e.message; return; }
+  box.classList.remove('muted');
+  const now = JT.tools.filter(t => t.on_job_now), past = JT.tools.filter(t => !t.on_job_now), can = JT.can_move, canIn = can || PERMS.canManageTools(ME, META.district);
+  const tab = document.querySelector('[data-view="tools"] .cnt'); if (tab) tab.textContent = now.length || '';
+  const endW = { return: 'Returned', sold: 'Sold', lost: 'Lost in hole' };
+  box.innerHTML = `<h2>On location now${now.length ? ` <span class="count">${now.length}</span>` : ''}</h2>
+  ${now.length ? `<div class="scroll"><table class="grid dash"><thead><tr>${canIn ? '<th style="width:2em"></th>' : ''}<th>Serial #</th><th>Tool</th><th>Out since</th><th class="n">Days</th>${canIn ? '<th>Check in as</th><th>Note</th>' : ''}</tr></thead><tbody>
+    ${now.map(t => `<tr><td${canIn ? '' : ' hidden'}><input type="checkbox" class="ci-pick" value="${t.tool_id}" data-keep aria-label="Check in ${H(t.serial)}"></td><td><button type="button" class="linkbtn" data-sh="op" data-op="thist" data-id="${t.tool_id}"><b>${H(t.serial)}</b></button></td><td>${H(t.name)}</td><td class="small">${H(usDate(t.out))}</td><td class="n">${t.days}</td>
+      ${canIn ? `<td><select class="ci-act" data-t="${t.tool_id}" data-keep aria-label="How ${H(t.serial)} comes back"><option value="return">Returned</option><option value="sold">Sold to customer</option><option value="lost">Lost in hole</option></select></td><td><input class="ci-note" data-t="${t.tool_id}" data-keep placeholder="optional" aria-label="Note for ${H(t.serial)}"></td>` : ''}</tr>`).join('')}</tbody></table></div>
+    ${canIn ? '<div class="row" style="margin-top:8px"><button type="button" class="btn pri" data-sh="op" data-op="checkin">Check in selected</button><span class="small muted">Returned tools go to inspection. Sold and lost tools come off the register and add their own line to the tool charges.</span></div>' : ''}`
+    : '<p class="muted">No tools checked out to this job.</p>'}
+  ${can ? `<h2>Check out tools</h2>${avail.length ? `<div class="panel"><div class="fld grow" style="margin-bottom:8px"><label for="co-q">Find</label><input id="co-q" data-keep placeholder="Serial, tool or size" autocomplete="off"></div>
+    <div class="colist">${avail.map(t => `<label class="crewpick" data-s="${H([t.serial, t.name, t.od, t.conn].join(' ').toLowerCase())}"><input type="checkbox" class="co-pick" value="${t.id}" data-keep> <b>${H(t.serial)}</b> ${H(t.name)}<small>${H([t.od && t.od + '" OD', t.conn].filter(Boolean).join(' · '))}</small></label>`).join('')}</div>
+    <div class="row" style="margin-top:10px"><button type="button" class="btn pri" data-sh="op" data-op="checkout">Check out selected</button><span class="small muted">Only tools that are available in the ${H(META.district)} yard are listed.</span></div></div>` : `<p class="muted">No tools are available in the ${H(META.district)} yard right now.</p>`}` : ''}
+  ${past.length ? `<h2>Back from this job</h2><div class="scroll"><table class="grid dash"><thead><tr><th>Serial #</th><th>Tool</th><th>Out</th><th>Back</th><th class="n">Days</th><th>Came back as</th><th>Now</th></tr></thead><tbody>${past.map(t => `<tr><td><button type="button" class="linkbtn" data-sh="op" data-op="thist" data-id="${t.tool_id}">${H(t.serial)}</button></td><td>${H(t.name)}</td><td class="small">${H(usDate(t.out))}</td><td class="small">${H(usDate(t.back))}</td><td class="n">${t.days}</td><td>${H(endW[t.end] || '')}</td><td>${toolTag(t.status)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+  ${JT.tools.length && J.mods.ft && !RO ? `<div class="panel" style="margin-top:16px"><h3 style="margin-top:0">Tool charges</h3><p class="small" style="margin-top:0">Adds a rental line for each tool (first day plus additional days, priced from the price book), and a line for any tool sold or lost in hole. Lines added before are replaced, so you can run it again as the job goes on.</p><button type="button" class="btn" data-sh="op" data-op="charges">Add tool charges to the field ticket</button></div>` : ''}`;
+}
+
+/* ----- workbook tab: invoice (after approval) ----- */
+let INV = null;
+function invoiceView() {
+  setTimeout(loadInvoice, 0);
+  return `<div class="head"><div><h1>Invoice</h1><p>Built from the approved field ticket. Billing checks it, adjusts it if needed, and finalizes it.</p></div></div><div id="invbox" class="muted">Loading invoice…</div>`;
+}
+async function loadInvoice() {
+  const box = $('#invbox'); if (!box || !META) return;
+  try { INV = await API.getInvoice(META.id); } catch (e) { box.textContent = e.message; return; }
+  drawInvoice();
+}
+function drawInvoice() {
+  const box = $('#invbox'); if (!box || !INV) return;
+  box.classList.remove('muted');
+  const inv = INV.invoice, ed = !!META.can_invoice, t = OPS.invoiceTotals(inv), k = ed ? ' data-keep' : ' disabled';
+  const f = (key, label, type = 'text', w = '') => `<div class="fld"${w ? ` style="flex:0 1 ${w}"` : ''}><label for="iv-${key}">${label}</label><input id="iv-${key}" data-iv="${key}" type="${type}" value="${H(inv[key] ?? '')}"${k}></div>`;
+  const fin = META.status === 'invoiced';
+  box.innerHTML = `${fin ? `<div class="banner st-b arc"><b>Invoice ${H(inv.number)}</b> finalized ${inv.finalized_at ? H(new Date(inv.finalized_at).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })) : ''}${inv.finalized_by_name ? ' by ' + H(inv.finalized_by_name) : ''}. It is locked; an admin can reopen the workbook, which voids the number.</div>` : ''}
+  ${!fin && !ed ? '<div class="banner">With billing — not invoiced yet.</div>' : ''}
+  <div class="panel"><div class="row">${fin ? `<div class="fld"><label>Invoice #</label><input value="${H(inv.number)}" disabled></div>` : ''}${f('date', 'Invoice date', 'date', '11em')}${f('terms', 'Terms', 'text', '8em')}${f('due', 'Due date', 'date', '11em')}${f('po', 'PO / AFE', 'text', '10em')}${f('taxRate', 'Tax rate %', 'text', '6em')}</div>
+    <div class="row" style="margin-top:8px">${f('customer', 'Bill to')}<div class="fld grow"><label for="iv-memo">Memo</label><input id="iv-memo" data-iv="memo" value="${H(inv.memo || '')}"${k}></div></div></div>
+  <div class="scroll"><table class="grid inv"><thead><tr><th>Item</th><th>Description</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Amount</th><th>Tax</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>
+    ${inv.lines.map((l, i) => `<tr><td><input data-il="${i}.item" value="${H(l.item)}" style="width:7em"${k} aria-label="Item"></td><td><input data-il="${i}.desc" value="${H(l.desc)}" style="min-width:22em"${k} aria-label="Description"></td>
+      <td><input class="n" data-il="${i}.qty" value="${H(l.qty)}" inputmode="decimal" style="width:5em"${k} aria-label="Quantity"></td><td><input class="n" data-il="${i}.rate" value="${H(l.rate)}" inputmode="decimal" style="width:7em"${k} aria-label="Rate"></td>
+      <td class="n"><input class="n" data-il="${i}.amount" value="${H(Number(l.amount).toFixed(2))}" inputmode="decimal" style="width:8em"${k} aria-label="Amount"></td><td style="text-align:center"><input type="checkbox" data-il="${i}.taxable"${l.taxable ? ' checked' : ''}${k} aria-label="Taxable"></td>
+      ${ed ? `<td class="x"><button type="button" class="del keep" data-sh="op" data-op="ivdel" data-i="${i}" aria-label="Remove line">×</button></td>` : ''}</tr>`).join('')}</tbody>
+    <tfoot><tr><td colspan="4" class="n">Subtotal</td><td class="n" id="iv-sub">${money(t.subtotal)}</td><td colspan="${ed ? 2 : 1}"></td></tr><tr><td colspan="4" class="n">Tax ${t.rate ? H(t.rate) + '% on ' + money(t.taxable) : ''}</td><td class="n" id="iv-tax">${money(t.tax)}</td><td colspan="${ed ? 2 : 1}"></td></tr><tr class="tot"><td colspan="4" class="n"><b>Invoice total</b></td><td class="n"><b id="iv-tot">${money(t.total)}</b></td><td colspan="${ed ? 2 : 1}"></td></tr></tfoot></table></div>
+  ${META.amount != null && Math.abs(META.amount - t.total) > 0.005 ? `<p class="small warn-t">The field ticket's amount due is ${money(META.amount)}; this invoice is ${money(t.total)} (${t.total > META.amount ? '+' : ''}${money(t.total - META.amount)}).</p>` : ''}
+  <div class="row" style="margin-top:10px">${ed ? `<button type="button" class="btn sm add keep" data-sh="op" data-op="ivadd">+ Add line</button><button type="button" class="btn" data-sh="op" data-op="ivsave">Save draft</button><button type="button" class="btn ghost" data-sh="op" data-op="ivrebuild">Rebuild from the ticket</button><button type="button" class="btn ghost" data-sh="op" data-op="ivreturn">Return to manager</button><button type="button" class="btn pri" data-sh="op" data-op="ivfinal">Finalize invoice</button>` : ''}<button type="button" class="btn" data-sh="op" data-op="ivpdf">Invoice PDF</button></div>`;
+}
+function readInvoiceInputs() {
+  if (!INV) return; const inv = INV.invoice;
+  document.querySelectorAll('[data-iv]').forEach(el => { inv[el.dataset.iv] = el.value; });
+  document.querySelectorAll('[data-il]').forEach(el => { const [i, key] = el.dataset.il.split('.'); const l = inv.lines[+i]; if (!l) return; l[key] = el.type === 'checkbox' ? el.checked : ['qty', 'rate', 'amount'].includes(key) ? (num(el.value) ?? 0) : el.value; });
+}
+function invTotalsLive() { readInvoiceInputs(); const t = OPS.invoiceTotals(INV.invoice); $('#iv-sub').textContent = money(t.subtotal); $('#iv-tax').textContent = money(t.tax); $('#iv-tot').textContent = money(t.total); }
+async function saveInvoiceNow(quiet) { readInvoiceInputs(); const r = await API.saveInvoice(META.id, INV.invoice); INV.invoice = { ...r.invoice, finalized_by_name: '' }; if (!quiet) toast('Invoice draft saved'); return r; }
+async function invoicePdf() {
+  readInvoiceInputs();
+  const inv = INV.invoice, t = OPS.invoiceTotals(inv), c = SETTINGS.company || {};
+  const S = [{ title: inv.number ? 'Invoice ' + inv.number : 'Invoice (draft)', sub: [jobName(J), J.gi.ticket ? 'Field ticket ' + J.gi.ticket : ''].filter(Boolean).join(' · '), land: false, blocks: [
+    { kv: [['Bill to', inv.customer], ['Invoice date', usDate(inv.date)], ['PO / AFE', inv.po], ['Terms', inv.terms], ['Memo', inv.memo], ['Due date', usDate(inv.due)], ['Remit to', (c.remit || []).join(', ')], ['District', META.district]], cols: 4 },
+    { t: { head: ['Item', 'Description', 'Qty', 'Rate', 'Amount', 'Tax'], rows: inv.lines.map(l => [l.item, l.desc, String(l.qty), f2(Number(l.rate)), f2(Number(l.amount)), l.taxable ? 'T' : '']), num: [2, 3, 4], foot: [['Subtotal', money(t.subtotal)], [`Tax ${t.rate ? t.rate + '%' : ''}`, money(t.tax)], ['Invoice total', money(t.total), true]] } }] }];
+  try { const buf = await buildPdf(S, S[0].title); await save(`${S[0].title} ${jobName(J)}.pdf`.replace(/[^\w #.-]+/g, ' ').replace(/\s+/g, ' ').trim(), buf); } catch (e) { toast('Could not build the PDF (' + (e.message || 'error') + ')'); }
+}
+
+/* ----- Billing screen: queue and price book ----- */
+SCR.billing = () => {
+  const waiting = INVOICES.filter(i => i.status === 'billing'), done = INVOICES.filter(i => i.status === 'invoiced');
+  const sum = a => money(a.reduce((s, i) => s + (i.total || 0), 0));
+  const row = (i, fin) => `<tr><td><button type="button" class="linkbtn" data-sh="op" data-op="openinv" data-id="${H(i.id)}">${H(fin ? i.number : i.ticket || 'No ticket #')}</button>${fin ? `<div class="small muted">Ticket ${H(i.ticket || '')}</div>` : ''}</td><td>${H(i.customer || '')}<div class="small muted">${H(i.well || '')}</div></td><td class="hide-sm small">${H(i.district || '')}<br><span class="muted">${H(i.owner_name)}</span></td><td class="small">${fin ? H(usDate(i.date)) : H(usDate(i.start_date))}</td><td class="n">${money(i.total)}</td><td class="acts"><button type="button" class="btn sm${fin ? '' : ' pri'}" data-sh="op" data-op="openinv" data-id="${H(i.id)}">${fin ? 'View' : 'Review invoice'}</button></td></tr>`;
+  const tbl = (a, fin) => `<div class="scroll"><table class="grid dash"><thead><tr><th>${fin ? 'Invoice #' : 'Ticket #'}</th><th>Customer</th><th class="hide-sm">District / lead</th><th>${fin ? 'Invoice date' : 'Job start'}</th><th class="n">Total</th><th></th></tr></thead><tbody>${a.map(i => row(i, fin)).join('')}</tbody></table></div>`;
+  return `<div class="head"><div><h1>Billing</h1><p>Workbooks a manager has approved come here as a draft invoice built from the field ticket. Review each one, adjust it if needed, and finalize it — that gives it the next invoice number and locks it.</p></div>
+    <div class="tiles"><div class="tile k"><span>Waiting to invoice</span><b>${waiting.length}</b></div><div class="tile"><span>Value waiting</span><b>${sum(waiting)}</b></div><div class="tile"><span>Invoiced</span><b>${done.length}</b></div><div class="tile"><span>Next invoice #</span><b>${H((PB && PB.prefix) || '')}${H(PB ? PB.nextInvoice : '')}</b></div></div></div>
+  <h2>Sent to billing <span class="count">${waiting.length}</span></h2>${waiting.length ? tbl(waiting, false) : '<div class="empty">Nothing waiting. Workbooks arrive here when a manager approves them.</div>'}
+  <h2>Invoiced</h2>${done.length ? tbl(done, true) : '<p class="muted">No finalized invoices yet.</p>'}
+  ${pbPanel()}`;
+};
+function pbPanel() {
+  if (!PB) return '';
+  const ed = PERMS.canEditPriceBook(ME), k = ed ? '' : ' disabled';
+  const sel = (v, i) => `<select data-pb="${i}.type"${k} aria-label="Type">${Object.entries(OPS.PB_TYPES).map(([x, l]) => `<option value="${x}"${x === v ? ' selected' : ''}>${H(l)}</option>`).join('')}</select>`;
+  const inp = (i, key, w, n) => `<input data-pb="${i}.${key}" value="${H(PB.items[i][key] ?? '')}"${n ? ' class="n" inputmode="decimal"' : ''} style="width:${w}"${k}>`;
+  return `<h2 id="pricebook">Price book</h2><p class="muted" style="margin-top:-4px">Prices for tool charges and invoice items. Link a rental item to a tool from the drawing library and every tool of that kind is charged at these rates when a supervisor adds tool charges to the ticket.</p>
+  <div class="panel row" style="margin-bottom:10px"><div class="fld"><label for="pb-terms">Default terms</label><input id="pb-terms" data-pbs="terms" value="${H(PB.terms || '')}" style="width:8em"${k}></div><div class="fld"><label for="pb-prefix">Invoice # prefix</label><input id="pb-prefix" data-pbs="prefix" value="${H(PB.prefix ?? '')}" style="width:6em"${k}></div><div class="fld"><label for="pb-next">Next invoice #</label><input id="pb-next" data-pbs="nextInvoice" value="${H(PB.nextInvoice)}" inputmode="numeric" style="width:8em"${k}></div></div>
+  <datalist id="pb-catlist">${catalog().map(c => `<option value="${H(c.id)}">${H(c.name)}</option>`).join('')}</datalist>
+  <div class="scroll"><table class="grid pb"><thead><tr><th>Item code</th><th>Description</th><th>Type</th><th class="n">Price</th><th class="n">Add'l day</th><th class="n">Sale price</th><th class="n">Lost-in-hole</th><th>Tax</th><th>Linked tool</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>
+    ${PB.items.map((it, i) => `<tr><td>${inp(i, 'code', '7em')}</td><td>${inp(i, 'description', '20em')}</td><td>${sel(it.type, i)}</td><td>${inp(i, 'price', '6em', 1)}</td><td>${inp(i, 'add_price', '6em', 1)}</td><td>${inp(i, 'sale_price', '6em', 1)}</td><td>${inp(i, 'lih_price', '6em', 1)}</td>
+      <td style="text-align:center"><input type="checkbox" data-pb="${i}.taxable"${it.taxable ? ' checked' : ''}${k} aria-label="Taxable"></td><td><input data-pb="${i}.catalog" list="pb-catlist" value="${H(it.catalog || '')}" style="width:5em"${k} aria-label="Linked tool"> <span class="small muted">${H((catOf(it.catalog) || {}).name || '')}</span></td>
+      ${ed ? `<td class="x"><button type="button" class="del" data-sh="op" data-op="pbdel" data-i="${i}" aria-label="Remove item">×</button></td>` : ''}</tr>`).join('')}</tbody></table></div>
+  ${ed ? `<div class="row"><button type="button" class="btn sm add" data-sh="op" data-op="pbadd">+ Add item</button><button type="button" class="btn pri" data-sh="op" data-op="pbsave">Save price book</button>${PB_DIRTY ? '<span class="small warn-t">Unsaved changes</span>' : ''}</div>` : ''}`;
+}
+function readPb() {
+  if (!PB) return;
+  document.querySelectorAll('[data-pb]').forEach(el => { const [i, key] = el.dataset.pb.split('.'); const it = PB.items[+i]; if (!it) return; it[key] = el.type === 'checkbox' ? el.checked : ['price', 'add_price', 'sale_price', 'lih_price'].includes(key) ? (el.value.trim() === '' ? '' : num(el.value) ?? '') : el.value; });
+  document.querySelectorAll('[data-pbs]').forEach(el => { PB[el.dataset.pbs] = el.value; });
+}
+
+/* ----- events ----- */
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-sh="op"]'); if (!b) return;
+  const op = b.dataset.op, id = b.dataset.id;
+  const busy = async fn => { b.disabled = true; try { await fn(); } catch (x) { toast(x.message || 'Something went wrong'); } finally { b.disabled = false; } };
+  if (op === 'thist') { if ($('#dlg').open) $('#dlg').close(); return toolHistoryDialog(id); }
+  if (op === 'tstatus') { const t = TOOLS.find(x => String(x.id) === id), to = b.dataset.to;
+    const go2 = note => busy(async () => { await API.updateTool(id, { status: to, note }); toast(`${t.serial}: ${TOOL_ST[to]}`); await go('tools'); });
+    if (['repair', 'retired', 'available'].includes(to) && t.status !== 'inspection') return noteDialog(`${t.serial} — ${TOOL_ST[to]}`, to === 'repair' ? 'What needs fixing?' : to === 'retired' ? 'Why is it being retired? It stays in the register with its history.' : 'Anything to note?', TOOL_ST[to] === 'Available' ? 'Make available' : 'Save', to === 'repair' ? 'e.g. Worn grapple, re-thread pin' : '', to !== 'available', go2);
+    return go2('Passed inspection'); }
+  if (op === 'checkout') { const ids = [...document.querySelectorAll('.co-pick:checked')].map(x => Number(x.value)); if (!ids.length) return toast('Tick the tools to check out.');
+    return busy(async () => { const r = await API.checkout(META.id, ids), bad = r.results.filter(x => !x.ok); toast(bad.length ? `Checked out ${r.results.length - bad.length}. Not checked out: ${bad.map(x => x.error).join('; ')}` : `${ids.length} tool${ids.length > 1 ? 's' : ''} checked out to this job`); loadJobTools(); }); }
+  if (op === 'checkin') { const ids = [...document.querySelectorAll('.ci-pick:checked')].map(x => x.value); if (!ids.length) return toast('Tick the tools coming back.');
+    const items = ids.map(tid => ({ tool_id: Number(tid), action: document.querySelector(`.ci-act[data-t="${tid}"]`).value, note: document.querySelector(`.ci-note[data-t="${tid}"]`).value }));
+    const lost = items.filter(i => i.action !== 'return').length;
+    const run = () => busy(async () => { const r = await API.checkin(META.id, items), bad = r.results.filter(x => !x.ok); toast(bad.length ? 'Some tools were not checked in: ' + bad.map(x => x.error).join('; ') : `${items.length} tool${items.length > 1 ? 's' : ''} checked in`); loadJobTools(); });
+    return lost ? ask('Check in with sold or lost tools?', `${lost} tool${lost > 1 ? 's are' : ' is'} marked sold or lost in hole. ${lost > 1 ? 'They come' : 'It comes'} off the available register, and the tool charges will include ${lost > 1 ? 'them' : 'it'}.`, 'Check in', run) : run(); }
+  if (op === 'charges') return busy(async () => { const r = await API.toolCharges(META.id); if (!r.lines.length) return toast('No tool charges yet.');
+    const keep = J.ft.lines.filter(l => !l.tool_id); J.ft.lines = keep.concat(r.lines); touch(); const miss = r.lines.filter(l => !num(l.min)).length;
+    toast(`${r.lines.length} tool charge line${r.lines.length > 1 ? 's' : ''} on the field ticket${miss ? ` — ${miss} without a price; add ${miss > 1 ? 'them' : 'it'} to the price book or type the rate` : ''}`); view = 'ft'; render(); });
+  if (op === 'tjob') { await openJob(id, 'tools'); return; }
+  if (op === 'openinv') { await openJob(id, 'invoice'); return; }
+  if (op === 'ivadd') { readInvoiceInputs(); INV.invoice.lines.push({ item: '', desc: '', qty: 1, rate: 0, amount: 0, taxable: false }); drawInvoice(); document.querySelector(`[data-il="${INV.invoice.lines.length - 1}.item"]`)?.focus(); return; }
+  if (op === 'ivdel') { readInvoiceInputs(); INV.invoice.lines.splice(+b.dataset.i, 1); drawInvoice(); return; }
+  if (op === 'ivsave') return busy(() => saveInvoiceNow());
+  if (op === 'ivrebuild') return ask('Rebuild the invoice from the field ticket?', 'Your changes to the lines are replaced with the ticket as it stands, priced from the price book.', 'Rebuild', () => busy(async () => { const pb = await API.getPriceBook(); INV.invoice = { ...OPS.draftInvoice(J, pb, today()), number: '' }; await API.saveInvoice(META.id, INV.invoice); drawInvoice(); toast('Rebuilt from the ticket'); }));
+  if (op === 'ivreturn') return noteDialog('Return to the manager?', 'It goes back to the manager’s approval queue. They can send it on to the supervisor if the ticket needs changing.', 'Return to manager', 'e.g. PO number missing; day 3 mileage looks doubled', true,
+    note => busy(async () => { await API.setStatus(META.id, 'return_billing', note); toast('Returned to the manager'); go('billing'); }));
+  if (op === 'ivfinal') { readInvoiceInputs(); const t = OPS.invoiceTotals(INV.invoice); if (!INV.invoice.lines.length) return toast('The invoice has no lines.');
+    return ask('Finalize this invoice?', `${INV.invoice.customer || 'Customer'} · ${money(t.total)}. It gets the next invoice number (${(PB && PB.prefix) || ''}${PB ? PB.nextInvoice : ''}) and is locked.`, 'Finalize invoice', () => busy(async () => { await saveInvoiceNow(true); const r = await API.setStatus(META.id, 'invoice'); toast(`Invoice ${(r.invoice_summary || {}).number || ''} finalized`); await openJob(META.id, 'invoice'); })); }
+  if (op === 'ivpdf') return busy(invoicePdf);
+  if (op === 'pbadd') { readPb(); PB.items.push({ code: '', description: '', type: 'rental', unit: 'day', price: '', add_price: '', sale_price: '', lih_price: '', account: '', taxable: true, catalog: '' }); PB_DIRTY = true; render(); return; }
+  if (op === 'pbdel') { readPb(); PB.items.splice(+b.dataset.i, 1); PB_DIRTY = true; render(); return; }
+  if (op === 'pbsave') { readPb(); return busy(async () => { PB = await API.savePriceBook(PB); PB_DIRTY = false; toast('Price book saved'); render(); document.getElementById('pricebook')?.scrollIntoView(); }); }
+});
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.tf) { TF[t.dataset.tf] = t.value; if (t.dataset.tf === 'q') { clearTimeout(TF.t); TF.t = setTimeout(() => { const pos = t.selectionStart; render(); const q = $('#tf-q'); q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) { } }, 250); } else render(); return; }
+  if (t.id === 'co-q') { const q = t.value.trim().toLowerCase(); document.querySelectorAll('.colist [data-s]').forEach(l => { l.hidden = q && !l.dataset.s.includes(q); }); return; }
+  if (t.dataset.il) { const [i, key] = t.dataset.il.split('.'); if (key === 'qty' || key === 'rate') { const l = INV.invoice.lines[+i], q = num(document.querySelector(`[data-il="${i}.qty"]`).value) ?? 0, r = num(document.querySelector(`[data-il="${i}.rate"]`).value) ?? 0; document.querySelector(`[data-il="${i}.amount"]`).value = (Math.round(q * r * 100) / 100).toFixed(2); if (l) l.amount = Math.round(q * r * 100) / 100; } invTotalsLive(); return; }
+  if (t.dataset.iv === 'taxRate') { invTotalsLive(); return; }
+  if (t.dataset.iv === 'terms' || t.dataset.iv === 'date') { readInvoiceInputs(); const d = OPS.dueDate(INV.invoice.date, INV.invoice.terms); const due = $('#iv-due'); if (due && d) { due.value = d; INV.invoice.due = d; } return; }
+  if (t.dataset.pb || t.dataset.pbs) PB_DIRTY = true;
+});
+document.addEventListener('change', e => { if (e.target.dataset.il && e.target.type === 'checkbox') invTotalsLive(); if (e.target.dataset.pb && e.target.type === 'checkbox') PB_DIRTY = true; });
+document.addEventListener('submit', async e => {
+  if (e.target.id !== 'addtool') return;
+  const raw = $('#at-cat').value.trim(), m = / · (T\d{3})$/.exec(raw), c = m ? catOf(m[1]) : null;
+  try { const t = await API.addTool({ serial: $('#at-serial').value, catalog_id: c ? c.id : '', name: c ? raw.replace(/ · T\d{3}$/, '') : raw, category: c ? c.cat : '', od: $('#at-od').value, id_size: $('#at-id').value, conn: $('#at-conn').value, district: $('#at-dist') ? $('#at-dist').value : '', notes: $('#at-notes').value });
+    toast(`${t.serial} added — available`); await go('tools'); $('details.addtool')?.setAttribute('open', ''); $('#at-serial')?.focus(); } catch (x) { toast(x.message); }
+});

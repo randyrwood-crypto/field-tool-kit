@@ -198,13 +198,18 @@ footer{max-width:1240px;margin:0 auto;padding:0 max(3vw,16px) 30px;font-size:13p
 details.g{border:1px solid var(--line);border-radius:10px;margin:0 0 10px;background:var(--card,#fff)}details.g>summary{cursor:pointer;padding:10px 14px;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;list-style:revert}details.g>summary span{color:var(--muted);font-size:13px}
 details.g1>summary{font-size:17px;border-left:6px solid #60A5FA;border-radius:10px}details.g2{margin:0 12px 10px}details.g3{margin:0 12px 10px;border-style:dashed}.g4{margin:0 12px 12px}.g4h{font-size:13px;color:var(--muted);margin:4px 0}
 table.dash td{vertical-align:middle}table.jobs{table-layout:fixed;min-width:640px}table.jobs th:nth-child(1){width:17%}table.jobs th:nth-child(2){width:11%}table.jobs th:nth-child(4){width:13%}table.jobs th:nth-child(5){width:17%}table.jobs th:last-child{width:250px}table.jobs td{overflow:hidden;text-overflow:ellipsis}@media(max-width:700px){table.jobs th:nth-child(1){width:26%}table.jobs th:nth-child(2){width:24%}table.jobs th:nth-child(4){width:24%}}table.dash td.acts{white-space:nowrap;text-align:right}table.dash .acts .btn{margin-left:4px}.linkbtn{background:none;border:0;padding:0;font:inherit;font-weight:700;color:inherit;text-decoration:underline;cursor:pointer}
-.assign{align-items:flex-end;margin-bottom:14px}.ro .grid .del,.ro .add{display:none}
+.assign{align-items:flex-end;margin-bottom:14px}.ro .grid .del:not(.keep),.ro .add:not(.keep){display:none}
 @media(max-width:700px){.hide-sm{display:none}}
 .grid input.chk,input.crew{flex-basis:100%;border-top:1px solid var(--line);padding-top:10px;margin-top:4px}.crewhead{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline;margin-bottom:6px}
 .crewlist{display:flex;flex-wrap:wrap;gap:6px}.crewpick{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:5px 12px;min-height:34px;cursor:pointer;background:var(--card,#fff)}.crewpick small{color:var(--muted);margin-left:2px}.crewpick input{width:16px;height:16px;margin:0}
 details.njcrew{margin:0 0 12px}details.njcrew summary{cursor:pointer;font-weight:600;margin-bottom:8px}
 .jact{display:inline-flex;gap:6px;flex-wrap:wrap;padding-left:10px;margin-left:2px;border-left:1px solid var(--line)}.btn.fin{background:#15803d;color:#fff;border-color:#15803d}
 .banner.st-b.sub{background:#eef4fd;border-color:#bfd4f6}.banner.st-b.ret{background:#fdecea;border-color:#f4c7c3}.banner.st-b.arc{background:#f1f5f9;border-color:#cbd5e1}
+.tag.st-bill{background:#fef3c7;color:#78350f}.tag.st-inv{background:#dcfce7;color:#14532d}
+.banner.st-b.bill{background:#fffbeb;border-color:#fcd34d}.banner.st-b.inv{background:#f0fdf4;border-color:#86efac}
+.tag.ts-available{background:#dcfce7;color:#14532d}.tag.ts-on_job{background:#dbeafe;color:#1e3a8a}.tag.ts-inspection{background:#fef3c7;color:#78350f}.tag.ts-repair{background:#ffedd5;color:#7c2d12}.tag.ts-sold{background:#ede9fe;color:#4c1d95}.tag.ts-lost{background:#fde2e1;color:#8c1d18}.tag.ts-retired{background:#f1f5f9;color:#475569}
+td>.tag:first-child{margin-left:0}.colist{display:flex;flex-wrap:wrap;gap:6px;max-height:320px;overflow:auto}.colist .crewpick small{display:block}
+.warn-t{color:#8c1d18;font-weight:600}.addtool summary{cursor:pointer}.grid.inv tfoot td,.grid.inv tfoot td{padding:6px 8px}.grid.inv tr.tot td{border-top:2px solid var(--ink,#111)}
 .tag.st-sub{background:#dbeafe;color:#1e3a8a}.tag.st-in{background:#dcfce7;color:#14532d}.tag.st-av{background:#f1f5f9;color:#334155}
 .badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:#b91c1c;color:#fff;font-size:12px;line-height:18px;text-align:center;margin-left:4px}
 .notice{border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:0 0 14px;background:var(--card,#fff)}.notice h2{margin:0 0 8px;font-size:20px}.notice .count{font-size:14px;background:#1E293B;color:#fff;border-radius:10px;padding:1px 8px;vertical-align:middle}
@@ -237,8 +242,9 @@ fieldset.pick{border:1px solid var(--line);border-radius:8px;margin:0 0 10px;pad
 /* Field Tool Kit — who can do what. Used by the server (enforcement) and the browser (what to show).
    Change the rules here only. */
 (function (root, factory) { const m = factory(); if (typeof module !== 'undefined' && module.exports) module.exports = m; else root.PERMS = m; })(this, function () {
-  const ROLES = ['fts', 'dispatcher', 'manager', 'sales', 'admin'];
-  const ROLE_NAMES = { fts: 'FTS (field tool supervisor)', dispatcher: 'Dispatcher', manager: 'Manager', sales: 'Sales', admin: 'Admin' };
+  const ROLES = ['fts', 'dispatcher', 'manager', 'sales', 'billing', 'admin'];
+  const ROLE_NAMES = { fts: 'FTS (field tool supervisor)', dispatcher: 'Dispatcher', manager: 'Manager', sales: 'Sales', billing: 'Billing', admin: 'Admin' };
+  const COMPANY_WIDE = ['admin', 'billing'];                                                         // roles not tied to one district
   const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
   /* Workbooks. A workbook has a lead tool hand (owner_id) and an optional crew: other people assigned to it (shift work, relief hands). */
@@ -248,17 +254,19 @@ fieldset.pick{border:1px solid var(--line);border-radius:8px;margin:0 0 10px;pad
     if (!u || !job) return false;
     if (u.role === 'admin') return true;
     if (onCrew(u, job)) return true;                                                                  // lead or crew, any role
+    if (u.role === 'billing') return isArchived(job);                                                 // billing: every approved workbook, all districts
     return ['dispatcher', 'manager', 'sales'].includes(u.role) && same(job.district, u.district);   // district only
   }
-  /* Workbook status: active → submitted (finalized, waiting for approval) → approved (archived). A manager can send it back (returned) or reopen it. */
-  const STATUS = { active: 'In progress', returned: 'Sent back', submitted: 'Waiting for approval', approved: 'Archived' };
+  /* Workbook status: active → submitted (finalized) → billing (approved, sent to billing) → invoiced.
+     A manager can send a finalized workbook back (returned); billing can return one to the manager; a manager can reopen. 'approved' is the pre-billing archived state. */
+  const STATUS = { active: 'In progress', returned: 'Sent back', submitted: 'Waiting for approval', approved: 'Archived', billing: 'Sent to billing', invoiced: 'Invoiced' };
   const statusOf = job => (job && job.status) || 'active';
-  const isArchived = job => statusOf(job) === 'approved';
+  const isArchived = job => ['approved', 'billing', 'invoiced'].includes(statusOf(job));
   const isDistrictBoss = (u, job) => !!u && (u.role === 'admin' || (u.role === 'manager' && same(job.district, u.district)));
   function canEditJob(u, job) {
     if (!u || !job) return false;
     const st = statusOf(job);
-    if (st === 'approved') return false;                                                             // archived: read-only until reopened
+    if (isArchived(job)) return false;                                                               // archived: read-only until reopened
     if (st === 'submitted' && !isDistrictBoss(u, job)) return false;                                // waiting for approval: only the approver may still fix it
     if (u.role === 'admin') return true;
     if (u.role === 'manager') return same(job.district, u.district);
@@ -276,7 +284,12 @@ fieldset.pick{border:1px solid var(--line);border-radius:8px;margin:0 0 10px;pad
   }
   const canFinalize = (u, job) => canEditJob(u, job) && ['active', 'returned'].includes(statusOf(job));
   const canApprove = (u, job) => isDistrictBoss(u, job) && statusOf(job) === 'submitted';             // approve (archive) or send back
-  const canReopen = (u, job) => isDistrictBoss(u, job) && statusOf(job) === 'approved';
+  const canReopen = (u, job) => (isDistrictBoss(u, job) && ['approved', 'billing'].includes(statusOf(job))) || (!!u && u.role === 'admin' && statusOf(job) === 'invoiced');
+  /* billing */
+  const isBilling = u => !!u && ['billing', 'admin'].includes(u.role);
+  const canInvoice = (u, job) => isBilling(u) && statusOf(job) === 'billing';                       // edit the draft invoice, finalize it, or return it to the manager
+  const canExportInvoices = u => isBilling(u);
+  const canEditPriceBook = u => isBilling(u);
   const canReassign = (u, job) => isDistrictBoss(u, job);                                           // lead and crew, any status, archive included
   /* attachments: reports, procedures, photos */
   const canAttach = (u, job) => isDistrictBoss(u, job) || canEditJob(u, job);
@@ -296,7 +309,7 @@ fieldset.pick{border:1px solid var(--line);border-radius:8px;margin:0 0 10px;pad
   }
 
   /* Accounts */
-  const MANAGES = { admin: ROLES.slice(), manager: ['fts', 'dispatcher'], sales: ['fts', 'dispatcher'], dispatcher: ['fts'], fts: [] };
+  const MANAGES = { admin: ROLES.slice(), manager: ['fts', 'dispatcher'], sales: ['fts', 'dispatcher'], dispatcher: ['fts'], fts: [], billing: [] };
   const manageableRoles = u => (u && MANAGES[u.role]) || [];
   const canSeeTeam = u => manageableRoles(u).length > 0;
   function canManageUser(u, target) {           // add, delete, reset password
@@ -304,10 +317,16 @@ fieldset.pick{border:1px solid var(--line);border-radius:8px;margin:0 0 10px;pad
     if (!manageableRoles(u).includes(target.role)) return false;
     return u.role === 'admin' || same(target.district, u.district);
   }
-  const canSeeUser = (u, target) => !!u && (u.role === 'admin' || String(u.id) === String(target.id) || same(target.district, u.district));
+  const canSeeUser = (u, target) => !!u && (u.role === 'admin' || u.role === 'billing' || String(u.id) === String(target.id) || same(target.district, u.district));
+
+  /* Tool inventory: serialized tools in a register, checked out to one workbook at a time */
+  const TOOL_STATUS = { available: 'Available', on_job: 'On job', inspection: 'Inspection', repair: 'Repair', sold: 'Sold', lost: 'Lost in hole', retired: 'Retired' };
+  const canSeeTools = (u, district) => !!u && (COMPANY_WIDE.includes(u.role) || same(district, u.district));
+  const canManageTools = (u, district) => !!u && (u.role === 'admin' || (['manager', 'dispatcher'].includes(u.role) && same(district, u.district)));   // add, edit, inspect
+  const canMoveTools = (u, job) => !!u && !!job && !isArchived(job) && statusOf(job) !== 'submitted' && (canEditJob(u, job) || canManageTools(u, job.district));   // check out / check in on a workbook
   const canEditSettings = u => !!u && u.role === 'admin';            // districts, company remit-to, tax rate
 
-  return { ROLES, ROLE_NAMES, STATUS, statusOf, isArchived, canFinalize, canApprove, canReopen, canReassign, canAttach, canRemoveFile, onCrew, crewIds, canSetCrew, canBeOnCrew, canViewJob, canEditJob, canCreateJob, canDeleteJob, canAssign, manageableRoles, canSeeTeam, canManageUser, canSeeUser, canEditSettings, same };
+  return { ROLES, ROLE_NAMES, COMPANY_WIDE, TOOL_STATUS, canSeeTools, canManageTools, canMoveTools, isBilling, canInvoice, canExportInvoices, canEditPriceBook, STATUS, statusOf, isArchived, canFinalize, canApprove, canReopen, canReassign, canAttach, canRemoveFile, onCrew, crewIds, canSetCrew, canBeOnCrew, canViewJob, canEditJob, canCreateJob, canDeleteJob, canAssign, manageableRoles, canSeeTeam, canManageUser, canSeeUser, canEditSettings, same };
 });
 
 </script>
@@ -476,6 +495,91 @@ function utilization(people, jobs, todayIso) {
 const riskOf = s => { const l = num(s.l), e = num(s.e), c = num(s.c); return l && e && c ? l * e * c : null; };
 
 if (typeof module !== 'undefined') module.exports = { utilization, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
+
+</script>
+<script>
+/* Field Tool Kit — tool inventory and billing logic. Used by the server and the browser so charges and invoices
+   come out the same everywhere. Plain functions on plain objects; no storage here. */
+(function (root, factory) {
+  const m = factory(typeof module !== 'undefined' && module.exports ? require('./calc.js') : { num, ticketCalc, migrateTicket });   // in the page, calc.js's functions are globals
+  if (typeof module !== 'undefined' && module.exports) module.exports = m; else root.OPS = m;
+})(this, function (C) {
+  const isoDay = v => v instanceof Date ? v.toISOString().slice(0, 10) : String(v || '').slice(0, 10);   // database rows give Date objects
+  const cents = n => Math.round((Number(n) || 0) * 100) / 100;
+  const daysBetween = (a, b) => { const x = Date.parse(isoDay(a) + 'T00:00:00Z'), y = Date.parse(isoDay(b) + 'T00:00:00Z'); return isFinite(x) && isFinite(y) ? Math.max(1, Math.round((y - x) / 864e5) + 1) : 1; };
+
+  /* ---------- price book ---------- */
+  const PB_TYPES = { rental: 'Rental', service: 'Service / labor', sale: 'Sale', consumable: 'Consumable', charge: 'Charge / fee' };
+  const findItem = (pb, code) => (pb && pb.items || []).find(i => String(i.code || '').trim().toLowerCase() === String(code || '').trim().toLowerCase());
+  const itemForTool = (pb, tool) => (pb && pb.items || []).find(i => i.catalog && i.catalog === tool.catalog_id) || findItem(pb, tool.catalog_id) || null;
+
+  /* ---------- tools on a workbook: what they cost ----------
+     events: this workbook's tool events, oldest first ({tool_id, action, at}); tools: {id: tool}.
+     Each check-out starts a rental; return / sold / lost ends it. Sold and lost add their own charge. */
+  function toolStints(events, todayIso) {
+    const open = {}, out = [];
+    for (const e of events) {
+      if (e.action === 'checkout') open[e.tool_id] = { tool_id: e.tool_id, from: isoDay(e.at), to: null, end: null };
+      else if (['return', 'sold', 'lost'].includes(e.action) && open[e.tool_id]) { const s = open[e.tool_id]; s.to = isoDay(e.at); s.end = e.action; out.push(s); delete open[e.tool_id]; }
+    }
+    Object.values(open).forEach(s => out.push({ ...s, to: null, end: null }));
+    return out.map(s => ({ ...s, days: daysBetween(s.from, s.to || todayIso) }));
+  }
+  function toolCharges(events, tools, pb, todayIso) {
+    const lines = [];
+    for (const s of toolStints(events, todayIso)) {
+      const t = tools[s.tool_id]; if (!t) continue;
+      const it = itemForTool(pb, t), code = it ? it.code : (t.catalog_id || ''), name = it ? it.description : t.name;
+      const rate = it && it.price !== '' ? it.price : '', add = it && (it.add_price ?? '') !== '' ? it.add_price : rate;
+      lines.push({ q: '1', item: code, desc: `${name} — S/N ${t.serial}${s.to ? '' : ' (still out)'}`, po: '', min: String(rate ?? ''), add: String(add ?? ''), start: s.from, stop: s.to || todayIso,
+        minDays: '1', addDays: String(Math.max(0, s.days - 1)), d: '', tax: it ? !!it.taxable : false, tool_id: t.id, kind: 'rental' });
+      if (s.end === 'sold') lines.push({ q: '1', item: code, desc: `${name} — S/N ${t.serial} — sold`, po: '', min: String(it && it.sale_price || ''), add: '', start: s.to, stop: s.to, minDays: '1', addDays: '0', d: '', tax: it ? !!it.taxable : false, tool_id: t.id, kind: 'sold' });
+      if (s.end === 'lost') lines.push({ q: '1', item: code, desc: `${name} — S/N ${t.serial} — lost in hole`, po: '', min: String(it && it.lih_price || ''), add: '', start: s.to, stop: s.to, minDays: '1', addDays: '0', d: '', tax: it ? !!it.taxable : false, tool_id: t.id, kind: 'lost' });
+    }
+    return lines;
+  }
+
+  /* ---------- invoices ----------
+     A draft invoice copies the approved field ticket: one invoice line per ticket line, at the ticket line's total,
+     with the revenue account from the price book. Billing can adjust lines, accounts and terms before finalizing. */
+  function draftInvoice(job, pb, today) {
+    const ft = job.ft || { lines: [] }; C.migrateTicket(ft);
+    const t = C.ticketCalc(ft), g = job.gi || {}, set = pb || {};
+    const lines = [];
+    (ft.lines || []).forEach((l, i) => {
+      const r = t.rows[i]; if (!r) return;
+      const it = findItem(pb, l.item), q = C.num(l.q) || 1;
+      lines.push({ item: String(l.item || ''), desc: String(l.desc || ''), qty: q, rate: cents(r.tot / q), amount: cents(r.tot), account: it ? it.account || '' : set.defaultAccount || '', taxable: !!l.tax,
+        service: l.start || '', discount: r.disc ? C.num(l.d) || 0 : 0 });
+    });
+    return { number: '', date: today, terms: set.terms || 'Net 30', due: dueDate(today, set.terms || 'Net 30'), customer: g.customer || '', po: g.afe || ft.req || '', memo: [g.lease, g.well].filter(Boolean).join(' ') + (g.ticket ? ` — ticket ${g.ticket}` : ''),
+      taxRate: String(ft.taxRate ?? ''), lines, finalized_at: null, finalized_by: null, sync: { status: 'draft' } };
+  }
+  function dueDate(date, terms) { const m = /(\d+)/.exec(String(terms || '')); if (!m || !date) return date || ''; const d = new Date(isoDay(date) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + Number(m[1])); return d.toISOString().slice(0, 10); }
+  function invoiceTotals(inv) {
+    const lines = (inv && inv.lines) || [], sub = cents(lines.reduce((a, l) => a + (Number(l.amount) || 0), 0)), taxable = cents(lines.filter(l => l.taxable).reduce((a, l) => a + (Number(l.amount) || 0), 0));
+    const rate = Number(inv && inv.taxRate) || 0, tax = cents(taxable * rate / 100);
+    return { subtotal: sub, taxable, rate, tax, total: cents(sub + tax), missingAccounts: lines.filter(l => !String(l.account || '').trim()).length };
+  }
+  function cleanInvoice(inv) {
+    const s = (v, n) => String(v ?? '').slice(0, n);
+    const lines = (Array.isArray(inv && inv.lines) ? inv.lines : []).slice(0, 300).map(l => {
+      const qty = Number(l.qty) || 0, rate = cents(l.rate), amount = l.amount !== undefined && l.amount !== '' ? cents(l.amount) : cents(qty * rate);
+      return { item: s(l.item, 60), desc: s(l.desc, 400), qty, rate, amount, account: s(l.account, 80), taxable: !!l.taxable, service: s(l.service, 10), discount: Number(l.discount) || 0 };
+    });
+    return { number: s(inv.number, 30), date: s(inv.date, 10), terms: s(inv.terms, 30), due: s(inv.due, 10), customer: s(inv.customer, 120), po: s(inv.po, 60), memo: s(inv.memo, 300), taxRate: s(inv.taxRate, 8), lines,
+      finalized_at: inv.finalized_at || null, finalized_by: inv.finalized_by || null, sync: inv.sync && typeof inv.sync === 'object' ? inv.sync : { status: 'draft' } };
+  }
+  /* CSV laid out like QuickBooks Online's invoice import, plus the revenue account for each line */
+  function invoiceCsv(list) {
+    const q = v => { const t = String(v ?? ''); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+    const head = ['InvoiceNo', 'Customer', 'InvoiceDate', 'DueDate', 'Terms', 'Memo', 'PONumber', 'Item(Product/Service)', 'ItemDescription', 'ItemQuantity', 'ItemRate', 'ItemAmount', 'Taxable', 'TaxRate', 'ServiceDate', 'RevenueAccount', 'District', 'FieldTicket'];
+    const rows = [head.join(',')];
+    for (const { inv, job } of list) for (const l of inv.lines) rows.push([inv.number, inv.customer, inv.date, inv.due, inv.terms, inv.memo, inv.po, l.item, l.desc, l.qty, l.rate.toFixed(2), Number(l.amount).toFixed(2), l.taxable ? 'Y' : 'N', l.taxable ? inv.taxRate : '', l.service, l.account, job.district || '', (job.data && job.data.gi && job.data.gi.ticket) || ''].map(q).join(','));
+    return rows.join('\r\n') + '\r\n';
+  }
+  return { PB_TYPES, findItem, itemForTool, daysBetween, toolStints, toolCharges, draftInvoice, dueDate, invoiceTotals, cleanInvoice, invoiceCsv };
+});
 
 </script>
 <script>
@@ -833,6 +937,7 @@ const OfflineApi = (() => {
       if (file.size <= CACHE_FILE_MAX) await fPut(id, t.id, file).catch(() => { });
       return t;
     },
+    net(method, url, body) { return wrapNet(() => http0(method, url, body)); },
     async deleteFile(id, fid) { return wrapNet(() => http0('DELETE', `/api/jobs/${encodeURIComponent(id)}/files/${fid}`)); },
     async utilization(today) { return wrapNet(async () => { const r = await http0('GET', '/api/utilization?today=' + today); kvSet('util:' + uid, r).catch(() => { }); return r; }, async () => { const c = await kvGet('util:' + uid); return c ? { ...c, cached: true } : { today, rows: [], cached: true }; }); },
     async deleteJob(id) {
@@ -877,7 +982,7 @@ const HttpApi = {
 
 /* ----- API: demo, kept in this browser, same rules as the server ----- */
 const DemoApi = (() => {
-  const KEY = 'ftk-demo-v7', SKEY = 'ftk-demo-session';
+  const KEY = 'ftk-demo-v8', SKEY = 'ftk-demo-session';
   const fail = (status, message) => { throw { status, message }; };
   const hash = async s => { try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('yj:' + s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (e) { return 'p:' + s; } };
   let st = null, uid = null;
@@ -885,7 +990,7 @@ const DemoApi = (() => {
   async function seed() {
     const pw = await hash('demo1234');
     const users = [['admin', 'Demo Admin', 'admin', 'East Texas'], ['mgr.east', 'East Texas Manager', 'manager', 'East Texas'], ['disp.east', 'East Texas Dispatch', 'dispatcher', 'East Texas'], ['sales.east', 'East Texas Sales', 'sales', 'East Texas'],
-      ['fts.wells', 'J. Wells', 'fts', 'East Texas'], ['fts.ortiz', 'C. Ortiz', 'fts', 'East Texas'], ['mgr.west', 'West Texas Manager', 'manager', 'West Texas'], ['fts.carter', 'B. Carter', 'fts', 'West Texas']]
+      ['fts.wells', 'J. Wells', 'fts', 'East Texas'], ['fts.ortiz', 'C. Ortiz', 'fts', 'East Texas'], ['mgr.west', 'West Texas Manager', 'manager', 'West Texas'], ['fts.carter', 'B. Carter', 'fts', 'West Texas'], ['bill.office', 'Billing Office', 'billing', '']]
       .map(([username, name, role, district], i) => ({ id: i + 1, username, name, role, district, pw, active: true, must_change: false }));
     st = { users, nextId: users.length + 1, settings: { company: { name: 'Demo Well Services', logo: '', remit: ['Demo Well Services', 'P.O. Box 1000, Anytown, TX 75000'], disclaimer: 'THIS IS NOT AN INVOICE. SIGNATURE COPY ONLY. THIS COPY WILL BE RESUBMITTED WITH INVOICE FOR PAYMENT.' },
       districts: [{ name: 'East Texas', lines: ['East Texas Yard', '100 Industrial Blvd.', 'Anytown TX 75000'], taxRate: '8.25' }, { name: 'West Texas', lines: ['West Texas Yard', '200 County Rd. 100', 'Anytown TX 79700'], taxRate: '8.25' }] }, jobs: {} };
@@ -905,8 +1010,9 @@ const DemoApi = (() => {
     const d = sampleJob(); delete d.sample; Object.assign(d.gi, { customer: 'Cypress Creek Resources (sample)', lease: 'Bell Ranch', well: '1H', ticket: '25-1177', start: '2025-11-18', end: '2025-11-20', daySup: 'J. Wells' }); put(d, 5, 'East Texas');
     st.jobs[d.id].status = 'submitted'; st.jobs[d.id].status_log = [{ action: 'finalize', status: 'submitted', by: 5, at: new Date(Date.now() - 36e5).toISOString(), note: '' }];
     const e = sampleJob(); delete e.sample; Object.assign(e.gi, { customer: 'Pinewood Energy Partners', lease: 'Smith Lease', well: '1H', ticket: '25-1102', start: '2025-10-06', end: '2025-10-09', daySup: 'C. Ortiz' }); put(e, 6, 'East Texas');
-    st.jobs[e.id].status = 'approved'; st.jobs[e.id].status_log = [{ action: 'finalize', status: 'submitted', by: 6, at: '2025-10-09T20:00:00Z', note: '' }, { action: 'approve', status: 'approved', by: 2, at: '2025-10-10T15:00:00Z', note: '' }];
+    st.jobs[e.id].status = 'billing'; st.jobs[e.id].status_log = [{ action: 'finalize', status: 'submitted', by: 6, at: '2025-10-09T20:00:00Z', note: '' }, { action: 'approve', status: 'billing', by: 2, at: '2025-10-10T15:00:00Z', note: '' }];
     Object.values(st.jobs).forEach(r => credit(r, r.data));
+    demoSeedOps(st, { east: a.id, west: c.id, billing: e.id });
     persist();
   }
   const uid0 = () => 'j' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -920,7 +1026,7 @@ const DemoApi = (() => {
   const pub = u => ({ id: u.id, username: u.username, name: u.name, role: u.role, district: u.district, must_change: !!u.must_change });
   const need = () => { const u = me(); if (!u) fail(401, 'Please sign in.'); return u; };
   const names = id => { const u = st.users.find(x => x.id === id); return u ? u.name + (u.active ? '' : ' (removed)') : 'Unassigned'; };
-  const out = (r, u) => { const s = jobSummary(r.data); r.crew = r.crew || []; return { id: r.id, owner_id: r.owner_id, owner_name: names(r.owner_id), crew: r.crew.slice(), crew_names: r.crew.map(names), can_set_crew: PERMS.canSetCrew(u, r), district: r.district, customer: s.customer, well: s.well, ticket: s.ticket, start_date: s.start, job_type: s.jobType, amount: s.amount, version: r.version, updated_at: r.updated_at, updated_by_name: names(r.updated_by), can_edit: PERMS.canEditJob(u, r), can_delete: PERMS.canDeleteJob(u, r), work_summary: workSum(r), status: r.status || 'active', status_log: (r.status_log || []).map(e => ({ ...e, by_name: names(e.by) })), file_count: ((st.files || {})[r.id] || []).length, can_finalize: PERMS.canFinalize(u, r), can_approve: PERMS.canApprove(u, r), can_reopen: PERMS.canReopen(u, r), can_reassign: PERMS.canReassign(u, r), can_attach: PERMS.canAttach(u, r) }; };
+  const out = (r, u) => { const s = jobSummary(r.data); r.crew = r.crew || []; return { id: r.id, owner_id: r.owner_id, owner_name: names(r.owner_id), crew: r.crew.slice(), crew_names: r.crew.map(names), can_set_crew: PERMS.canSetCrew(u, r), district: r.district, customer: s.customer, well: s.well, ticket: s.ticket, start_date: s.start, job_type: s.jobType, amount: s.amount, version: r.version, updated_at: r.updated_at, updated_by_name: names(r.updated_by), can_edit: PERMS.canEditJob(u, r), can_delete: PERMS.canDeleteJob(u, r), work_summary: workSum(r), status: r.status || 'active', status_log: (r.status_log || []).map(e => ({ ...e, by_name: names(e.by) })), file_count: ((st.files || {})[r.id] || []).length, can_finalize: PERMS.canFinalize(u, r), can_approve: PERMS.canApprove(u, r), can_reopen: PERMS.canReopen(u, r), can_reassign: PERMS.canReassign(u, r), can_attach: PERMS.canAttach(u, r), can_invoice: PERMS.canInvoice(u, r), can_move_tools: PERMS.canMoveTools(u, r), invoice_summary: demoInvSummary(r) }; };
   const clone = x => JSON.parse(JSON.stringify(x));
   const credit = (r, data) => { const t = new Date(); t.setDate(t.getDate() + 1); r.work = creditWork(r.work || {}, jobDates(data, t.toISOString().slice(0, 10)), [r.owner_id, ...(r.crew || [])]); };
   const workSum = r => { const n = {}; Object.values(r.work || {}).forEach(ids => ids.forEach(id => { n[id] = (n[id] || 0) + 1; })); return Object.entries(n).map(([id, days]) => ({ id: Number(id), name: names(Number(id)), days })).sort((a, b) => b.days - a.days); };
@@ -963,10 +1069,12 @@ const DemoApi = (() => {
     async saveJob(id, b) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); if (!PERMS.canEditJob(u, r)) fail(403, 'You can view and print this workbook but not change it.');
       if (Number(b.version) !== r.version) throw { status: 409, message: 'Someone else saved this workbook since you opened it.' };
       const a = assign(u, b, r), data = clone(b.data); data.id = id; data.gi.district = a.district; credit(r, data); Object.assign(r, { owner_id: a.ownerId, crew: a.crew, district: a.district, data, version: r.version + 1, updated_at: new Date().toISOString(), updated_by: u.id }); persist(); return out(r, u); },
-    async deleteJob(id) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); if (!PERMS.canDeleteJob(u, r)) fail(403, 'Only a manager or admin can delete workbooks.'); delete st.jobs[id]; if (st.files) delete st.files[id]; persist(); return { ok: true }; },
+    async deleteJob(id) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); if (!PERMS.canDeleteJob(u, r)) fail(403, 'Only a manager or admin can delete workbooks.'); if ((st.tools || []).some(t => t.job_id === id)) fail(400, 'Tools are still checked out to this workbook. Check them in first.'); delete st.jobs[id]; if (st.files) delete st.files[id]; persist(); return { ok: true }; },
     async setStatus(id, action, note) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.');
-      const rules = { finalize: ['canFinalize', 'submitted'], approve: ['canApprove', 'approved'], return: ['canApprove', 'returned'], reopen: ['canReopen', 'active'] }, rule = rules[action];
+      const rules = { finalize: ['canFinalize', 'submitted'], approve: ['canApprove', 'billing'], return: ['canApprove', 'returned'], reopen: ['canReopen', 'active'], return_billing: ['canInvoice', 'submitted'], invoice: ['canInvoice', 'invoiced'] }, rule = rules[action];
       if (!rule || !PERMS[rule[0]](u, r)) fail(403, 'You cannot do that with this workbook right now.'); if (action === 'return' && !String(note || '').trim()) fail(400, 'Say what needs fixing so the supervisor knows.');
+      if (action === 'return_billing' && !String(note || '').trim()) fail(400, 'Say what the manager needs to fix.');
+      const prev = r.status; demoInvoiceStep(st, r, action, u, prev); if (action === 'invoice') note = 'Invoice ' + r.invoice.number;
       r.status = rule[1]; r.status_log = [...(r.status_log || []), { action, status: rule[1], by: u.id, at: new Date().toISOString(), note: String(note || '').trim() }]; r.version++; r.updated_at = new Date().toISOString(); r.updated_by = u.id; persist(); return { ...out(r, u), data: clone(r.data) }; },
     async assignJob(id, b) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); if (!PERMS.canReassign(u, r)) fail(403, 'Only a manager of this district or an admin can reassign this workbook.');
       const a = assign(u, { owner_id: b.owner_id ?? r.owner_id, crew: Array.isArray(b.crew) ? b.crew : r.crew, district: b.district }, r); Object.assign(r, { owner_id: a.ownerId, crew: a.crew, district: a.district, version: r.version + 1, updated_at: new Date().toISOString(), updated_by: u.id }); r.data.gi.district = a.district; persist(); return { ...out(r, u), data: clone(r.data) }; },
@@ -978,6 +1086,7 @@ const DemoApi = (() => {
       try { persist(); } catch (e) { l.shift(); fail(413, 'This browser is out of room for demo files.'); } return { ...f, data: undefined, uploaded_by_name: u.name, can_remove: true }; },
     async deleteFile(id, fid) { const u = need(), r = st.jobs[id], l = (st.files || {})[id] || [], f = l.find(x => x.id === Number(fid)); if (!r || !f) fail(404, 'File not found.'); if (!PERMS.canRemoveFile(u, r, f)) fail(403, 'Only the person who added it, a manager or an admin can remove this file.'); l.splice(l.indexOf(f), 1); persist(); return { ok: true }; },
     async utilization(today) { const u = need(); const people = st.users.filter(p => p.active && p.role === 'fts' && (u.role === 'admin' || (u.role === 'fts' ? p.id === u.id : PERMS.same(p.district, u.district)))); return { today, rows: utilization(people, Object.values(st.jobs).map(r => ({ ...r, crew: r.crew || [] })), today) }; },
+    ...demoOps(() => st, need, persist, names, out, fail, clone),
     state: () => ({ online: true, pending: 0, decisions: 0 }), sync() { }, async syncNow() { return { online: true, pending: 0 }; },
     reset() { try { localStorage.removeItem(KEY); sessionStorage.removeItem(SKEY); } catch (e) { } st = null; uid = null; }
   };
@@ -1019,6 +1128,7 @@ function signedOut(msg) { if (API.state && API.state().pending) msg = (msg ? msg
 async function go(screen) {
   if (SCREEN === 'job' && dirty.size) await flush();
   if (screen === 'dash' || screen === 'team' || screen === 'archive') { try { [JOBS, USERS, UTIL] = await Promise.all([API.listJobs(), API.listUsers(), screen === 'dash' && API.utilization ? API.utilization(today()).catch(() => null) : Promise.resolve(UTIL)]); } catch (e) { if (e.status === 401) return signedOut('Your session ended — please sign in again.'); toast(e.message); } }
+  if (screen === 'tools' || screen === 'billing') { try { await opsLoad(screen); } catch (e) { if (e.status === 401) return signedOut('Your session ended — please sign in again.'); toast(e.message); return; } }
   SCREEN = screen; if (screen !== 'job') { J = null; META = null; }
   render(); window.scrollTo({ top: 0 });
 }
@@ -1064,7 +1174,7 @@ SCR.login = () => `<div class="login"><div class="loginbox">
   <form id="loginform" autocomplete="on"><div class="fld"><label for="lg-u">Username</label><input id="lg-u" name="username" autocomplete="username" autocapitalize="none" required></div>
   <div class="fld" style="margin-top:10px"><label for="lg-p">Password</label><input id="lg-p" name="password" type="password" autocomplete="current-password" required></div>
   <p class="err" id="lg-err" role="alert"></p><button class="btn pri" type="submit" style="width:100%">Sign in</button></form>${MODE === 'server' && !IS_APP ? '<p class="small" style="margin:14px 0 0;text-align:center"><a href="/download.html">Get the app for offline use</a></p>' : ''}
-  ${MODE === 'demo' ? `<div class="demo"><b>Demo accounts</b> — every password is <code>demo1234</code>. Data stays in this browser.<div class="demolist">${[['admin', 'Admin'], ['mgr.east', 'Manager · East Texas'], ['disp.east', 'Dispatcher · East Texas'], ['sales.east', 'Sales · East Texas'], ['fts.wells', 'FTS · East Texas'], ['fts.carter', 'FTS · West Texas'], ['mgr.west', 'Manager · West Texas']].map(([u, l]) => `<button type="button" class="chip" data-sh="demo-login" data-u="${u}">${u}<small>${l}</small></button>`).join('')}</div><button type="button" class="btn sm ghost" data-sh="demo-reset">Reset demo data</button></div>` : ''}
+  ${MODE === 'demo' ? `<div class="demo"><b>Demo accounts</b> — every password is <code>demo1234</code>. Data stays in this browser.<div class="demolist">${[['admin', 'Admin'], ['mgr.east', 'Manager · East Texas'], ['disp.east', 'Dispatcher · East Texas'], ['sales.east', 'Sales · East Texas'], ['fts.wells', 'FTS · East Texas'], ['fts.carter', 'FTS · West Texas'], ['mgr.west', 'Manager · West Texas'], ['bill.office', 'Billing']].map(([u, l]) => `<button type="button" class="chip" data-sh="demo-login" data-u="${u}">${u}<small>${l}</small></button>`).join('')}</div><button type="button" class="btn sm ghost" data-sh="demo-reset">Reset demo data</button></div>` : ''}
 </div></div>`;
 
 function visibleJobs() {
@@ -1074,14 +1184,14 @@ function visibleJobs() {
     && (!q || [j.customer, j.well, j.ticket, j.owner_name, j.job_type, j.district].join(' ').toLowerCase().includes(q)));
 }
 function jobsScreen(archive) {
-  const list = visibleJobs().filter(j => archive ? j.status === 'approved' : j.status !== 'approved'), uniq = (a, f) => [...new Set(a.map(f).filter(Boolean))].sort((x, y) => x.localeCompare(y));
+  const list = visibleJobs().filter(j => archive === PERMS.isArchived(j)), uniq = (a, f) => [...new Set(a.map(f).filter(Boolean))].sort((x, y) => x.localeCompare(y));
   const total = list.reduce((s, j) => s + (j.amount || 0), 0), month = today().slice(0, 7);
   const fts = [...new Map(JOBS.flatMap(j => [[String(j.owner_id), j.owner_name], ...(j.crew || []).map((id, i) => [String(id), (j.crew_names || [])[i] || ''])]).filter(x => x[1])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const districtLocked = ME.role !== 'admin';
   const opt = (v, l, cur) => `<option value="${H(v)}"${String(cur) === String(v) ? ' selected' : ''}>${H(l)}</option>`;
   const grp = (arr, f) => { const m = new Map(); arr.forEach(x => { const k = f(x) || '—'; if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])); };
   const sumAmt = a => money(a.reduce((s, j) => s + (j.amount || 0), 0));
-  const row = j => `<tr><td><button type="button" class="linkbtn" data-sh="open" data-id="${H(j.id)}">${H(j.ticket || 'No ticket #')}</button>${j.needsDecision ? ' <span class="tag warn">Needs a decision</span>' : j.pending ? ' <span class="tag up">Not uploaded yet</span>' : ''}${(j.crew || []).length ? `<div class="small muted">+ ${H((j.crew_names || []).join(', '))}</div>` : ''}<div class="jtags">${ME.role === 'fts' && j.owner_id !== ME.id ? '<span class="tag">On crew</span>' : ''}${j.status === 'submitted' ? '<span class="tag st-sub">Waiting for approval</span>' : j.status === 'returned' ? '<span class="tag warn">Sent back</span>' : ''}${j.file_count ? `<span class="small muted" title="Attached files">${j.file_count} file${j.file_count > 1 ? 's' : ''}</span>` : ''}</div></td><td>${H(usDate(j.start_date))}</td><td class="hide-sm">${H(j.job_type || '')}</td><td class="n">${j.amount == null ? '' : money(j.amount)}</td>
+  const row = j => `<tr><td><button type="button" class="linkbtn" data-sh="open" data-id="${H(j.id)}">${H(j.ticket || 'No ticket #')}</button>${j.needsDecision ? ' <span class="tag warn">Needs a decision</span>' : j.pending ? ' <span class="tag up">Not uploaded yet</span>' : ''}${(j.crew || []).length ? `<div class="small muted">+ ${H((j.crew_names || []).join(', '))}</div>` : ''}<div class="jtags">${ME.role === 'fts' && j.owner_id !== ME.id ? '<span class="tag">On crew</span>' : ''}${statusTag(j.status)}${j.invoice_summary && j.invoice_summary.number ? `<span class="small muted">${H(j.invoice_summary.number)}</span>` : ''}${j.file_count ? `<span class="small muted" title="Attached files">${j.file_count} file${j.file_count > 1 ? 's' : ''}</span>` : ''}</div></td><td>${H(usDate(j.start_date))}</td><td class="hide-sm">${H(j.job_type || '')}</td><td class="n">${j.amount == null ? '' : money(j.amount)}</td>
     <td class="small muted hide-sm">${H(new Date(j.updated_at).toLocaleDateString())} · ${H(j.updated_by_name || '')}</td>
     <td class="acts"><button type="button" class="btn sm" data-sh="open" data-id="${H(j.id)}">${j.can_edit ? 'Open' : 'View'}</button><button type="button" class="btn sm" data-sh="tpdf" data-id="${H(j.id)}" title="Field ticket PDF">Ticket PDF</button>${j.can_delete ? `<button type="button" class="btn sm danger ghost" data-sh="del" data-id="${H(j.id)}" aria-label="Delete workbook ${H(j.ticket || '')}">Delete</button>` : ''}</td></tr>`;
   const tree = grp(list, j => j.district).map(([d, a]) => `<details open class="g g1"><summary><b>${H(d)}</b><span>${a.length} workbook${a.length > 1 ? 's' : ''} · ${sumAmt(a)}</span></summary>
@@ -1100,7 +1210,7 @@ function jobsScreen(archive) {
     <div class="fld grow"><label for="df-q">Search</label><input id="df-q" data-df="q" value="${H(DF.q)}" placeholder="Ticket #, well, customer…" autocomplete="off"></div>
     <button type="button" class="btn sm ghost" data-sh="clearf">Clear filters</button>
   </div>
-  <div class="row" style="margin-bottom:14px">${archive ? '<span class="small muted">Approved workbooks. Open one to view, print or export it' + (['manager', 'admin'].includes(ME.role) ? ', reassign its people, or reopen it' : '') + '.</span>' : ''}${!archive && PERMS.canCreateJob(ME) ? `<button type="button" class="btn pri" data-sh="new">+ New workbook</button><button type="button" class="btn" data-sh="import">Import a backup</button>` : ''}<span class="small muted">Grouped by district › customer › well › tool hand.</span></div>
+  <div class="row" style="margin-bottom:14px">${archive ? '<span class="small muted">Approved workbooks — sent to billing, then invoiced. Open one to view, print or export it' + (['manager', 'admin'].includes(ME.role) ? ', reassign its people, or reopen it' : '') + '.</span>' : ''}${!archive && PERMS.canCreateJob(ME) ? `<button type="button" class="btn pri" data-sh="new">+ New workbook</button><button type="button" class="btn" data-sh="import">Import a backup</button>` : ''}<span class="small muted">Grouped by district › customer › well › tool hand.</span></div>
   ${list.length ? tree : `<div class="empty">${archive ? 'Nothing archived yet. Workbooks land here once a manager approves them.' : JOBS.length ? 'No workbooks match these filters.' : PERMS.canCreateJob(ME) ? 'No workbooks yet — start one with “New workbook”.' : 'No workbooks in your district yet.'}</div>`}`;
 }
 SCR.dash = () => jobsScreen(false);
@@ -1148,9 +1258,11 @@ SCR.account = () => `<div class="head"><div><h1>My account</h1><p>${H(ME.name)} 
 function userbar() {
   const el = $('#userbar'); if (MODE === 'server') syncChip(API.state());
   if (!ME) { el.innerHTML = ''; return; }
-  const waitN = JOBS.filter(j => j.status === 'submitted' && j.can_approve).length;
+  const waitN = JOBS.filter(j => j.status === 'submitted' && j.can_approve).length, billN = PERMS.isBilling(ME) ? JOBS.filter(j => j.status === 'billing').length : 0;
   el.innerHTML = `<button type="button" class="btn sm${SCREEN === 'dash' ? ' pri' : ''}" data-sh="go" data-to="dash">Dashboard${waitN ? ` <span class="badge" aria-label="${waitN} waiting for approval">${waitN}</span>` : ''}</button>
     <button type="button" class="btn sm${SCREEN === 'archive' ? ' pri' : ''}" data-sh="go" data-to="archive">Archive</button>
+    <button type="button" class="btn sm${SCREEN === 'tools' ? ' pri' : ''}" data-sh="go" data-to="tools">Tools</button>
+    ${PERMS.isBilling(ME) ? `<button type="button" class="btn sm${SCREEN === 'billing' ? ' pri' : ''}" data-sh="go" data-to="billing">Billing${billN ? ` <span class="badge" aria-label="${billN} waiting to invoice">${billN}</span>` : ''}</button>` : ''}
     ${PERMS.canSeeTeam(ME) || ME.role === 'admin' ? `<button type="button" class="btn sm${SCREEN === 'team' ? ' pri' : ''}" data-sh="go" data-to="team">Team</button>` : ''}
     <button type="button" class="btn sm ghost${SCREEN === 'account' ? ' pri' : ''}" data-sh="go" data-to="account" title="My account">${H(ME.name)} · ${H(roleName(ME.role))}</button>
     ${INSTALL_EV ? '<button type="button" class="btn sm" data-sh="install">Install app</button>' : ''}
@@ -1179,7 +1291,7 @@ function applyRO() {
   if (!RO) return;
   m.querySelectorAll('input,textarea,select').forEach(el => { if (el.id !== 'pscope' && !el.hasAttribute('data-keep')) el.disabled = true; });
   m.querySelectorAll('button').forEach(b => { if (!(RO_KEEP.has(b.dataset.act) || b.dataset.day || b.dataset.bha != null || b.dataset.sh)) b.disabled = true; });
-  if (!['submitted', 'approved'].includes(META && META.status)) m.querySelector('.tbar')?.insertAdjacentHTML('afterend', `<div class="banner">View only — you can open, print and export this workbook, but not change it.</div>`);
+  if (!['submitted', 'approved', 'billing', 'invoiced'].includes(META && META.status)) m.querySelector('.tbar')?.insertAdjacentHTML('afterend', `<div class="banner">View only — you can open, print and export this workbook, but not change it.</div>`);
 }
 /* assignment panel at the top of job setup */
 function assignPanel() {
@@ -1198,7 +1310,7 @@ function jobActions() {
   let h = '';
   if (!RO) h += `<button type="button" class="btn sm" data-sh="savenow" title="Save now (Ctrl+S). Changes also save automatically.">Save now</button>`;
   if (META.can_finalize) h += `<button type="button" class="btn sm fin" data-sh="finalize">Finalize</button>`;
-  if (META.can_approve) h += `<button type="button" class="btn sm ghost" data-sh="sendback" data-id="${H(META.id)}">Send back</button><button type="button" class="btn sm pri" data-sh="approve" data-id="${H(META.id)}">Approve &amp; archive</button>`;
+  if (META.can_approve) h += `<button type="button" class="btn sm ghost" data-sh="sendback" data-id="${H(META.id)}">Send back</button><button type="button" class="btn sm pri" data-sh="approve" data-id="${H(META.id)}">Approve &amp; send to billing</button>`;
   if (META.can_reopen) h += `<button type="button" class="btn sm ghost" data-sh="reopen">Reopen</button>`;
   return h ? `<div class="jact">${h}</div>` : '';
 }
@@ -1207,6 +1319,8 @@ function statusBanner() {
   const log = META.status_log || [], last = log[log.length - 1] || {}, when = e => e && e.at ? new Date(e.at).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   if (META.status === 'submitted') return `<div class="banner st-b sub"><b>Finalized${META.queued || META.pending ? ' on this device' : ''}</b> ${META.queued || META.pending ? '— it goes to the manager for approval as soon as this device is online.' : `by ${H(last.by_name || '')} ${H(when(last))} — waiting for a manager's approval.`} ${META.can_approve ? 'Review it, then approve or send it back.' : 'It can be changed again only if a manager sends it back.'}</div>`;
   if (META.status === 'returned') return `<div class="banner st-b ret"><b>Sent back by ${H(last.by_name || 'a manager')}</b> ${H(when(last))}: “${H(last.note || '')}” Make the changes, then click Finalize again.</div>`;
+  if (META.status === 'billing') { const ap = [...log].reverse().find(e => e.action === 'approve') || last; return `<div class="banner st-b bill"><b>Sent to billing</b> — approved by ${H(ap.by_name || '')} ${H(when(ap))}. ${META.can_invoice ? 'Review the invoice on the Invoice tab, then finalize it or return it to the manager.' : 'Billing is preparing the invoice.'}</div>`; }
+  if (META.status === 'invoiced') { const s = META.invoice_summary || {}; return `<div class="banner st-b inv"><b>Invoiced${s.number ? ' — ' + H(s.number) : ''}</b>${s.total != null ? ' · ' + money(s.total) : ''} ${H(when(last))}. Read-only.${META.can_reopen ? ' An admin can reopen it; that voids the invoice number.' : ''}</div>`; }
   if (META.status === 'approved') { const ap = [...log].reverse().find(e => e.action === 'approve') || last; return `<div class="banner st-b arc"><b>Archived</b> — approved by ${H(ap.by_name || '')} ${H(when(ap))}. Open to view, print or export${META.can_reassign ? '; you can change who is assigned, or reopen it to make changes' : ''}.</div>`; }
   return '';
 }
@@ -1226,7 +1340,7 @@ document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.s
 async function changeStatus(id, action, note) {
   if (META && META.id === id) { clearTimeout(timer); await flush(); }
   const r = await API.setStatus(id, action, note);
-  const msg = { finalize: r.queued ? 'Finalized on this device — it goes to the manager when you are back online' : 'Finalized — sent to the manager for approval', approve: 'Approved and moved to the archive', return: 'Sent back to the supervisor', reopen: 'Reopened — it is back in progress' }[action];
+  const msg = { finalize: r.queued ? 'Finalized on this device — it goes to the manager when you are back online' : 'Finalized — sent to the manager for approval', approve: 'Approved — sent to billing', return: 'Sent back to the supervisor', reopen: 'Reopened — it is back in progress', return_billing: 'Returned to the manager', invoice: 'Invoice finalized' }[action];
   toast(msg);
   if (SCREEN === 'job' && META && META.id === id) { if (action === 'approve') return go('dash'); return openJob(id, view); }
   return go(SCREEN === 'archive' ? 'archive' : 'dash');
@@ -1278,8 +1392,8 @@ function noticesPanel() {
   const mine = JOBS.filter(j => j.status === 'submitted' && !j.can_approve && (j.owner_id === ME.id || (j.crew || []).includes(ME.id)));
   const last = j => (j.status_log || [])[(j.status_log || []).length - 1] || {};
   let h = '';
-  if (wait.length) h += `<section class="notice nt-wait" aria-labelledby="nt-wait"><h2 id="nt-wait">Waiting for your approval <span class="count">${wait.length}</span></h2><ul class="nlist">${wait.map(j => `<li><div><b>${H(j.ticket || 'No ticket #')}</b> · ${H(j.customer || '')} · ${H(j.well || '')}<br><span class="small muted">Finalized by ${H(last(j).by_name || j.owner_name)} ${last(j).at ? H(new Date(last(j).at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : ''} · lead ${H(j.owner_name)}${j.amount != null ? ' · ' + money(j.amount) : ''}</span></div>
-    <div class="acts"><button type="button" class="btn sm" data-sh="open" data-id="${H(j.id)}">Review</button><button type="button" class="btn sm ghost" data-sh="sendback" data-id="${H(j.id)}">Send back</button><button type="button" class="btn sm pri" data-sh="approve" data-id="${H(j.id)}">Approve &amp; archive</button></div></li>`).join('')}</ul></section>`;
+  if (wait.length) h += `<section class="notice nt-wait" aria-labelledby="nt-wait"><h2 id="nt-wait">Waiting for your approval <span class="count">${wait.length}</span></h2><ul class="nlist">${wait.map(j => `<li><div><b>${H(j.ticket || 'No ticket #')}</b> · ${H(j.customer || '')} · ${H(j.well || '')}<br><span class="small muted">${last(j).action === 'return_billing' ? `<b>Returned by billing</b> (${H(last(j).by_name || '')}): “${H(last(j).note || '')}” · ` : ''}Finalized by ${H(([...(j.status_log || [])].reverse().find(e => e.action === 'finalize') || {}).by_name || j.owner_name)} ${last(j).at ? H(new Date(last(j).at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : ''} · lead ${H(j.owner_name)}${j.amount != null ? ' · ' + money(j.amount) : ''}</span></div>
+    <div class="acts"><button type="button" class="btn sm" data-sh="open" data-id="${H(j.id)}">Review</button><button type="button" class="btn sm ghost" data-sh="sendback" data-id="${H(j.id)}">Send back</button><button type="button" class="btn sm pri" data-sh="approve" data-id="${H(j.id)}">Approve &amp; send to billing</button></div></li>`).join('')}</ul></section>`;
   if (back.length) h += `<section class="notice nt-back" aria-labelledby="nt-back"><h2 id="nt-back">Sent back to you <span class="count">${back.length}</span></h2><ul class="nlist">${back.map(j => `<li><div><b>${H(j.ticket || 'No ticket #')}</b> · ${H(j.customer || '')} · ${H(j.well || '')}<br><span class="small">${H(last(j).by_name || 'Manager')}: “${H(last(j).note || '')}”</span></div><div class="acts"><button type="button" class="btn sm pri" data-sh="open" data-id="${H(j.id)}">Open</button></div></li>`).join('')}</ul></section>`;
   if (mine.length) h += `<p class="small muted" style="margin:0 0 14px">${mine.length} of your workbooks ${mine.length === 1 ? 'is' : 'are'} finalized and waiting for a manager's approval.</p>`;
   return h;
@@ -1331,10 +1445,10 @@ document.addEventListener('click', async e => {
   if (k === 'open') return openJob(id);
   if (k === 'sync') return syncPanel();
   if (k === 'savenow') { b.disabled = true; try { await saveNow(); } finally { b.disabled = false; } return; }
-  if (k === 'finalize') { const t = J.gi.ticket || 'this workbook'; return ask(`Finalize ${t}?`, `It goes to the district manager for approval. Once finalized, the supervisors can no longer change it unless a manager sends it back.${API.state && !API.state().online ? ' You are offline: it is finalized on this device and goes to the manager as soon as you are online.' : ''}`, 'Finalize', async () => { try { await changeStatus(META.id, 'finalize'); } catch (x) { toast(x.message); } }); }
-  if (k === 'approve') { const j = JOBS.find(x => x.id === id) || {}; return ask(`Approve ${j.ticket || (J && J.gi.ticket) || 'this workbook'}?`, 'It moves to the archive, read-only for everyone. A manager or admin can reopen it later if needed.', 'Approve & archive', async () => { try { await changeStatus(id, 'approve'); } catch (x) { toast(x.message); } }); }
+  if (k === 'finalize') { const t = J.gi.ticket || 'this workbook'; let out = 0; try { out = (await API.jobTools(META.id)).tools.filter(x => x.on_job_now).length; } catch (x) { } return ask(`Finalize ${t}?`, `${out ? `${out} tool${out > 1 ? 's are' : ' is'} still checked out to this job — check ${out > 1 ? 'them' : 'it'} in on the Tools tab first if the job is done. ` : ''}It goes to the district manager for approval. Once finalized, the supervisors can no longer change it unless a manager sends it back.${API.state && !API.state().online ? ' You are offline: it is finalized on this device and goes to the manager as soon as you are online.' : ''}`, 'Finalize', async () => { try { await changeStatus(META.id, 'finalize'); } catch (x) { toast(x.message); } }); }
+  if (k === 'approve') { const j = JOBS.find(x => x.id === id) || {}; return ask(`Approve ${j.ticket || (J && J.gi.ticket) || 'this workbook'}?`, 'It moves to the archive and goes to billing, where the invoice is prepared. It is read-only from here; a manager or admin can reopen it until it is invoiced.', 'Approve & send to billing', async () => { try { await changeStatus(id, 'approve'); } catch (x) { toast(x.message); } }); }
   if (k === 'sendback') return sendBackDialog(id);
-  if (k === 'reopen') return ask('Reopen this workbook?', 'It leaves the archive and goes back to in progress, so the crew can change it and finalize it again.', 'Reopen', async () => { try { await changeStatus(META.id, 'reopen'); } catch (x) { toast(x.message); } });
+  if (k === 'reopen') return ask('Reopen this workbook?', 'It leaves the archive and goes back to in progress, so the crew can change it and finalize it again.' + (META.status === 'invoiced' ? ` Invoice ${(META.invoice_summary || {}).number || ''} is voided; a new number is given when it is invoiced again.` : META.status === 'billing' ? ' Billing’s draft invoice is kept.' : ''), 'Reopen', async () => { try { await changeStatus(META.id, 'reopen'); } catch (x) { toast(x.message); } });
   if (k === 'fileup') return $('#fileinput')?.click();
   if (k === 'fileget') { const f = (FILES || []).find(x => String(x.id) === id); if (!f) return; try { b.disabled = true; const blob = await API.getFile(META.id, f); await save(f.name, new Uint8Array(await blob.arrayBuffer()), 'Downloaded ' + f.name); } catch (x) { toast(x.message); } finally { b.disabled = false; } return; }
   if (k === 'filedel') { const f = (FILES || []).find(x => String(x.id) === id); if (!f) return; return ask(`Remove ${f.name}?`, 'It is removed from this workbook for everyone.', 'Remove file', async () => { try { await API.deleteFile(META.id, f.id); toast('File removed'); loadFiles(); } catch (x) { toast(x.message); } }); }
@@ -1364,13 +1478,13 @@ document.addEventListener('submit', async e => {
   const f = e.target; e.preventDefault();
   if (f.id === 'loginform') {
     const err = $('#lg-err'); err.textContent = '';
-    try { const r = await API.login($('#lg-u').value, $('#lg-p').value); ME = r.user; SETTINGS = r.settings; if (ME.must_change) { SCREEN = 'account'; render(); return; } go('dash'); }
+    try { const r = await API.login($('#lg-u').value, $('#lg-p').value); ME = r.user; SETTINGS = r.settings; if (ME.must_change) { SCREEN = 'account'; render(); return; } go(ME.role === 'billing' ? 'billing' : 'dash'); }
     catch (x) { err.textContent = x.message; }
   }
   if (f.id === 'pwform') {
     const err = $('#pw-err'); err.textContent = '';
     if ($('#pw-new').value !== $('#pw-new2').value) { err.textContent = 'The new passwords do not match.'; return; }
-    try { const r = await API.changePassword($('#pw-cur').value, $('#pw-new').value); ME = r.user; toast('Password changed'); go('dash'); } catch (x) { err.textContent = x.message; }
+    try { const r = await API.changePassword($('#pw-cur').value, $('#pw-new').value); ME = r.user; toast('Password changed'); go(ME.role === 'billing' ? 'billing' : 'dash'); } catch (x) { err.textContent = x.message; }
   }
   if (f.id === 'adduser') {
     try { const u = await API.addUser({ name: $('#au-name').value, username: $('#au-user').value, role: $('#au-role').value, district: $('#au-dist').value, password: $('#au-pw').value });
@@ -1414,7 +1528,7 @@ $('#importfile').addEventListener('change', async e => { const f = e.target.file
 async function boot() {
   status('');
   try { BRAND = await API.brand(); } catch (e) { }
-  try { const r = await API.me(); ME = r.user; SETTINGS = r.settings; if (r.offline) toast('Working offline — changes are saved on this device and upload when you are back online.'); if (ME.must_change && !r.offline) { SCREEN = 'account'; render(); return; } await go('dash'); }
+  try { const r = await API.me(); ME = r.user; SETTINGS = r.settings; if (r.offline) toast('Working offline — changes are saved on this device and upload when you are back online.'); if (ME.must_change && !r.offline) { SCREEN = 'account'; render(); return; } await go(ME.role === 'billing' && !r.offline ? 'billing' : 'dash'); }
   catch (e) { SCREEN = 'login'; render(); }
 }
 /* ----- installing as an app ----- */
@@ -1477,6 +1591,348 @@ if (MODE === 'server') {
 
 /* read-only handle for automated checks */
 window.YJ = { get me() { return ME; }, get jobs() { return JOBS; }, get screen() { return SCREEN; }, get job() { return J; }, get meta() { return META; }, get ro() { return RO; } };
+
+/* ================= tool inventory and billing (screens, workbook tabs, demo storage) ================= */
+const TOOL_ST = PERMS.TOOL_STATUS;
+const toolTag = s => `<span class="tag ts-${H(s)}">${H(TOOL_ST[s] || s)}</span>`;
+const catalog = () => (typeof TL !== 'undefined' ? TL.tools : []).map(t => ({ id: t[0], name: t[1], cat: t[2] }));
+const catOf = id => catalog().find(c => c.id === id);
+const statusTag = s => ({ submitted: '<span class="tag st-sub">Waiting for approval</span>', returned: '<span class="tag warn">Sent back</span>', billing: '<span class="tag st-bill">Sent to billing</span>', invoiced: '<span class="tag st-inv">Invoiced</span>', approved: '<span class="tag">Archived</span>' })[s] || '';
+const dt = v => v ? new Date(v).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+
+/* ----- server calls (through the offline layer: these need a connection, so two jobs can never grab the same tool) ----- */
+if (MODE === 'server') {
+  const n = (m, u, b) => OfflineApi.net(m, u, b).catch(e => { if (e && e.status === 0) e.message = 'You are offline. Tools and billing need an internet connection, so the register stays right for everyone.'; throw e; });
+  const jid = id => encodeURIComponent(id);
+  Object.assign(OfflineApi, {
+    listTools: () => n('GET', '/api/tools'), addTool: b => n('POST', '/api/tools', b), updateTool: (id, b) => n('PATCH', '/api/tools/' + id, b), toolHistory: id => n('GET', `/api/tools/${id}/history`),
+    jobTools: id => n('GET', `/api/jobs/${jid(id)}/tools`), checkout: (id, ids) => n('POST', `/api/jobs/${jid(id)}/tools/checkout`, { tool_ids: ids }), checkin: (id, items) => n('POST', `/api/jobs/${jid(id)}/tools/checkin`, { items }),
+    toolCharges: id => n('GET', `/api/jobs/${jid(id)}/tool-charges`),
+    getPriceBook: () => n('GET', '/api/pricebook'), savePriceBook: pb => n('PUT', '/api/pricebook', pb),
+    listInvoices: () => n('GET', '/api/invoices'), getInvoice: id => n('GET', `/api/jobs/${jid(id)}/invoice`), saveInvoice: (id, invoice) => n('PUT', `/api/jobs/${jid(id)}/invoice`, { invoice })
+  });
+}
+
+/* ----- demo: the same rules, kept in this browser ----- */
+function demoInvSummary(r) { const inv = r.invoice || {}; if (!inv.lines) return null; return { number: inv.number || '', total: OPS.invoiceTotals(inv).total, date: inv.date || '' }; }
+function demoInvoiceStep(st, r, action, u) {
+  const pb = st.pricebook || {}, now = new Date().toISOString().slice(0, 10);
+  if (action === 'approve' && !(r.invoice && r.invoice.lines)) r.invoice = OPS.draftInvoice(r.data, pb, now);
+  if (action === 'invoice') {
+    if (!(r.invoice && r.invoice.lines)) r.invoice = OPS.draftInvoice(r.data, pb, now);
+    if (!r.invoice.lines.length) throw { status: 400, message: 'The invoice has no lines.' };
+    if (!r.invoice.number) { const k = Number(pb.nextInvoice) || 10001; r.invoice.number = (pb.prefix ?? 'INV-') + k; pb.nextInvoice = k + 1; }
+    r.invoice.finalized_at = new Date().toISOString(); r.invoice.finalized_by = u.id;
+  }
+  if (action === 'reopen' && r.status === 'invoiced' && r.invoice) r.invoice = { ...r.invoice, number: '', finalized_at: null, finalized_by: null, voided: r.invoice.number };
+}
+function demoSeedOps(st, ids) {
+  const at = (d, h = 14) => { const x = new Date(); x.setDate(x.getDate() - d); x.setHours(h, 0, 0, 0); return x.toISOString(); };
+  const T = (serial, catalog_id, name, district, od, conn, status = 'available') => ({ id: 0, serial, catalog_id, name, category: (catOf(catalog_id) || {}).cat || '', district, status, job_id: null, od, id_size: '', conn, notes: '' });
+  const tools = [T('JA-318-04', 'T191', 'Jar, accelerator 3-1/8"', 'East Texas', '3.125', '2-3/8 REG'), T('JA-318-07', 'T191', 'Jar, accelerator 3-1/8"', 'East Texas', '3.125', '2-3/8 REG'),
+    T('OS-375-12', 'T235', 'Overshot S150 3-3/4"', 'East Texas', '3.75', '2-3/8 REG'), T('OS-375-15', 'T235', 'Overshot S150 3-3/4"', 'East Texas', '3.75', '2-3/8 REG'),
+    T('BS-318-02', 'T040', 'Bumper sub 3-1/8"', 'East Texas', '3.125', '2-3/8 REG'), T('JM-450-03', 'T150', 'Junk mill 4-1/2"', 'East Texas', '4.5', '2-3/8 REG', 'inspection'),
+    T('SP-275-01', 'T300', 'Spear, releasing 2-3/4"', 'East Texas', '2.75', '2-3/8 REG', 'repair'),
+    T('JA-318-21', 'T191', 'Jar, accelerator 3-1/8"', 'West Texas', '3.125', '2-3/8 REG'), T('OS-375-30', 'T235', 'Overshot S150 3-3/4"', 'West Texas', '3.75', '2-3/8 REG'), T('BS-318-11', 'T040', 'Bumper sub 3-1/8"', 'West Texas', '3.125', '2-3/8 REG')];
+  tools.forEach((t, i) => { t.id = i + 1; t.updated_at = at(30); });
+  const cat = { 'T191': 'T161', 'T235': 'T105', 'T040': 'T159', 'T150': 'T036', 'T300': 'T119' };   // drawing-library ids: fishing jar, overshot, bumper sub, junk mill, releasing spear
+  tools.forEach(t => { t.catalog_id = cat[t.catalog_id] || t.catalog_id; t.category = (catOf(t.catalog_id) || {}).cat || ''; });
+  const ev = []; let eid = 1; const E = (tool, job, action, d, by, note = '') => ev.push({ id: eid++, tool_id: tool, job_id: job, action, at: at(d), by_user: by, note });
+  tools.forEach(t => E(t.id, null, 'created', 60, 3));
+  /* a finished job last month: jar back, overshot sold */
+  E(2, ids.billing, 'checkout', 45, 6); E(4, ids.billing, 'checkout', 45, 6); E(2, ids.billing, 'return', 42, 6); E(4, ids.billing, 'sold', 42, 6, 'Left with customer at their request'); E(2, null, 'inspected', 40, 3, 'Passed');
+  tools[3].status = 'sold';
+  /* open jobs: tools out now */
+  const daysA = Math.min(new Date().getDate(), 3) - 1, daysC = Math.min(new Date().getDate(), 2) - 1;
+  E(1, ids.east, 'checkout', daysA, 5); E(3, ids.east, 'checkout', daysA, 5); tools[0].status = tools[2].status = 'on_job'; tools[0].job_id = tools[2].job_id = ids.east;
+  E(8, ids.west, 'checkout', daysC, 8); tools[7].status = 'on_job'; tools[7].job_id = ids.west;
+  E(6, ids.billing, 'checkout', 45, 6); E(6, ids.billing, 'return', 42, 6);
+  st.tools = tools; st.toolEvents = ev.sort((a, b) => a.at.localeCompare(b.at)); st.nextTool = tools.length + 1; st.nextToolEvent = eid;
+  const item = (code, description, type, price, add_price, sale_price, lih_price, catalog_id, taxable = true) => ({ code, description, type, unit: type === 'rental' ? 'day' : 'ea', price, add_price, sale_price, lih_price, account: '', taxable, catalog: catalog_id || '' });
+  st.pricebook = { items: [item('JARA-318', 'JAR, ACCELERATOR, 3-1/8" OD WITH 2-3/8" REG CONN.', 'rental', 1800, 900, '', 28500, tools[0].catalog_id), item('S161', 'OVERSHOT, S150, 3-3/4" 2-3/8" REG BOX', 'rental', 500, 250, 9800, 9800, tools[2].catalog_id),
+    item('BSUB-318', 'BUMPER SUB, 3-1/8" OD', 'rental', 650, 325, '', 14200, tools[4].catalog_id), item('JM-450', 'JUNK MILL, 4-1/2"', 'rental', 450, 225, 3800, 3800, tools[5].catalog_id), item('SPR-275', 'SPEAR, RELEASING, 2-3/4"', 'rental', 700, 350, '', 16500, tools[6].catalog_id),
+    item('SUP12', 'FISHING TOOL SUPERVISOR', 'service', 1850, 1850, '', ''), item('MILEAGE', 'OPERATOR MILEAGE, TRUCK & FUEL', 'charge', 385, 385, '', ''), item('INSP', 'INSPECTION OF TOOLS, PER CONNECTION', 'service', 36, '', '', ''), item('DIESEL', 'DIESEL FUEL CHARGES PER GALLON', 'consumable', 7, '', '', '', '', false)],
+    defaultAccount: '', terms: 'Net 30', prefix: 'INV-', nextInvoice: 10001, accounting: { package: '' } };
+  const r = st.jobs[ids.billing]; if (r) r.invoice = OPS.draftInvoice(r.data, st.pricebook, at(30).slice(0, 10));
+}
+function demoOps(S, need, persist, names, out, fail, clone) {
+  const st = () => { const s = S(); s.tools = s.tools || []; s.toolEvents = s.toolEvents || []; s.pricebook = s.pricebook || { items: [], terms: 'Net 30', prefix: 'INV-', nextInvoice: 10001 }; return s; };
+  const job = (u, id) => { const r = st().jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); return r; };
+  const label = id => { const r = st().jobs[id]; if (!r) return null; const s = jobSummary(r.data); return { id, ticket: s.ticket, customer: s.customer, well: s.well, district: r.district, owner_id: r.owner_id, crew: r.crew || [], status: r.status || 'active' }; };
+  const tOut = (t, u) => ({ ...clone(t), job: t.job_id ? label(t.job_id) : null, can_manage: PERMS.canManageTools(u, t.district) });
+  const event = (tool_id, job_id, action, by, note) => { const s = st(); s.toolEvents.push({ id: s.nextToolEvent = (s.nextToolEvent || 1) + 1, tool_id, job_id: job_id || null, action, at: new Date().toISOString(), by_user: by, note: String(note || '').slice(0, 500) }); };
+  const day = () => new Date().toISOString().slice(0, 10);
+  const str = (v, n) => String(v ?? '').trim().slice(0, n);
+  const serialTaken = (serial, not) => st().tools.some(t => t.id !== not && t.status !== 'retired' && t.serial.toLowerCase() === serial.toLowerCase());
+  return {
+    async listTools() { const u = need(); return st().tools.filter(t => PERMS.canSeeTools(u, t.district) || (t.job_id && st().jobs[t.job_id] && PERMS.canViewJob(u, st().jobs[t.job_id]))).sort((a, b) => a.district.localeCompare(b.district) || a.name.localeCompare(b.name) || a.serial.localeCompare(b.serial)).map(t => tOut(t, u)); },
+    async addTool(b) { const u = need(), district = u.role === 'admin' ? str(b.district, 80) : u.district; if (!PERMS.canManageTools(u, district)) fail(403, 'Only a dispatcher, manager or admin can add tools.');
+      const serial = str(b.serial, 60), name = str(b.name, 120); if (!serial || !name) fail(400, 'Enter the serial number and the tool.'); if (serialTaken(serial)) fail(409, `Serial ${serial} is already in the register.`);
+      const s = st(), t = { id: s.nextTool = (s.nextTool || s.tools.length + 1), serial, catalog_id: str(b.catalog_id, 10), name, category: str(b.category, 60), district, status: 'available', job_id: null, od: str(b.od, 20), id_size: str(b.id_size, 20), conn: str(b.conn, 60), notes: str(b.notes, 500), updated_at: new Date().toISOString() };
+      s.nextTool++; s.tools.push(t); event(t.id, null, 'created', u.id); persist(); return tOut(t, u); },
+    async updateTool(id, b) { const u = need(), t = st().tools.find(x => x.id === Number(id)); if (!t) fail(404, 'Tool not found.'); if (!PERMS.canManageTools(u, t.district)) fail(403, 'Only a dispatcher, manager or admin of this district can change this tool.');
+      const f = {}; for (const [k, n] of [['serial', 60], ['catalog_id', 10], ['name', 120], ['category', 60], ['od', 20], ['id_size', 20], ['conn', 60], ['notes', 500]]) if (b[k] !== undefined) f[k] = str(b[k], n);
+      if (u.role === 'admin' && b.district !== undefined) f.district = str(b.district, 80);
+      let action = 'edited';
+      if (b.status !== undefined && b.status !== t.status) { const from = t.status, to = String(b.status), ok = { inspection: ['available', 'repair'], repair: ['available', 'retired'], available: ['repair', 'retired'], lost: ['available'], retired: ['available'] }[from] || [];
+        if (!ok.includes(to)) fail(400, from === 'on_job' ? 'This tool is on a job. Check it in from that workbook first.' : `A tool that is ${TOOL_ST[from]} cannot be set to ${TOOL_ST[to] || to}.`);
+        f.status = to; action = from === 'inspection' && to === 'available' ? 'inspected' : to === 'repair' ? 'repair' : to === 'retired' ? 'retired' : from === 'lost' ? 'recovered' : 'available'; }
+      if (f.serial && serialTaken(f.serial, t.id)) fail(409, `Serial ${f.serial} is already in the register.`);
+      Object.assign(t, f, { updated_at: new Date().toISOString() }); event(t.id, null, action, u.id, b.note); persist(); return tOut(t, u); },
+    async toolHistory(id) { const u = need(), t = st().tools.find(x => x.id === Number(id)); if (!t) fail(404, 'Tool not found.');
+      const ev = st().toolEvents.filter(e => e.tool_id === t.id), used = {};
+      ev.filter(e => e.job_id).forEach(e => { const j = label(e.job_id) || { id: e.job_id, ticket: '(deleted workbook)' }; used[e.job_id] = used[e.job_id] || { ...j, from: e.at, to: null, end: null, visible: !!st().jobs[e.job_id] && PERMS.canViewJob(u, st().jobs[e.job_id]) }; if (['return', 'sold', 'lost'].includes(e.action)) { used[e.job_id].to = e.at; used[e.job_id].end = e.action; } });
+      const jl = Object.values(used).map(j => ({ ...j, days: OPS.daysBetween(j.from, j.to || day()) }));
+      return { tool: tOut(t, u), events: ev.map(e => ({ action: e.action, at: e.at, by_name: names(e.by_user), note: e.note, job: e.job_id ? (label(e.job_id) || { id: e.job_id, ticket: '(deleted)' }) : null })).reverse(), jobs: jl.reverse(), totals: { jobs: jl.length, days: jl.reduce((a, j) => a + j.days, 0), customers: new Set(jl.map(j => j.customer).filter(Boolean)).size } }; },
+    async jobTools(id) { const u = need(), r = job(u, id), ev = st().toolEvents.filter(e => e.job_id === id), byId = Object.fromEntries(st().tools.map(t => [t.id, t]));
+      return { can_move: PERMS.canMoveTools(u, r), tools: OPS.toolStints(ev, day()).map(s => { const t = byId[s.tool_id] || {}; return { tool_id: s.tool_id, serial: t.serial, name: t.name, catalog_id: t.catalog_id, od: t.od, status: t.status, out: s.from, back: s.to, end: s.end, days: s.days, on_job_now: t.job_id === id }; }),
+        events: ev.map(e => ({ tool_id: e.tool_id, action: e.action, at: e.at, by_name: names(e.by_user), note: e.note })).reverse() }; },
+    async checkout(id, ids) { const u = need(), r = job(u, id); if (!PERMS.canMoveTools(u, r)) fail(403, 'You cannot check tools out to this workbook.');
+      const res = ids.map(Number).map(tid => { const t = st().tools.find(x => x.id === tid); if (!t) return { id: tid, ok: false, error: 'not found' };
+        if (t.status !== 'available') return { id: tid, ok: false, error: t.status === 'on_job' ? `${t.serial} is already on another job` : `${t.serial} is ${TOOL_ST[t.status]}` };
+        if (!PERMS.canSeeTools(u, t.district)) return { id: tid, ok: false, error: `${t.serial} belongs to another district` };
+        t.status = 'on_job'; t.job_id = id; t.updated_at = new Date().toISOString(); event(t.id, id, 'checkout', u.id); return { id: tid, ok: true, serial: t.serial }; });
+      persist(); return { results: res }; },
+    async checkin(id, items) { const u = need(), r = job(u, id); if (!PERMS.canMoveTools(u, r) && !PERMS.canManageTools(u, r.district)) fail(403, 'You cannot check tools in on this workbook.');
+      const next = { return: 'inspection', sold: 'sold', lost: 'lost' };
+      const res = items.map(it => { const t = st().tools.find(x => x.id === Number(it.tool_id)); if (!next[it.action]) return { id: it.tool_id, ok: false, error: 'pick Returned, Sold or Lost in hole' };
+        if (!t || t.job_id !== id || t.status !== 'on_job') return { id: it.tool_id, ok: false, error: 'not checked out to this workbook' };
+        t.status = next[it.action]; t.job_id = null; t.updated_at = new Date().toISOString(); event(t.id, id, it.action, u.id, it.note); return { id: t.id, ok: true, serial: t.serial }; });
+      persist(); return { results: res }; },
+    async toolCharges(id) { const u = need(); job(u, id); return { lines: OPS.toolCharges(st().toolEvents.filter(e => e.job_id === id), Object.fromEntries(st().tools.map(t => [t.id, t])), st().pricebook, day()) }; },
+    async getPriceBook() { need(); return clone(st().pricebook); },
+    async savePriceBook(pb) { const u = need(); if (!PERMS.canEditPriceBook(u)) fail(403, 'Only billing or an admin can change the price book.');
+      const seen = new Set(); for (const i of pb.items) { const k = String(i.code || '').trim().toLowerCase(); if (!k) continue; if (seen.has(k)) fail(400, `Item ${i.code} is listed twice.`); seen.add(k); }
+      st().pricebook = { ...st().pricebook, ...clone(pb), items: clone(pb.items).filter(i => String(i.code || '').trim()) }; persist(); return clone(st().pricebook); },
+    async listInvoices() { const u = need(); if (!PERMS.isBilling(u)) fail(403, 'Only billing and admins can see invoices.');
+      return Object.values(st().jobs).filter(r => ['billing', 'invoiced'].includes(r.status)).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map(r => { const s = jobSummary(r.data), inv = r.invoice || {}, t = inv.lines ? OPS.invoiceTotals(inv) : null;
+        return { id: r.id, district: r.district, customer: s.customer, well: s.well, ticket: s.ticket, start_date: s.start, owner_name: names(r.owner_id), status: r.status, ticket_amount: s.amount, number: inv.number || '', date: inv.date || '', total: t ? t.total : s.amount, finalized_at: inv.finalized_at || null }; }); },
+    async getInvoice(id) { const u = need(), r = job(u, id); if (!PERMS.isBilling(u) && !PERMS.isArchived(r)) fail(403, 'There is no invoice yet.');
+      let inv = r.invoice; const fresh = !(inv && inv.lines); if (fresh) inv = OPS.draftInvoice(r.data, st().pricebook, day());
+      return { invoice: { ...clone(inv), finalized_by_name: inv.finalized_by ? names(inv.finalized_by) : '' }, totals: OPS.invoiceTotals(inv), fresh }; },
+    async saveInvoice(id, invoice) { const u = need(), r = job(u, id); if (!PERMS.canInvoice(u, r)) fail(403, 'Only billing can change the invoice, and only before it is finalized.');
+      r.invoice = OPS.cleanInvoice({ ...invoice, number: (r.invoice || {}).number || '', finalized_at: null, finalized_by: null }); r.updated_at = new Date().toISOString(); persist(); return { ...out(r, u), invoice: clone(r.invoice) }; }
+  };
+}
+
+/* ----- screen data ----- */
+let TOOLS = [], TF = { status: '', district: '', q: '' }, INVOICES = [], PB = null, PB_DIRTY = false;
+async function opsLoad(screen) {
+  if (screen === 'tools') { TOOLS = await API.listTools(); if (PERMS.isBilling(ME) && !PB) PB = await API.getPriceBook().catch(() => null); }
+  if (screen === 'billing') { [INVOICES, PB] = await Promise.all([API.listInvoices(), API.getPriceBook()]); PB_DIRTY = false; }
+}
+
+/* ----- Tools screen: the register ----- */
+SCR.tools = () => {
+  const manageAny = ['admin', 'manager', 'dispatcher'].includes(ME.role), admin = ME.role === 'admin';
+  const q = TF.q.trim().toLowerCase(), dists = [...new Set(TOOLS.map(t => t.district))].sort();
+  const list = TOOLS.filter(t => (!TF.status || t.status === TF.status) && (!TF.district || t.district === TF.district) && (!q || [t.serial, t.name, t.category, t.od, t.conn, t.job && t.job.customer, t.job && t.job.ticket].join(' ').toLowerCase().includes(q)));
+  const cnt = s => TOOLS.filter(t => t.status === s).length;
+  const opt = (v, l, cur) => `<option value="${H(v)}"${String(cur) === String(v) ? ' selected' : ''}>${H(l)}</option>`;
+  const acts = t => {
+    if (!t.can_manage) return '';
+    if (t.status === 'on_job' && t.job) return `<button type="button" class="btn sm" data-sh="op" data-op="tjob" data-id="${H(t.job.id)}">Check in…</button>`;
+    const b = (to, l, cls = '') => `<button type="button" class="btn sm ${cls}" data-sh="op" data-op="tstatus" data-id="${t.id}" data-to="${to}">${l}</button>`;
+    return { inspection: b('available', 'Passed inspection', 'pri') + b('repair', 'Needs repair'), repair: b('available', 'Back in service') + b('retired', 'Retire', 'ghost'), available: b('repair', 'Send to repair', 'ghost') + b('retired', 'Retire', 'ghost'), lost: b('available', 'Recovered'), retired: b('available', 'Back in service', 'ghost') }[t.status] || '';
+  };
+  return `<div class="head"><div><h1>Tools</h1><p>Every serialized tool, where it is, and every job it has been on. A tool on one job cannot be checked out to another until it is checked back in.</p></div>
+    <div class="tiles"><div class="tile"><span>Available</span><b>${cnt('available')}</b></div><div class="tile"><span>On a job</span><b>${cnt('on_job')}</b></div><div class="tile"><span>Inspection / repair</span><b>${cnt('inspection') + cnt('repair')}</b></div><div class="tile"><span>Sold / lost</span><b>${cnt('sold') + cnt('lost')}</b></div></div></div>
+  ${manageAny ? `<details class="panel addtool"${TOOLS.length ? '' : ' open'}><summary><b>Add a tool to the register</b></summary><form id="addtool" class="row" style="margin-top:10px">
+    <div class="fld"><label for="at-serial">Serial #</label><input id="at-serial" required autocapitalize="characters" placeholder="JA-318-04"></div>
+    <div class="fld grow"><label for="at-cat">Tool (from the drawing library, or type your own)</label><input id="at-cat" list="at-catlist" required placeholder="Start typing: jar, overshot, spear…"><datalist id="at-catlist">${catalog().map(c => `<option value="${H(c.name)} · ${H(c.id)}">${H(c.cat)}</option>`).join('')}</datalist></div>
+    <div class="fld"><label for="at-od">OD (in)</label><input id="at-od" inputmode="decimal" style="width:6em"></div>
+    <div class="fld"><label for="at-id">ID (in)</label><input id="at-id" inputmode="decimal" style="width:6em"></div>
+    <div class="fld"><label for="at-conn">Connection</label><input id="at-conn" placeholder="2-3/8 REG" style="width:9em"></div>
+    ${admin ? `<div class="fld"><label for="at-dist">District</label><select id="at-dist">${(SETTINGS.districts || []).map(d => opt(d.name, d.name, '')).join('')}</select></div>` : ''}
+    <div class="fld grow"><label for="at-notes">Notes</label><input id="at-notes"></div>
+    <button class="btn pri" type="submit">Add tool</button></form></details>` : ''}
+  <div class="panel filters">
+    <div class="fld"><label for="tf-status">Status</label><select id="tf-status" data-tf="status">${opt('', 'All statuses', TF.status)}${Object.entries(TOOL_ST).map(([k, l]) => opt(k, l, TF.status)).join('')}</select></div>
+    ${dists.length > 1 ? `<div class="fld"><label for="tf-dist">District</label><select id="tf-dist" data-tf="district">${opt('', 'All districts', TF.district)}${dists.map(d => opt(d, d, TF.district)).join('')}</select></div>` : ''}
+    <div class="fld grow"><label for="tf-q">Search</label><input id="tf-q" data-tf="q" value="${H(TF.q)}" placeholder="Serial, tool, size, customer, ticket…" autocomplete="off"></div></div>
+  ${list.length ? `<div class="scroll"><table class="grid dash tools"><thead><tr><th>Serial #</th><th>Tool</th><th class="hide-sm">Size / connection</th>${dists.length > 1 ? '<th class="hide-sm">District</th>' : ''}<th>Status</th><th>Where</th><th></th></tr></thead><tbody>
+    ${list.map(t => `<tr><td><button type="button" class="linkbtn" data-sh="op" data-op="thist" data-id="${t.id}"><b>${H(t.serial)}</b></button></td><td>${H(t.name)}${t.category ? `<div class="small muted">${H(t.category)}</div>` : ''}</td>
+      <td class="hide-sm small">${H([t.od && t.od + '" OD', t.id_size && t.id_size + '" ID', t.conn].filter(Boolean).join(' · '))}</td>${dists.length > 1 ? `<td class="hide-sm small">${H(t.district)}</td>` : ''}<td>${toolTag(t.status)}</td>
+      <td class="small">${t.job ? `<button type="button" class="linkbtn" data-sh="open" data-id="${H(t.job.id)}">${H(t.job.ticket || 'No ticket #')}</button> · ${H(t.job.customer || '')}<div class="muted">${H(t.job.well || '')}</div>` : t.status === 'available' ? '<span class="muted">In the yard</span>' : ''}</td>
+      <td class="acts"><button type="button" class="btn sm" data-sh="op" data-op="thist" data-id="${t.id}">History</button>${acts(t)}</td></tr>`).join('')}</tbody></table></div>`
+    : `<div class="empty">${TOOLS.length ? 'No tools match these filters.' : manageAny ? 'No tools in the register yet. Add your serialized tools above; supervisors then check them out to their workbooks.' : 'No tools in the register yet. A dispatcher or manager adds them.'}</div>`}`;
+};
+async function toolHistoryDialog(id) {
+  let h; try { h = await API.toolHistory(id); } catch (e) { return toast(e.message); }
+  const t = h.tool, dlg = $('#dlg'), word = { created: 'Added to the register', checkout: 'Checked out', return: 'Returned — to inspection', sold: 'Sold', lost: 'Lost in hole', inspected: 'Passed inspection — available', repair: 'Sent to repair', retired: 'Retired', recovered: 'Recovered — available', available: 'Back in service', edited: 'Details edited' };
+  dlg.innerHTML = `<h2 style="margin-top:0">${H(t.serial)} · ${H(t.name)}</h2><p class="muted" style="margin-top:-6px">${toolTag(t.status)} ${H(t.district)}${t.job ? ` · on ${H(t.job.ticket || '')} ${H(t.job.customer || '')}` : ''}</p>
+    <div class="tiles" style="margin:8px 0 14px"><div class="tile"><span>Jobs</span><b>${h.totals.jobs}</b></div><div class="tile"><span>Days out</span><b>${h.totals.days}</b></div><div class="tile"><span>Customers</span><b>${h.totals.customers}</b></div></div>
+    <h3>Jobs</h3>${h.jobs.length ? `<div class="scroll"><table class="grid dash"><thead><tr><th>Ticket</th><th>Customer / well</th><th>Out</th><th>Back</th><th class="n">Days</th><th>Ended</th></tr></thead><tbody>${h.jobs.map(j => `<tr><td>${j.visible ? `<button type="button" class="linkbtn" data-sh="open" data-id="${H(j.id)}" data-close>${H(j.ticket || 'No ticket #')}</button>` : H(j.ticket || '')}</td><td class="small">${H(j.customer || '')}<div class="muted">${H(j.well || '')}</div></td><td class="small">${dt(j.from)}</td><td class="small">${j.to ? dt(j.to) : '<b>Still out</b>'}</td><td class="n">${j.days}</td><td class="small">${j.end ? H({ return: 'Returned', sold: 'Sold', lost: 'Lost in hole' }[j.end]) : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Not on any job yet.</p>'}
+    <h3>Every event</h3><ul class="plist">${h.events.map(e => `<li><b>${H(word[e.action] || e.action)}</b>${e.job ? ` · ${H(e.job.ticket || '')} ${H(e.job.customer || '')}` : ''}<br><span class="small muted">${H(new Date(e.at).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }))} · ${H(e.by_name)}${e.note ? ' · “' + H(e.note) + '”' : ''}</span></li>`).join('')}</ul>
+    <div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-close>Close</button></div>`;
+  dlg.showModal(); dlg.onclick = ev => { if (ev.target.closest('[data-close]') || ev.target === dlg) dlg.close(); };
+}
+function noteDialog(title, text, label, placeholder, required, then) {
+  const dlg = $('#dlg');
+  dlg.innerHTML = `<h2 style="margin-top:0">${H(title)}</h2><p>${H(text)}</p><form id="ndform"><textarea id="nd-note" rows="3" style="width:100%" placeholder="${H(placeholder)}"${required ? ' required' : ''}></textarea>
+    <div class="row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn pri">${H(label)}</button></div></form>`;
+  dlg.showModal(); setTimeout(() => $('#nd-note').focus(), 30);
+  dlg.onclick = ev => { if (ev.target.closest('[data-close]')) dlg.close(); };
+  $('#ndform').onsubmit = ev => { ev.preventDefault(); const n = $('#nd-note').value.trim(); if (required && !n) return; dlg.close(); then(n); };
+}
+
+/* ----- workbook tab: tools on this job ----- */
+let JT = null;
+function toolsView() {
+  setTimeout(loadJobTools, 0);
+  return `<div class="head"><div><h1>Tools on this job</h1><p>Check serialized tools out to this workbook and back in when the job is done. Each tool can be on only one job at a time; returned tools go to inspection before they are available again.</p></div></div><div id="jtbox" class="muted">Loading tools…</div>`;
+}
+async function loadJobTools() {
+  const box = $('#jtbox'); if (!box || !META) return;
+  let avail = [];
+  try { JT = await API.jobTools(META.id); if (JT.can_move) avail = (await API.listTools()).filter(t => t.status === 'available' && PERMS.same(t.district, META.district)); }
+  catch (e) { box.textContent = e.message; return; }
+  box.classList.remove('muted');
+  const now = JT.tools.filter(t => t.on_job_now), past = JT.tools.filter(t => !t.on_job_now), can = JT.can_move, canIn = can || PERMS.canManageTools(ME, META.district);
+  const tab = document.querySelector('[data-view="tools"] .cnt'); if (tab) tab.textContent = now.length || '';
+  const endW = { return: 'Returned', sold: 'Sold', lost: 'Lost in hole' };
+  box.innerHTML = `<h2>On location now${now.length ? ` <span class="count">${now.length}</span>` : ''}</h2>
+  ${now.length ? `<div class="scroll"><table class="grid dash"><thead><tr>${canIn ? '<th style="width:2em"></th>' : ''}<th>Serial #</th><th>Tool</th><th>Out since</th><th class="n">Days</th>${canIn ? '<th>Check in as</th><th>Note</th>' : ''}</tr></thead><tbody>
+    ${now.map(t => `<tr><td${canIn ? '' : ' hidden'}><input type="checkbox" class="ci-pick" value="${t.tool_id}" data-keep aria-label="Check in ${H(t.serial)}"></td><td><button type="button" class="linkbtn" data-sh="op" data-op="thist" data-id="${t.tool_id}"><b>${H(t.serial)}</b></button></td><td>${H(t.name)}</td><td class="small">${H(usDate(t.out))}</td><td class="n">${t.days}</td>
+      ${canIn ? `<td><select class="ci-act" data-t="${t.tool_id}" data-keep aria-label="How ${H(t.serial)} comes back"><option value="return">Returned</option><option value="sold">Sold to customer</option><option value="lost">Lost in hole</option></select></td><td><input class="ci-note" data-t="${t.tool_id}" data-keep placeholder="optional" aria-label="Note for ${H(t.serial)}"></td>` : ''}</tr>`).join('')}</tbody></table></div>
+    ${canIn ? '<div class="row" style="margin-top:8px"><button type="button" class="btn pri" data-sh="op" data-op="checkin">Check in selected</button><span class="small muted">Returned tools go to inspection. Sold and lost tools come off the register and add their own line to the tool charges.</span></div>' : ''}`
+    : '<p class="muted">No tools checked out to this job.</p>'}
+  ${can ? `<h2>Check out tools</h2>${avail.length ? `<div class="panel"><div class="fld grow" style="margin-bottom:8px"><label for="co-q">Find</label><input id="co-q" data-keep placeholder="Serial, tool or size" autocomplete="off"></div>
+    <div class="colist">${avail.map(t => `<label class="crewpick" data-s="${H([t.serial, t.name, t.od, t.conn].join(' ').toLowerCase())}"><input type="checkbox" class="co-pick" value="${t.id}" data-keep> <b>${H(t.serial)}</b> ${H(t.name)}<small>${H([t.od && t.od + '" OD', t.conn].filter(Boolean).join(' · '))}</small></label>`).join('')}</div>
+    <div class="row" style="margin-top:10px"><button type="button" class="btn pri" data-sh="op" data-op="checkout">Check out selected</button><span class="small muted">Only tools that are available in the ${H(META.district)} yard are listed.</span></div></div>` : `<p class="muted">No tools are available in the ${H(META.district)} yard right now.</p>`}` : ''}
+  ${past.length ? `<h2>Back from this job</h2><div class="scroll"><table class="grid dash"><thead><tr><th>Serial #</th><th>Tool</th><th>Out</th><th>Back</th><th class="n">Days</th><th>Came back as</th><th>Now</th></tr></thead><tbody>${past.map(t => `<tr><td><button type="button" class="linkbtn" data-sh="op" data-op="thist" data-id="${t.tool_id}">${H(t.serial)}</button></td><td>${H(t.name)}</td><td class="small">${H(usDate(t.out))}</td><td class="small">${H(usDate(t.back))}</td><td class="n">${t.days}</td><td>${H(endW[t.end] || '')}</td><td>${toolTag(t.status)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+  ${JT.tools.length && J.mods.ft && !RO ? `<div class="panel" style="margin-top:16px"><h3 style="margin-top:0">Tool charges</h3><p class="small" style="margin-top:0">Adds a rental line for each tool (first day plus additional days, priced from the price book), and a line for any tool sold or lost in hole. Lines added before are replaced, so you can run it again as the job goes on.</p><button type="button" class="btn" data-sh="op" data-op="charges">Add tool charges to the field ticket</button></div>` : ''}`;
+}
+
+/* ----- workbook tab: invoice (after approval) ----- */
+let INV = null;
+function invoiceView() {
+  setTimeout(loadInvoice, 0);
+  return `<div class="head"><div><h1>Invoice</h1><p>Built from the approved field ticket. Billing checks it, adjusts it if needed, and finalizes it.</p></div></div><div id="invbox" class="muted">Loading invoice…</div>`;
+}
+async function loadInvoice() {
+  const box = $('#invbox'); if (!box || !META) return;
+  try { INV = await API.getInvoice(META.id); } catch (e) { box.textContent = e.message; return; }
+  drawInvoice();
+}
+function drawInvoice() {
+  const box = $('#invbox'); if (!box || !INV) return;
+  box.classList.remove('muted');
+  const inv = INV.invoice, ed = !!META.can_invoice, t = OPS.invoiceTotals(inv), k = ed ? ' data-keep' : ' disabled';
+  const f = (key, label, type = 'text', w = '') => `<div class="fld"${w ? ` style="flex:0 1 ${w}"` : ''}><label for="iv-${key}">${label}</label><input id="iv-${key}" data-iv="${key}" type="${type}" value="${H(inv[key] ?? '')}"${k}></div>`;
+  const fin = META.status === 'invoiced';
+  box.innerHTML = `${fin ? `<div class="banner st-b arc"><b>Invoice ${H(inv.number)}</b> finalized ${inv.finalized_at ? H(new Date(inv.finalized_at).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })) : ''}${inv.finalized_by_name ? ' by ' + H(inv.finalized_by_name) : ''}. It is locked; an admin can reopen the workbook, which voids the number.</div>` : ''}
+  ${!fin && !ed ? '<div class="banner">With billing — not invoiced yet.</div>' : ''}
+  <div class="panel"><div class="row">${fin ? `<div class="fld"><label>Invoice #</label><input value="${H(inv.number)}" disabled></div>` : ''}${f('date', 'Invoice date', 'date', '11em')}${f('terms', 'Terms', 'text', '8em')}${f('due', 'Due date', 'date', '11em')}${f('po', 'PO / AFE', 'text', '10em')}${f('taxRate', 'Tax rate %', 'text', '6em')}</div>
+    <div class="row" style="margin-top:8px">${f('customer', 'Bill to')}<div class="fld grow"><label for="iv-memo">Memo</label><input id="iv-memo" data-iv="memo" value="${H(inv.memo || '')}"${k}></div></div></div>
+  <div class="scroll"><table class="grid inv"><thead><tr><th>Item</th><th>Description</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Amount</th><th>Tax</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>
+    ${inv.lines.map((l, i) => `<tr><td><input data-il="${i}.item" value="${H(l.item)}" style="width:7em"${k} aria-label="Item"></td><td><input data-il="${i}.desc" value="${H(l.desc)}" style="min-width:22em"${k} aria-label="Description"></td>
+      <td><input class="n" data-il="${i}.qty" value="${H(l.qty)}" inputmode="decimal" style="width:5em"${k} aria-label="Quantity"></td><td><input class="n" data-il="${i}.rate" value="${H(l.rate)}" inputmode="decimal" style="width:7em"${k} aria-label="Rate"></td>
+      <td class="n"><input class="n" data-il="${i}.amount" value="${H(Number(l.amount).toFixed(2))}" inputmode="decimal" style="width:8em"${k} aria-label="Amount"></td><td style="text-align:center"><input type="checkbox" data-il="${i}.taxable"${l.taxable ? ' checked' : ''}${k} aria-label="Taxable"></td>
+      ${ed ? `<td class="x"><button type="button" class="del keep" data-sh="op" data-op="ivdel" data-i="${i}" aria-label="Remove line">×</button></td>` : ''}</tr>`).join('')}</tbody>
+    <tfoot><tr><td colspan="4" class="n">Subtotal</td><td class="n" id="iv-sub">${money(t.subtotal)}</td><td colspan="${ed ? 2 : 1}"></td></tr><tr><td colspan="4" class="n">Tax ${t.rate ? H(t.rate) + '% on ' + money(t.taxable) : ''}</td><td class="n" id="iv-tax">${money(t.tax)}</td><td colspan="${ed ? 2 : 1}"></td></tr><tr class="tot"><td colspan="4" class="n"><b>Invoice total</b></td><td class="n"><b id="iv-tot">${money(t.total)}</b></td><td colspan="${ed ? 2 : 1}"></td></tr></tfoot></table></div>
+  ${META.amount != null && Math.abs(META.amount - t.total) > 0.005 ? `<p class="small warn-t">The field ticket's amount due is ${money(META.amount)}; this invoice is ${money(t.total)} (${t.total > META.amount ? '+' : ''}${money(t.total - META.amount)}).</p>` : ''}
+  <div class="row" style="margin-top:10px">${ed ? `<button type="button" class="btn sm add keep" data-sh="op" data-op="ivadd">+ Add line</button><button type="button" class="btn" data-sh="op" data-op="ivsave">Save draft</button><button type="button" class="btn ghost" data-sh="op" data-op="ivrebuild">Rebuild from the ticket</button><button type="button" class="btn ghost" data-sh="op" data-op="ivreturn">Return to manager</button><button type="button" class="btn pri" data-sh="op" data-op="ivfinal">Finalize invoice</button>` : ''}<button type="button" class="btn" data-sh="op" data-op="ivpdf">Invoice PDF</button></div>`;
+}
+function readInvoiceInputs() {
+  if (!INV) return; const inv = INV.invoice;
+  document.querySelectorAll('[data-iv]').forEach(el => { inv[el.dataset.iv] = el.value; });
+  document.querySelectorAll('[data-il]').forEach(el => { const [i, key] = el.dataset.il.split('.'); const l = inv.lines[+i]; if (!l) return; l[key] = el.type === 'checkbox' ? el.checked : ['qty', 'rate', 'amount'].includes(key) ? (num(el.value) ?? 0) : el.value; });
+}
+function invTotalsLive() { readInvoiceInputs(); const t = OPS.invoiceTotals(INV.invoice); $('#iv-sub').textContent = money(t.subtotal); $('#iv-tax').textContent = money(t.tax); $('#iv-tot').textContent = money(t.total); }
+async function saveInvoiceNow(quiet) { readInvoiceInputs(); const r = await API.saveInvoice(META.id, INV.invoice); INV.invoice = { ...r.invoice, finalized_by_name: '' }; if (!quiet) toast('Invoice draft saved'); return r; }
+async function invoicePdf() {
+  readInvoiceInputs();
+  const inv = INV.invoice, t = OPS.invoiceTotals(inv), c = SETTINGS.company || {};
+  const S = [{ title: inv.number ? 'Invoice ' + inv.number : 'Invoice (draft)', sub: [jobName(J), J.gi.ticket ? 'Field ticket ' + J.gi.ticket : ''].filter(Boolean).join(' · '), land: false, blocks: [
+    { kv: [['Bill to', inv.customer], ['Invoice date', usDate(inv.date)], ['PO / AFE', inv.po], ['Terms', inv.terms], ['Memo', inv.memo], ['Due date', usDate(inv.due)], ['Remit to', (c.remit || []).join(', ')], ['District', META.district]], cols: 4 },
+    { t: { head: ['Item', 'Description', 'Qty', 'Rate', 'Amount', 'Tax'], rows: inv.lines.map(l => [l.item, l.desc, String(l.qty), f2(Number(l.rate)), f2(Number(l.amount)), l.taxable ? 'T' : '']), num: [2, 3, 4], foot: [['Subtotal', money(t.subtotal)], [`Tax ${t.rate ? t.rate + '%' : ''}`, money(t.tax)], ['Invoice total', money(t.total), true]] } }] }];
+  try { const buf = await buildPdf(S, S[0].title); await save(`${S[0].title} ${jobName(J)}.pdf`.replace(/[^\w #.-]+/g, ' ').replace(/\s+/g, ' ').trim(), buf); } catch (e) { toast('Could not build the PDF (' + (e.message || 'error') + ')'); }
+}
+
+/* ----- Billing screen: queue and price book ----- */
+SCR.billing = () => {
+  const waiting = INVOICES.filter(i => i.status === 'billing'), done = INVOICES.filter(i => i.status === 'invoiced');
+  const sum = a => money(a.reduce((s, i) => s + (i.total || 0), 0));
+  const row = (i, fin) => `<tr><td><button type="button" class="linkbtn" data-sh="op" data-op="openinv" data-id="${H(i.id)}">${H(fin ? i.number : i.ticket || 'No ticket #')}</button>${fin ? `<div class="small muted">Ticket ${H(i.ticket || '')}</div>` : ''}</td><td>${H(i.customer || '')}<div class="small muted">${H(i.well || '')}</div></td><td class="hide-sm small">${H(i.district || '')}<br><span class="muted">${H(i.owner_name)}</span></td><td class="small">${fin ? H(usDate(i.date)) : H(usDate(i.start_date))}</td><td class="n">${money(i.total)}</td><td class="acts"><button type="button" class="btn sm${fin ? '' : ' pri'}" data-sh="op" data-op="openinv" data-id="${H(i.id)}">${fin ? 'View' : 'Review invoice'}</button></td></tr>`;
+  const tbl = (a, fin) => `<div class="scroll"><table class="grid dash"><thead><tr><th>${fin ? 'Invoice #' : 'Ticket #'}</th><th>Customer</th><th class="hide-sm">District / lead</th><th>${fin ? 'Invoice date' : 'Job start'}</th><th class="n">Total</th><th></th></tr></thead><tbody>${a.map(i => row(i, fin)).join('')}</tbody></table></div>`;
+  return `<div class="head"><div><h1>Billing</h1><p>Workbooks a manager has approved come here as a draft invoice built from the field ticket. Review each one, adjust it if needed, and finalize it — that gives it the next invoice number and locks it.</p></div>
+    <div class="tiles"><div class="tile k"><span>Waiting to invoice</span><b>${waiting.length}</b></div><div class="tile"><span>Value waiting</span><b>${sum(waiting)}</b></div><div class="tile"><span>Invoiced</span><b>${done.length}</b></div><div class="tile"><span>Next invoice #</span><b>${H((PB && PB.prefix) || '')}${H(PB ? PB.nextInvoice : '')}</b></div></div></div>
+  <h2>Sent to billing <span class="count">${waiting.length}</span></h2>${waiting.length ? tbl(waiting, false) : '<div class="empty">Nothing waiting. Workbooks arrive here when a manager approves them.</div>'}
+  <h2>Invoiced</h2>${done.length ? tbl(done, true) : '<p class="muted">No finalized invoices yet.</p>'}
+  ${pbPanel()}`;
+};
+function pbPanel() {
+  if (!PB) return '';
+  const ed = PERMS.canEditPriceBook(ME), k = ed ? '' : ' disabled';
+  const sel = (v, i) => `<select data-pb="${i}.type"${k} aria-label="Type">${Object.entries(OPS.PB_TYPES).map(([x, l]) => `<option value="${x}"${x === v ? ' selected' : ''}>${H(l)}</option>`).join('')}</select>`;
+  const inp = (i, key, w, n) => `<input data-pb="${i}.${key}" value="${H(PB.items[i][key] ?? '')}"${n ? ' class="n" inputmode="decimal"' : ''} style="width:${w}"${k}>`;
+  return `<h2 id="pricebook">Price book</h2><p class="muted" style="margin-top:-4px">Prices for tool charges and invoice items. Link a rental item to a tool from the drawing library and every tool of that kind is charged at these rates when a supervisor adds tool charges to the ticket.</p>
+  <div class="panel row" style="margin-bottom:10px"><div class="fld"><label for="pb-terms">Default terms</label><input id="pb-terms" data-pbs="terms" value="${H(PB.terms || '')}" style="width:8em"${k}></div><div class="fld"><label for="pb-prefix">Invoice # prefix</label><input id="pb-prefix" data-pbs="prefix" value="${H(PB.prefix ?? '')}" style="width:6em"${k}></div><div class="fld"><label for="pb-next">Next invoice #</label><input id="pb-next" data-pbs="nextInvoice" value="${H(PB.nextInvoice)}" inputmode="numeric" style="width:8em"${k}></div></div>
+  <datalist id="pb-catlist">${catalog().map(c => `<option value="${H(c.id)}">${H(c.name)}</option>`).join('')}</datalist>
+  <div class="scroll"><table class="grid pb"><thead><tr><th>Item code</th><th>Description</th><th>Type</th><th class="n">Price</th><th class="n">Add'l day</th><th class="n">Sale price</th><th class="n">Lost-in-hole</th><th>Tax</th><th>Linked tool</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>
+    ${PB.items.map((it, i) => `<tr><td>${inp(i, 'code', '7em')}</td><td>${inp(i, 'description', '20em')}</td><td>${sel(it.type, i)}</td><td>${inp(i, 'price', '6em', 1)}</td><td>${inp(i, 'add_price', '6em', 1)}</td><td>${inp(i, 'sale_price', '6em', 1)}</td><td>${inp(i, 'lih_price', '6em', 1)}</td>
+      <td style="text-align:center"><input type="checkbox" data-pb="${i}.taxable"${it.taxable ? ' checked' : ''}${k} aria-label="Taxable"></td><td><input data-pb="${i}.catalog" list="pb-catlist" value="${H(it.catalog || '')}" style="width:5em"${k} aria-label="Linked tool"> <span class="small muted">${H((catOf(it.catalog) || {}).name || '')}</span></td>
+      ${ed ? `<td class="x"><button type="button" class="del" data-sh="op" data-op="pbdel" data-i="${i}" aria-label="Remove item">×</button></td>` : ''}</tr>`).join('')}</tbody></table></div>
+  ${ed ? `<div class="row"><button type="button" class="btn sm add" data-sh="op" data-op="pbadd">+ Add item</button><button type="button" class="btn pri" data-sh="op" data-op="pbsave">Save price book</button>${PB_DIRTY ? '<span class="small warn-t">Unsaved changes</span>' : ''}</div>` : ''}`;
+}
+function readPb() {
+  if (!PB) return;
+  document.querySelectorAll('[data-pb]').forEach(el => { const [i, key] = el.dataset.pb.split('.'); const it = PB.items[+i]; if (!it) return; it[key] = el.type === 'checkbox' ? el.checked : ['price', 'add_price', 'sale_price', 'lih_price'].includes(key) ? (el.value.trim() === '' ? '' : num(el.value) ?? '') : el.value; });
+  document.querySelectorAll('[data-pbs]').forEach(el => { PB[el.dataset.pbs] = el.value; });
+}
+
+/* ----- events ----- */
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-sh="op"]'); if (!b) return;
+  const op = b.dataset.op, id = b.dataset.id;
+  const busy = async fn => { b.disabled = true; try { await fn(); } catch (x) { toast(x.message || 'Something went wrong'); } finally { b.disabled = false; } };
+  if (op === 'thist') { if ($('#dlg').open) $('#dlg').close(); return toolHistoryDialog(id); }
+  if (op === 'tstatus') { const t = TOOLS.find(x => String(x.id) === id), to = b.dataset.to;
+    const go2 = note => busy(async () => { await API.updateTool(id, { status: to, note }); toast(`${t.serial}: ${TOOL_ST[to]}`); await go('tools'); });
+    if (['repair', 'retired', 'available'].includes(to) && t.status !== 'inspection') return noteDialog(`${t.serial} — ${TOOL_ST[to]}`, to === 'repair' ? 'What needs fixing?' : to === 'retired' ? 'Why is it being retired? It stays in the register with its history.' : 'Anything to note?', TOOL_ST[to] === 'Available' ? 'Make available' : 'Save', to === 'repair' ? 'e.g. Worn grapple, re-thread pin' : '', to !== 'available', go2);
+    return go2('Passed inspection'); }
+  if (op === 'checkout') { const ids = [...document.querySelectorAll('.co-pick:checked')].map(x => Number(x.value)); if (!ids.length) return toast('Tick the tools to check out.');
+    return busy(async () => { const r = await API.checkout(META.id, ids), bad = r.results.filter(x => !x.ok); toast(bad.length ? `Checked out ${r.results.length - bad.length}. Not checked out: ${bad.map(x => x.error).join('; ')}` : `${ids.length} tool${ids.length > 1 ? 's' : ''} checked out to this job`); loadJobTools(); }); }
+  if (op === 'checkin') { const ids = [...document.querySelectorAll('.ci-pick:checked')].map(x => x.value); if (!ids.length) return toast('Tick the tools coming back.');
+    const items = ids.map(tid => ({ tool_id: Number(tid), action: document.querySelector(`.ci-act[data-t="${tid}"]`).value, note: document.querySelector(`.ci-note[data-t="${tid}"]`).value }));
+    const lost = items.filter(i => i.action !== 'return').length;
+    const run = () => busy(async () => { const r = await API.checkin(META.id, items), bad = r.results.filter(x => !x.ok); toast(bad.length ? 'Some tools were not checked in: ' + bad.map(x => x.error).join('; ') : `${items.length} tool${items.length > 1 ? 's' : ''} checked in`); loadJobTools(); });
+    return lost ? ask('Check in with sold or lost tools?', `${lost} tool${lost > 1 ? 's are' : ' is'} marked sold or lost in hole. ${lost > 1 ? 'They come' : 'It comes'} off the available register, and the tool charges will include ${lost > 1 ? 'them' : 'it'}.`, 'Check in', run) : run(); }
+  if (op === 'charges') return busy(async () => { const r = await API.toolCharges(META.id); if (!r.lines.length) return toast('No tool charges yet.');
+    const keep = J.ft.lines.filter(l => !l.tool_id); J.ft.lines = keep.concat(r.lines); touch(); const miss = r.lines.filter(l => !num(l.min)).length;
+    toast(`${r.lines.length} tool charge line${r.lines.length > 1 ? 's' : ''} on the field ticket${miss ? ` — ${miss} without a price; add ${miss > 1 ? 'them' : 'it'} to the price book or type the rate` : ''}`); view = 'ft'; render(); });
+  if (op === 'tjob') { await openJob(id, 'tools'); return; }
+  if (op === 'openinv') { await openJob(id, 'invoice'); return; }
+  if (op === 'ivadd') { readInvoiceInputs(); INV.invoice.lines.push({ item: '', desc: '', qty: 1, rate: 0, amount: 0, taxable: false }); drawInvoice(); document.querySelector(`[data-il="${INV.invoice.lines.length - 1}.item"]`)?.focus(); return; }
+  if (op === 'ivdel') { readInvoiceInputs(); INV.invoice.lines.splice(+b.dataset.i, 1); drawInvoice(); return; }
+  if (op === 'ivsave') return busy(() => saveInvoiceNow());
+  if (op === 'ivrebuild') return ask('Rebuild the invoice from the field ticket?', 'Your changes to the lines are replaced with the ticket as it stands, priced from the price book.', 'Rebuild', () => busy(async () => { const pb = await API.getPriceBook(); INV.invoice = { ...OPS.draftInvoice(J, pb, today()), number: '' }; await API.saveInvoice(META.id, INV.invoice); drawInvoice(); toast('Rebuilt from the ticket'); }));
+  if (op === 'ivreturn') return noteDialog('Return to the manager?', 'It goes back to the manager’s approval queue. They can send it on to the supervisor if the ticket needs changing.', 'Return to manager', 'e.g. PO number missing; day 3 mileage looks doubled', true,
+    note => busy(async () => { await API.setStatus(META.id, 'return_billing', note); toast('Returned to the manager'); go('billing'); }));
+  if (op === 'ivfinal') { readInvoiceInputs(); const t = OPS.invoiceTotals(INV.invoice); if (!INV.invoice.lines.length) return toast('The invoice has no lines.');
+    return ask('Finalize this invoice?', `${INV.invoice.customer || 'Customer'} · ${money(t.total)}. It gets the next invoice number (${(PB && PB.prefix) || ''}${PB ? PB.nextInvoice : ''}) and is locked.`, 'Finalize invoice', () => busy(async () => { await saveInvoiceNow(true); const r = await API.setStatus(META.id, 'invoice'); toast(`Invoice ${(r.invoice_summary || {}).number || ''} finalized`); await openJob(META.id, 'invoice'); })); }
+  if (op === 'ivpdf') return busy(invoicePdf);
+  if (op === 'pbadd') { readPb(); PB.items.push({ code: '', description: '', type: 'rental', unit: 'day', price: '', add_price: '', sale_price: '', lih_price: '', account: '', taxable: true, catalog: '' }); PB_DIRTY = true; render(); return; }
+  if (op === 'pbdel') { readPb(); PB.items.splice(+b.dataset.i, 1); PB_DIRTY = true; render(); return; }
+  if (op === 'pbsave') { readPb(); return busy(async () => { PB = await API.savePriceBook(PB); PB_DIRTY = false; toast('Price book saved'); render(); document.getElementById('pricebook')?.scrollIntoView(); }); }
+});
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.tf) { TF[t.dataset.tf] = t.value; if (t.dataset.tf === 'q') { clearTimeout(TF.t); TF.t = setTimeout(() => { const pos = t.selectionStart; render(); const q = $('#tf-q'); q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) { } }, 250); } else render(); return; }
+  if (t.id === 'co-q') { const q = t.value.trim().toLowerCase(); document.querySelectorAll('.colist [data-s]').forEach(l => { l.hidden = q && !l.dataset.s.includes(q); }); return; }
+  if (t.dataset.il) { const [i, key] = t.dataset.il.split('.'); if (key === 'qty' || key === 'rate') { const l = INV.invoice.lines[+i], q = num(document.querySelector(`[data-il="${i}.qty"]`).value) ?? 0, r = num(document.querySelector(`[data-il="${i}.rate"]`).value) ?? 0; document.querySelector(`[data-il="${i}.amount"]`).value = (Math.round(q * r * 100) / 100).toFixed(2); if (l) l.amount = Math.round(q * r * 100) / 100; } invTotalsLive(); return; }
+  if (t.dataset.iv === 'taxRate') { invTotalsLive(); return; }
+  if (t.dataset.iv === 'terms' || t.dataset.iv === 'date') { readInvoiceInputs(); const d = OPS.dueDate(INV.invoice.date, INV.invoice.terms); const due = $('#iv-due'); if (due && d) { due.value = d; INV.invoice.due = d; } return; }
+  if (t.dataset.pb || t.dataset.pbs) PB_DIRTY = true;
+});
+document.addEventListener('change', e => { if (e.target.dataset.il && e.target.type === 'checkbox') invTotalsLive(); if (e.target.dataset.pb && e.target.type === 'checkbox') PB_DIRTY = true; });
+document.addEventListener('submit', async e => {
+  if (e.target.id !== 'addtool') return;
+  const raw = $('#at-cat').value.trim(), m = / · (T\d{3})$/.exec(raw), c = m ? catOf(m[1]) : null;
+  try { const t = await API.addTool({ serial: $('#at-serial').value, catalog_id: c ? c.id : '', name: c ? raw.replace(/ · T\d{3}$/, '') : raw, category: c ? c.cat : '', od: $('#at-od').value, id_size: $('#at-id').value, conn: $('#at-conn').value, district: $('#at-dist') ? $('#at-dist').value : '', notes: $('#at-notes').value });
+    toast(`${t.serial} added — available`); await go('tools'); $('details.addtool')?.setAttribute('open', ''); $('#at-serial')?.focus(); } catch (x) { toast(x.message); }
+});
 
 
 /* ---------- field helpers ---------- */
@@ -1687,7 +2143,7 @@ V.ft = () => {
   </div>`;
 };
 
-V.files = filesView;
+V.files = filesView; V.tools = toolsView; V.invoice = invoiceView;
 function millView(kind) {
   const isCt = kind === 'ct', path = isCt ? 'ct' : 'plugs';
   const cols = isCt ? [{ k: 'n', l: 'Plug / seat #', w: '4.5em' }, { k: 'time', l: 'Tag time', t: 'time', w: '6.5em' }, { k: 'set', l: 'Plug set depth (ft)', t: 'num', w: '6.5em' }, { k: 'tag', l: 'Plug tag depth (ft)', t: 'num', w: '6.5em' }, { k: 'off', l: 'Difference', calc: 1, w: '5em' }, { k: 'dt', l: 'Drill time (min)', t: 'num', w: '5em' }, { k: 'desc', l: 'Plug / seat description', w: '9em' }, { k: 'cp', l: 'Circ psi', t: 'num', w: '5em' }, { k: 'ri', l: 'Run-in wt (lb)', t: 'num', w: '5.5em' }, { k: 'pu', l: 'Pick-up wt (lb)', t: 'num', w: '5.5em' }, { k: 'wp', l: 'WH psi', t: 'num', w: '5em' }, { k: 'pr', l: 'Pump bpm', t: 'num', w: '4.5em' }, { k: 'rr', l: 'Return bpm', t: 'num', w: '4.5em' }, { k: 'n2', l: 'N2 scfm', t: 'num', w: '4.5em' }, { k: 'wob', l: 'WOB', t: 'num', w: '4em' }, { k: 'stalls', l: 'Stalls', t: 'num', w: '4em' }, { k: 'sweep', l: 'Sweep (bbl)', t: 'num', w: '4.5em' }, { k: 'cm', l: 'Comments', w: '12em' }]
@@ -1950,15 +2406,16 @@ function toolbar() {
   const m = MODS.find(x => x.k === view); let sc = '';
   if (view === 'daily' && J.daily.days.length > 1) sc = `<select id="pscope" aria-label="What to print"><option value="one">Day ${ui.day + 1} only</option><option value="all">All ${J.daily.days.length} days</option></select>`;
   if (view === 'bha' && J.bha.length > 1) sc = `<select id="pscope" aria-label="What to print"><option value="one">This BHA only</option><option value="all">All ${J.bha.length} BHAs</option></select>`;
-  return `<div class="tbar"><button type="button" class="btn sm ghost" data-sh="go" data-to="dash">‹ Dashboard</button><span class="small muted">${view === 'setup' ? 'General information' : m ? H(m.n) : 'Files'}</span>${sc}${m || view === 'setup' ? '<button type="button" class="btn sm" data-act="print">Print</button><button type="button" class="btn sm pri" data-act="pdf">Save as PDF</button>' : ''}<button type="button" class="btn sm" data-act="xlsx" title="Whole job as an Excel workbook with live formulas">Excel workbook</button>${jobActions()}</div>`;
+  return `<div class="tbar"><button type="button" class="btn sm ghost" data-sh="go" data-to="dash">‹ Dashboard</button><span class="small muted">${view === 'setup' ? 'General information' : m ? H(m.n) : { files: 'Files', tools: 'Tools', invoice: 'Invoice' }[view] || ''}</span>${sc}${m || view === 'setup' ? '<button type="button" class="btn sm" data-act="print">Print</button><button type="button" class="btn sm pri" data-act="pdf">Save as PDF</button>' : ''}<button type="button" class="btn sm" data-act="xlsx" title="Whole job as an Excel workbook with live formulas">Excel workbook</button>${jobActions()}</div>`;
 }
 let ros = [];
+const invTab = () => META && ['billing', 'invoiced'].includes(META.status);
 function renderJob() {
   if (!J) return;
   const on = MODS.filter(m => m.always || J.mods[m.k]);
-  if (!on.some(m => m.k === view) && view !== 'files') view = 'setup';
+  if (!on.some(m => m.k === view) && !['files', 'tools'].includes(view) && !(view === 'invoice' && invTab())) view = 'setup';
   try { if (location.hash.slice(1) !== view) history.replaceState(null, '', '#' + view); } catch (e) { }
-  $('#tabs').innerHTML = on.map(m => `<a href="#${m.k}" class="tab${m.k === view ? ' on' : ''}" data-view="${m.k}"><span class="grp">${H(m.g)}</span>${H(m.n)}</a>`).join('') + `<a href="#files" class="tab${view === 'files' ? ' on' : ''}" data-view="files"><span class="grp">Job</span>Files <span class="cnt">${META && META.file_count ? META.file_count : ''}</span></a>`;
+  $('#tabs').innerHTML = on.map(m => `<a href="#${m.k}" class="tab${m.k === view ? ' on' : ''}" data-view="${m.k}"><span class="grp">${H(m.g)}</span>${H(m.n)}</a>`).join('') + `<a href="#files" class="tab${view === 'files' ? ' on' : ''}" data-view="files"><span class="grp">Job</span>Files <span class="cnt">${META && META.file_count ? META.file_count : ''}</span></a><a href="#tools" class="tab${view === 'tools' ? ' on' : ''}" data-view="tools"><span class="grp">Job</span>Tools <span class="cnt"></span></a>${invTab() ? `<a href="#invoice" class="tab${view === 'invoice' ? ' on' : ''}" data-view="invoice"><span class="grp">Billing</span>Invoice</a>` : ''}`;
   ros.forEach(r => r.disconnect()); ros = []; figs = []; outs = () => ({}); post = null; (J.bha || []).forEach(migrateBha);
   $('#main').innerHTML = toolbar() + statusBanner() + V[view]();
   calc();

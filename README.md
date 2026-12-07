@@ -36,6 +36,7 @@ All three use the same site and the same accounts. Updates reach everyone automa
 | **Dispatcher** | All workbooks in their district | No (view and print) | No | Adds and removes FTS accounts in their district |
 | **Sales** | All workbooks in their district | No (view and print) | No | Adds and removes FTS and Dispatcher accounts in their district |
 | **Manager** | All workbooks in their district | All in their district | In their district | Adds and removes FTS and Dispatcher accounts in their district |
+| **Billing** | Approved workbooks in every district | Invoices only | No | No |
 | **Admin** | Everything | Everything | Everything | Every account, every district, company settings |
 
 All of these rules are checked on the server, not just hidden in the page.
@@ -47,18 +48,46 @@ All of these rules are checked on the server, not just hidden in the page.
 
 The site starts with one account: **Admin**. Its password is set privately in Render as `ADMIN_PASSWORD` and is never stored in GitHub. Sign-in names are not case-sensitive.
 
-## Finishing a job: finalize, approve, archive
+## Finishing a job: finalize, approve, bill
 
 - **Finalize:** when the job is done, anyone on the crew clicks **Finalize**. The workbook locks for the supervisors and appears under **Waiting for your approval** on the district manager's dashboard, with a red count on the Dashboard button.
 - **Approve or send back:** the manager (or an admin) reviews it, then either approves it or sends it back with a note.
-  - **Approve & archive** moves the workbook to the **Archive**, where it is read-only.
+  - **Approve & send to billing** moves the workbook to the **Archive** (read-only) and to the billing queue as a draft invoice.
   - **Send back** returns it to the crew, who see the note on their dashboard. They make the fixes and finalize again.
 - **Archive:** anyone can pull archived workbooks to view, print or export, with the same visibility rules as the dashboard.
   - FTS see the workbooks they led or crewed.
   - Dispatchers, sales and managers see their district.
   - Admins see everything.
-- **Old workbooks:** managers and admins can change the lead and crew on an archived workbook, or **Reopen** it to make changes.
+- **Old workbooks:** managers and admins can change the lead and crew on an archived workbook, or **Reopen** it until it is invoiced. After that only an admin can reopen it, which voids the invoice number.
 - **Offline:** a supervisor can finalize with no signal. It reaches the manager as soon as the device is back online.
+
+## Billing
+
+- Approved workbooks arrive on the **Billing** page with a draft invoice copied from the field ticket, priced from the price book.
+- Billing reviews the invoice on the workbook's **Invoice** tab and can:
+  - change the date, terms, PO and memo;
+  - change, add or remove lines.
+- **Finalize invoice** gives it the next invoice number and locks it. The workbook shows as *Invoiced*. An **Invoice PDF** is available at any point.
+- **Return to manager** (with a note) puts it back in the manager's approval queue.
+- **Price book** (Billing page): item codes, prices, additional-day, sale and lost-in-hole prices, and which drawing-library tool each rental item covers.
+- Sending invoices to an accounting package is not connected yet.
+
+## Tools
+
+- **Register:** dispatchers, managers and admins add serialized tools on the **Tools** page.
+- Every tool has a status: *Available, On job, Inspection, Repair, Sold, Lost in hole* or *Retired*.
+- **Check out:** on a workbook's **Tools** tab, the crew checks out tools that are available in their district's yard.
+  - A tool on one job cannot be checked out to another. The server enforces this, so it needs an internet connection.
+- **Check in:** each tool comes back as **Returned**, **Sold to customer** or **Lost in hole**.
+  - Returned tools go to *Inspection*. A dispatcher or manager passes them (Available) or sends them to repair.
+  - Sold and lost tools come off the available register.
+  - Managers and dispatchers can check tools in after a workbook is finalized; the Tools page links to the workbook.
+- **Tool charges:** **Add tool charges to the field ticket** adds:
+  - a rental line per tool: first day, plus additional days from check-out to check-in;
+  - a sale or lost-in-hole line where that applies.
+  - Running it again replaces those lines.
+- **History:** every tool keeps every job it went on, the days out and every status change.
+- **Finalize reminder:** finalizing warns if tools are still checked out.
 
 ## Files on a workbook
 

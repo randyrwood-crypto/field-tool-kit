@@ -198,13 +198,18 @@ footer{max-width:1240px;margin:0 auto;padding:0 max(3vw,16px) 30px;font-size:13p
 details.g{border:1px solid var(--line);border-radius:10px;margin:0 0 10px;background:var(--card,#fff)}details.g>summary{cursor:pointer;padding:10px 14px;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;list-style:revert}details.g>summary span{color:var(--muted);font-size:13px}
 details.g1>summary{font-size:17px;border-left:6px solid #60A5FA;border-radius:10px}details.g2{margin:0 12px 10px}details.g3{margin:0 12px 10px;border-style:dashed}.g4{margin:0 12px 12px}.g4h{font-size:13px;color:var(--muted);margin:4px 0}
 table.dash td{vertical-align:middle}table.jobs{table-layout:fixed;min-width:640px}table.jobs th:nth-child(1){width:17%}table.jobs th:nth-child(2){width:11%}table.jobs th:nth-child(4){width:13%}table.jobs th:nth-child(5){width:17%}table.jobs th:last-child{width:250px}table.jobs td{overflow:hidden;text-overflow:ellipsis}@media(max-width:700px){table.jobs th:nth-child(1){width:26%}table.jobs th:nth-child(2){width:24%}table.jobs th:nth-child(4){width:24%}}table.dash td.acts{white-space:nowrap;text-align:right}table.dash .acts .btn{margin-left:4px}.linkbtn{background:none;border:0;padding:0;font:inherit;font-weight:700;color:inherit;text-decoration:underline;cursor:pointer}
-.assign{align-items:flex-end;margin-bottom:14px}.ro .grid .del,.ro .add{display:none}
+.assign{align-items:flex-end;margin-bottom:14px}.ro .grid .del:not(.keep),.ro .add:not(.keep){display:none}
 @media(max-width:700px){.hide-sm{display:none}}
 .grid input.chk,input.crew{flex-basis:100%;border-top:1px solid var(--line);padding-top:10px;margin-top:4px}.crewhead{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline;margin-bottom:6px}
 .crewlist{display:flex;flex-wrap:wrap;gap:6px}.crewpick{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:5px 12px;min-height:34px;cursor:pointer;background:var(--card,#fff)}.crewpick small{color:var(--muted);margin-left:2px}.crewpick input{width:16px;height:16px;margin:0}
 details.njcrew{margin:0 0 12px}details.njcrew summary{cursor:pointer;font-weight:600;margin-bottom:8px}
 .jact{display:inline-flex;gap:6px;flex-wrap:wrap;padding-left:10px;margin-left:2px;border-left:1px solid var(--line)}.btn.fin{background:#15803d;color:#fff;border-color:#15803d}
 .banner.st-b.sub{background:#eef4fd;border-color:#bfd4f6}.banner.st-b.ret{background:#fdecea;border-color:#f4c7c3}.banner.st-b.arc{background:#f1f5f9;border-color:#cbd5e1}
+.tag.st-bill{background:#fef3c7;color:#78350f}.tag.st-inv{background:#dcfce7;color:#14532d}
+.banner.st-b.bill{background:#fffbeb;border-color:#fcd34d}.banner.st-b.inv{background:#f0fdf4;border-color:#86efac}
+.tag.ts-available{background:#dcfce7;color:#14532d}.tag.ts-on_job{background:#dbeafe;color:#1e3a8a}.tag.ts-inspection{background:#fef3c7;color:#78350f}.tag.ts-repair{background:#ffedd5;color:#7c2d12}.tag.ts-sold{background:#ede9fe;color:#4c1d95}.tag.ts-lost{background:#fde2e1;color:#8c1d18}.tag.ts-retired{background:#f1f5f9;color:#475569}
+td>.tag:first-child{margin-left:0}.colist{display:flex;flex-wrap:wrap;gap:6px;max-height:320px;overflow:auto}.colist .crewpick small{display:block}
+.warn-t{color:#8c1d18;font-weight:600}.addtool summary{cursor:pointer}.grid.inv tfoot td,.grid.inv tfoot td{padding:6px 8px}.grid.inv tr.tot td{border-top:2px solid var(--ink,#111)}
 .tag.st-sub{background:#dbeafe;color:#1e3a8a}.tag.st-in{background:#dcfce7;color:#14532d}.tag.st-av{background:#f1f5f9;color:#334155}
 .badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:#b91c1c;color:#fff;font-size:12px;line-height:18px;text-align:center;margin-left:4px}
 .notice{border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:0 0 14px;background:var(--card,#fff)}.notice h2{margin:0 0 8px;font-size:20px}.notice .count{font-size:14px;background:#1E293B;color:#fff;border-radius:10px;padding:1px 8px;vertical-align:middle}
@@ -237,6 +242,9 @@ fieldset.pick{border:1px solid var(--line);border-radius:8px;margin:0 0 10px;pad
 </script>
 <script>
 /*CALC*/
+</script>
+<script>
+/*OPS*/
 </script>
 <script>
 {
@@ -411,7 +419,7 @@ V.daily = () => {
 };
 
 /*TICKET*/
-V.files = filesView;
+V.files = filesView; V.tools = toolsView; V.invoice = invoiceView;
 function millView(kind) {
   const isCt = kind === 'ct', path = isCt ? 'ct' : 'plugs';
   const cols = isCt ? [{ k: 'n', l: 'Plug / seat #', w: '4.5em' }, { k: 'time', l: 'Tag time', t: 'time', w: '6.5em' }, { k: 'set', l: 'Plug set depth (ft)', t: 'num', w: '6.5em' }, { k: 'tag', l: 'Plug tag depth (ft)', t: 'num', w: '6.5em' }, { k: 'off', l: 'Difference', calc: 1, w: '5em' }, { k: 'dt', l: 'Drill time (min)', t: 'num', w: '5em' }, { k: 'desc', l: 'Plug / seat description', w: '9em' }, { k: 'cp', l: 'Circ psi', t: 'num', w: '5em' }, { k: 'ri', l: 'Run-in wt (lb)', t: 'num', w: '5.5em' }, { k: 'pu', l: 'Pick-up wt (lb)', t: 'num', w: '5.5em' }, { k: 'wp', l: 'WH psi', t: 'num', w: '5em' }, { k: 'pr', l: 'Pump bpm', t: 'num', w: '4.5em' }, { k: 'rr', l: 'Return bpm', t: 'num', w: '4.5em' }, { k: 'n2', l: 'N2 scfm', t: 'num', w: '4.5em' }, { k: 'wob', l: 'WOB', t: 'num', w: '4em' }, { k: 'stalls', l: 'Stalls', t: 'num', w: '4em' }, { k: 'sweep', l: 'Sweep (bbl)', t: 'num', w: '4.5em' }, { k: 'cm', l: 'Comments', w: '12em' }]
@@ -530,15 +538,16 @@ function toolbar() {
   const m = MODS.find(x => x.k === view); let sc = '';
   if (view === 'daily' && J.daily.days.length > 1) sc = `<select id="pscope" aria-label="What to print"><option value="one">Day ${ui.day + 1} only</option><option value="all">All ${J.daily.days.length} days</option></select>`;
   if (view === 'bha' && J.bha.length > 1) sc = `<select id="pscope" aria-label="What to print"><option value="one">This BHA only</option><option value="all">All ${J.bha.length} BHAs</option></select>`;
-  return `<div class="tbar"><button type="button" class="btn sm ghost" data-sh="go" data-to="dash">‹ Dashboard</button><span class="small muted">${view === 'setup' ? 'General information' : m ? H(m.n) : 'Files'}</span>${sc}${m || view === 'setup' ? '<button type="button" class="btn sm" data-act="print">Print</button><button type="button" class="btn sm pri" data-act="pdf">Save as PDF</button>' : ''}<button type="button" class="btn sm" data-act="xlsx" title="Whole job as an Excel workbook with live formulas">Excel workbook</button>${jobActions()}</div>`;
+  return `<div class="tbar"><button type="button" class="btn sm ghost" data-sh="go" data-to="dash">‹ Dashboard</button><span class="small muted">${view === 'setup' ? 'General information' : m ? H(m.n) : { files: 'Files', tools: 'Tools', invoice: 'Invoice' }[view] || ''}</span>${sc}${m || view === 'setup' ? '<button type="button" class="btn sm" data-act="print">Print</button><button type="button" class="btn sm pri" data-act="pdf">Save as PDF</button>' : ''}<button type="button" class="btn sm" data-act="xlsx" title="Whole job as an Excel workbook with live formulas">Excel workbook</button>${jobActions()}</div>`;
 }
 let ros = [];
+const invTab = () => META && ['billing', 'invoiced'].includes(META.status);
 function renderJob() {
   if (!J) return;
   const on = MODS.filter(m => m.always || J.mods[m.k]);
-  if (!on.some(m => m.k === view) && view !== 'files') view = 'setup';
+  if (!on.some(m => m.k === view) && !['files', 'tools'].includes(view) && !(view === 'invoice' && invTab())) view = 'setup';
   try { if (location.hash.slice(1) !== view) history.replaceState(null, '', '#' + view); } catch (e) { }
-  $('#tabs').innerHTML = on.map(m => `<a href="#${m.k}" class="tab${m.k === view ? ' on' : ''}" data-view="${m.k}"><span class="grp">${H(m.g)}</span>${H(m.n)}</a>`).join('') + `<a href="#files" class="tab${view === 'files' ? ' on' : ''}" data-view="files"><span class="grp">Job</span>Files <span class="cnt">${META && META.file_count ? META.file_count : ''}</span></a>`;
+  $('#tabs').innerHTML = on.map(m => `<a href="#${m.k}" class="tab${m.k === view ? ' on' : ''}" data-view="${m.k}"><span class="grp">${H(m.g)}</span>${H(m.n)}</a>`).join('') + `<a href="#files" class="tab${view === 'files' ? ' on' : ''}" data-view="files"><span class="grp">Job</span>Files <span class="cnt">${META && META.file_count ? META.file_count : ''}</span></a><a href="#tools" class="tab${view === 'tools' ? ' on' : ''}" data-view="tools"><span class="grp">Job</span>Tools <span class="cnt"></span></a>${invTab() ? `<a href="#invoice" class="tab${view === 'invoice' ? ' on' : ''}" data-view="invoice"><span class="grp">Billing</span>Invoice</a>` : ''}`;
   ros.forEach(r => r.disconnect()); ros = []; figs = []; outs = () => ({}); post = null; (J.bha || []).forEach(migrateBha);
   $('#main').innerHTML = toolbar() + statusBanner() + V[view]();
   calc();

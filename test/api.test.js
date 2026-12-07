@@ -101,14 +101,14 @@ const { createApp, migrate } = require('../server/app');
   ok(r.status === 200 && r.body.status === 'returned' && r.body.status_log.at(-1).note === 'Add day 2 costs' && r.body.status_log.at(-1).by_name === 'Mgr K', 'manager sends it back with a note');
   ok((await ftsAa.get('/api/jobs/' + jF.id)).body.can_edit, 'FTS can edit again after it is sent back');
   await ftsAa.post(`/api/jobs/${jF.id}/status`).set(H).send({ action: 'finalize' });
-  r = await managerK.post(`/api/jobs/${jF.id}/status`).set(H).send({ action: 'approve' }); ok(r.status === 200 && r.body.status === 'approved', 'manager approves — archived');
+  r = await managerK.post(`/api/jobs/${jF.id}/status`).set(H).send({ action: 'approve' }); ok(r.status === 200 && r.body.status === 'billing', 'manager approves — archived and sent to billing');
   r = await managerK.get('/api/jobs/' + jF.id); ok(!r.body.can_edit && r.body.can_reopen && r.body.can_reassign, 'archived: read-only, manager can reopen and reassign');
   ok((await managerK.put('/api/jobs/' + jF.id).set(H).send({ data: r.body.data, version: r.body.version })).status === 403, 'nobody edits an archived workbook without reopening');
-  ok((await ftsAa.get('/api/jobs')).body.some(j => j.id === jF.id && j.status === 'approved'), 'FTS can still pull their archived workbook');
+  ok((await ftsAa.get('/api/jobs')).body.some(j => j.id === jF.id && j.status === 'billing'), 'FTS can still pull their archived workbook');
   ok((await ftsBa.get('/api/jobs/' + jF.id)).status === 404, 'other FTS cannot');
   ok((await ftsAa.patch(`/api/jobs/${jF.id}/assign`).set(H).send({ crew: [ftsB.id] })).status === 403, 'FTS cannot reassign an archived workbook');
   r = await managerK.patch(`/api/jobs/${jF.id}/assign`).set(H).send({ owner_id: ftsB.id, crew: [ftsA.id] });
-  ok(r.status === 200 && r.body.owner_id === ftsB.id && r.body.crew[0] === ftsA.id && r.body.status === 'approved', 'manager reassigns people on an archived workbook');
+  ok(r.status === 200 && r.body.owner_id === ftsB.id && r.body.crew[0] === ftsA.id && r.body.status === 'billing', 'manager reassigns people on an archived workbook');
   ok((await ftsBa.get('/api/jobs/' + jF.id)).status === 200, 'newly assigned FTS can pull it from the archive');
   r = await managerK.post(`/api/jobs/${jF.id}/status`).set(H).send({ action: 'reopen' }); ok(r.status === 200 && r.body.status === 'active', 'manager reopens it');
 
@@ -141,6 +141,65 @@ const { createApp, migrate } = require('../server/app');
   const inMonth = d => d.slice(0, 7) === iso(0).slice(0, 7);
   ok(ra.daysWorked >= [iso(1), iso(0)].filter(inMonth).length && rb.daysWorked >= [iso(2)].filter(inMonth).length, 'utilization counts each person’s own days');
   ok((await admin.delete('/api/jobs/' + jW.id).set(H)).status === 200, 'clean up work-days workbook');
+
+  // tool inventory
+  const dispKa = await login('disp.k', 'temp-pass-1');
+  r = await dispKa.post('/api/tools').set(H).send({ serial: 'J-4471', name: 'Jar, accelerator 3-1/8"', catalog_id: 'T010', od: '3.125' }); const jar = r.body;
+  ok(r.status === 201 && jar.district === 'Kilgore' && jar.status === 'available', 'dispatcher adds a tool to the district register');
+  ok((await dispKa.post('/api/tools').set(H).send({ serial: 'j-4471', name: 'dup' })).status === 409, 'serial numbers are unique');
+  ok((await ftsAa.post('/api/tools').set(H).send({ serial: 'X1', name: 'x' })).status === 403, 'FTS cannot add tools');
+  const os = (await dispKa.post('/api/tools').set(H).send({ serial: 'OS-12', name: 'Overshot 3-3/4"', catalog_id: 'T020' })).body;
+  ok((await ftsMa.get('/api/tools')).body.every(t => t.district !== 'Kilgore'), 'other districts do not see the register');
+  const tj1 = (await ftsAa.post('/api/jobs').set(H).send(job('Tools 1'))).body, tj2 = (await ftsBa.post('/api/jobs').set(H).send(job('Tools 2'))).body;
+  r = await ftsAa.post(`/api/jobs/${tj1.id}/tools/checkout`).set(H).send({ tool_ids: [jar.id, os.id] }); ok(r.status === 200 && r.body.results.every(x => x.ok), 'FTS checks tools out to their workbook');
+  r = await ftsBa.post(`/api/jobs/${tj2.id}/tools/checkout`).set(H).send({ tool_ids: [jar.id] }); ok(r.status === 200 && !r.body.results[0].ok && /already on another job/.test(r.body.results[0].error), 'a tool on one job cannot be checked out to another');
+  ok((await ftsMa.post(`/api/jobs/${tj1.id}/tools/checkout`).set(H).send({ tool_ids: [jar.id] })).status === 404, 'FTS not on the workbook cannot move its tools');
+  ok((await dispKa.get('/api/tools')).body.find(t => t.id === jar.id).job.id === tj1.id, 'register shows which workbook the tool is on');
+  ok((await dispKa.patch('/api/tools/' + jar.id).set(H).send({ status: 'available' })).status === 400, 'a tool on a job cannot be made available by hand');
+  ok((await managerK.delete('/api/jobs/' + tj1.id).set(H)).status === 400, 'a workbook with tools still out cannot be deleted');
+  r = await ftsAa.post(`/api/jobs/${tj1.id}/tools/checkin`).set(H).send({ items: [{ tool_id: jar.id, action: 'return' }, { tool_id: os.id, action: 'lost', note: 'Left in hole at 8,450 ft' }] });
+  ok(r.body.results.every(x => x.ok), 'tools checked in: one returned, one lost in hole');
+  let tl = (await dispKa.get('/api/tools')).body; ok(tl.find(t => t.id === jar.id).status === 'inspection' && tl.find(t => t.id === os.id).status === 'lost', 'returned tool goes to inspection; lost tool is marked lost');
+  ok((await ftsBa.post(`/api/jobs/${tj2.id}/tools/checkout`).set(H).send({ tool_ids: [jar.id] })).body.results[0].ok === false, 'a tool in inspection cannot go out');
+  r = await dispKa.patch('/api/tools/' + jar.id).set(H).send({ status: 'available', note: 'Inspected, passed' }); ok(r.status === 200 && r.body.status === 'available', 'dispatcher passes inspection — available again');
+  ok((await ftsBa.post(`/api/jobs/${tj2.id}/tools/checkout`).set(H).send({ tool_ids: [jar.id] })).body.results[0].ok, 'and it can go to the next job');
+  r = await dispKa.get(`/api/tools/${jar.id}/history`); ok(r.status === 200 && r.body.totals.jobs === 2 && r.body.events.some(e => e.action === 'inspected'), 'tool history lists every job and event');
+  r = await ftsAa.get(`/api/jobs/${tj1.id}/tools`); ok(r.body.tools.length === 2 && r.body.tools.some(t => t.end === 'lost'), 'workbook shows its tools and what happened to them');
+
+  // price book and billing
+  ok((await managerK.put('/api/pricebook').set(H).send({ items: [] })).status === 403, 'managers cannot change the price book');
+  const billA = await mk(admin, { username: 'bill.a', name: 'Bill A', role: 'billing' }); const bill = await login('bill.a', 'temp-pass-1');
+  ok(billA.district === '', 'billing accounts are company-wide');
+  r = await bill.put('/api/pricebook').set(H).send({ defaultAccount: '4000 Field Services', terms: 'Net 30', prefix: 'INV-', nextInvoice: 5001,
+    items: [{ code: 'JAR-318', description: 'Jar, accelerator 3-1/8"', type: 'rental', price: 1800, add_price: 900, account: '4100 Tool Rental', taxable: true, catalog: 'T010' },
+            { code: 'OS-375', description: 'Overshot 3-3/4"', type: 'rental', price: 500, add_price: 250, lih_price: 6500, account: '4100 Tool Rental', taxable: true, catalog: 'T020' }] });
+  ok(r.status === 200 && r.body.items.length === 2, 'billing sets up the price book with revenue accounts');
+  await pool.query(`UPDATE tool_events SET at = at - interval '4 days' WHERE job_id = $1 AND action = 'checkout'`, [tj1.id]);   // the tools went out four days before they came back
+  r = await ftsAa.get(`/api/jobs/${tj1.id}/tool-charges`); const jarLine = r.body.lines.find(l => l.tool_id === jar.id);
+  ok(jarLine && jarLine.addDays === '4' && jarLine.start < jarLine.stop, 'rental days come from the check-out and check-in dates');
+  r = await ftsAa.get(`/api/jobs/${tj1.id}/tool-charges`); ok(r.body.lines.length === 3 && r.body.lines.some(l => l.kind === 'lost' && l.min === '6500'), 'tool charges come from the register and price book (rental + lost in hole)');
+  const tc = (await ftsAa.get('/api/jobs/' + tj1.id)).body; tc.data.ft = { v: 2, taxRate: '8.25', lines: r.body.lines };
+  await ftsAa.put('/api/jobs/' + tj1.id).set(H).send({ data: tc.data, version: tc.version });
+  ok((await bill.get('/api/jobs/' + tj1.id)).status === 404, 'billing does not see workbooks still in the field');
+  await ftsAa.post(`/api/jobs/${tj1.id}/status`).set(H).send({ action: 'finalize' });
+  r = await managerK.post(`/api/jobs/${tj1.id}/status`).set(H).send({ action: 'approve' }); ok(r.body.status === 'billing' && r.body.invoice_summary && r.body.invoice_summary.sync === 'draft', 'approval sends it to billing with a draft invoice');
+  r = await bill.get('/api/invoices'); ok(r.status === 200 && r.body.some(i => i.id === tj1.id && i.status === 'billing'), 'billing sees it in the queue');
+  ok((await managerK.get('/api/invoices')).status === 403, 'managers do not get the billing queue');
+  r = await bill.get(`/api/jobs/${tj1.id}/invoice`); const inv = r.body.invoice;
+  ok(inv.lines.length === 3 && inv.lines.every(l => l.account === '4100 Tool Rental') && r.body.totals.total === (await bill.get('/api/jobs/' + tj1.id)).body.amount, 'draft invoice copies the ticket, with revenue accounts, and matches the ticket total');
+  inv.lines.push({ item: 'MISC', desc: 'Fuel surcharge', qty: 1, rate: 75, account: '', taxable: false });
+  r = await bill.put(`/api/jobs/${tj1.id}/invoice`).set(H).send({ invoice: inv }); ok(r.status === 200 && r.body.invoice.lines.length === 4, 'billing edits the draft');
+  ok((await managerK.post(`/api/jobs/${tj1.id}/status`).set(H).send({ action: 'invoice' })).status === 403, 'managers cannot finalize invoices');
+  r = await bill.post(`/api/jobs/${tj1.id}/status`).set(H).send({ action: 'invoice' }); ok(r.status === 200 && r.body.status === 'invoiced' && r.body.invoice_summary.number === 'INV-5001', 'billing finalizes the invoice: numbered, workbook marked invoiced');
+  ok((await bill.put(`/api/jobs/${tj1.id}/invoice`).set(H).send({ invoice: inv })).status === 403, 'a finalized invoice is locked');
+  ok((await managerK.post(`/api/jobs/${tj1.id}/status`).set(H).send({ action: 'reopen' })).status === 403, 'managers cannot reopen an invoiced workbook');
+  // billing returns a workbook to the manager
+  await ftsBa.post(`/api/jobs/${tj2.id}/tools/checkin`).set(H).send({ items: [{ tool_id: jar.id, action: 'return' }] });
+  await ftsBa.post(`/api/jobs/${tj2.id}/status`).set(H).send({ action: 'finalize' }); await managerK.post(`/api/jobs/${tj2.id}/status`).set(H).send({ action: 'approve' });
+  ok((await bill.post(`/api/jobs/${tj2.id}/status`).set(H).send({ action: 'return_billing' })).status === 400, 'returning to the manager needs a note');
+  r = await bill.post(`/api/jobs/${tj2.id}/status`).set(H).send({ action: 'return_billing', note: 'PO number missing' }); ok(r.body.status === 'submitted', 'billing returns it to the manager’s approval queue');
+  ok((await ftsBa.post(`/api/jobs/${tj2.id}/tools/checkout`).set(H).send({ tool_ids: [jar.id] })).status === 403, 'no tool moves on a finalized workbook');
+  ok((await admin.delete('/api/jobs/' + tj1.id).set(H)).status === 200 && (await admin.delete('/api/jobs/' + tj2.id).set(H)).status === 200, 'clean up tool and billing workbooks');
 
   // utilization
   r = await managerK.get('/api/utilization?today=2026-12-02'); ok(r.status === 200 && r.body.rows.length && r.body.rows.every(x => x.district === 'Kilgore'), 'manager sees utilization for district supervisors');

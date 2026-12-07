@@ -11,6 +11,7 @@ const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const P = require('../shared/perms.js');
 const C = require('../shared/calc.js');
+const O = require('../shared/ops.js');
 
 const COOKIE = 'yj_session';
 const DESKTOP_URL = process.env.DESKTOP_DOWNLOAD_URL || '';   // e.g. https://github.com/OWNER/REPO/releases/latest
@@ -32,6 +33,13 @@ const SCHEMA = [
   `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active'`,
   `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS status_log JSONB NOT NULL DEFAULT '[]'`,
   `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS work JSONB NOT NULL DEFAULT '{}'`,
+  `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS invoice JSONB NOT NULL DEFAULT '{}'`,
+  `CREATE TABLE IF NOT EXISTS tools (
+     id SERIAL PRIMARY KEY, serial TEXT NOT NULL, catalog_id TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, category TEXT NOT NULL DEFAULT '', district TEXT NOT NULL DEFAULT '',
+     status TEXT NOT NULL DEFAULT 'available', job_id TEXT, od TEXT NOT NULL DEFAULT '', id_size TEXT NOT NULL DEFAULT '', conn TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
+     created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `CREATE TABLE IF NOT EXISTS tool_events (
+     id SERIAL PRIMARY KEY, tool_id INTEGER NOT NULL, job_id TEXT, action TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), by_user INTEGER, note TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS attachments (
      id SERIAL PRIMARY KEY, job_id TEXT NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'application/octet-stream', size INTEGER NOT NULL DEFAULT 0,
      data BYTEA NOT NULL, note TEXT NOT NULL DEFAULT '', uploaded_by INTEGER, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`
@@ -45,6 +53,7 @@ const LOGO_RE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/;
 
 async function migrate(pool, log = console) {
   for (const s of SCHEMA) await pool.query(s);
+  await pool.query(`UPDATE jobs SET status = 'billing' WHERE status = 'approved'`);   // approval now hands the workbook to billing
   /* one time: workbooks saved before days were credited per person get credited to the people on them now */
   const old = (await pool.query(`SELECT id, owner_id, crew, data, work FROM jobs`)).rows.filter(r => !r.work || !Object.keys(typeof r.work === 'string' ? JSON.parse(r.work) : r.work).length);
   for (const r of old) {
@@ -163,7 +172,7 @@ function createApp(pool, opts = {}) {
     if (!validRole(role)) return err(res, 400, 'Pick a role.');
     if (!P.manageableRoles(req.user).includes(role)) return err(res, 403, `Your account cannot add ${P.ROLE_NAMES[role]} accounts.`);
     if (req.user.role !== 'admin') district = req.user.district;                    // non-admins add people to their own district
-    if (role !== 'admin' && !district) return err(res, 400, 'Pick a district.');
+    if (!P.COMPANY_WIDE.includes(role) && !district) return err(res, 400, 'Pick a district.');
     if (!/^[a-z0-9._-]{3,40}$/.test(username)) return err(res, 400, 'Username: 3-40 characters, letters, numbers, dot, dash or underscore.');
     if (!name) return err(res, 400, 'Enter the person\'s name.');
     if (password.length < 8) return err(res, 400, 'Temporary password must be at least 8 characters.');
@@ -206,15 +215,16 @@ function createApp(pool, opts = {}) {
   const workDay = () => { const d = new Date(); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };   // a day of slack for time zones
   const credit = (prev, data, ownerId, crew) => C.creditWork(objCol(prev), C.jobDates(data, workDay()), [ownerId, ...crew]);
   const workSummary = (row, names) => { const n = {}; Object.values(objCol(row.work)).forEach(ids => ids.forEach(id => { n[id] = (n[id] || 0) + 1; })); return Object.entries(n).map(([id, days]) => ({ id: Number(id), name: names[id] || 'Removed account', days })).sort((a, b) => b.days - a.days); };
+  const invSummary = row => { const inv = objCol(row.invoice); if (!inv.lines) return null; const t = O.invoiceTotals(inv); return { number: inv.number || '', total: t.total, sync: (inv.sync && inv.sync.status) || 'draft', date: inv.date || '' }; };
   const jsonCol = v => Array.isArray(v) ? v : (typeof v === 'string' ? JSON.parse(v || '[]') : (v || []));
   const jobOut = (row, u, names, files) => ({ work_summary: row.work !== undefined ? workSummary(row, names) : undefined, status: row.status || 'active', status_log: jsonCol(row.status_log).map(e => ({ ...e, by_name: names[e.by] || '' })), file_count: files ? (files[row.id] || 0) : undefined,
-    can_finalize: P.canFinalize(u, row), can_approve: P.canApprove(u, row), can_reopen: P.canReopen(u, row), can_reassign: P.canReassign(u, row), can_attach: P.canAttach(u, row), id: row.id, owner_id: row.owner_id, owner_name: names[row.owner_id] || 'Unassigned', crew: crewOf(row), crew_names: crewOf(row).map(id => names[id] || 'Removed account'), can_set_crew: P.canSetCrew(u, { ...row, crew: crewOf(row) }), district: row.district, customer: row.customer, well: row.well, ticket: row.ticket,
+    can_finalize: P.canFinalize(u, row), can_approve: P.canApprove(u, row), can_invoice: P.canInvoice(u, row), can_move_tools: P.canMoveTools(u, row), invoice_summary: invSummary(row), can_reopen: P.canReopen(u, row), can_reassign: P.canReassign(u, row), can_attach: P.canAttach(u, row), id: row.id, owner_id: row.owner_id, owner_name: names[row.owner_id] || 'Unassigned', crew: crewOf(row), crew_names: crewOf(row).map(id => names[id] || 'Removed account'), can_set_crew: P.canSetCrew(u, { ...row, crew: crewOf(row) }), district: row.district, customer: row.customer, well: row.well, ticket: row.ticket,
     start_date: row.start_date, job_type: row.job_type, amount: row.amount == null ? null : Number(row.amount), version: row.version, updated_at: row.updated_at, updated_by_name: names[row.updated_by] || '',
     can_edit: P.canEditJob(u, row), can_delete: P.canDeleteJob(u, row) });
   const summaryCols = (data, district) => { const s = C.jobSummary(data); return [s.customer, s.well, s.ticket, s.start, s.jobType, s.amount, district]; };
 
   app.get('/api/jobs', auth, wrap(async (req, res) => {
-    const rows = (await q(`SELECT id, owner_id, district, customer, well, ticket, start_date, job_type, amount, version, updated_at, updated_by, crew, status, status_log FROM jobs ORDER BY updated_at DESC`)).rows.map(r => ({ ...r, crew: crewOf(r) })).filter(r => P.canViewJob(req.user, r));
+    const rows = (await q(`SELECT id, owner_id, district, customer, well, ticket, start_date, job_type, amount, version, updated_at, updated_by, crew, status, status_log, invoice FROM jobs ORDER BY updated_at DESC`)).rows.map(r => ({ ...r, crew: crewOf(r) })).filter(r => P.canViewJob(req.user, r));
     const names = await nameOf();
     const files = Object.fromEntries((await q(`SELECT job_id, COUNT(*) AS n FROM attachments GROUP BY job_id`)).rows.map(x => [x.job_id, Number(x.n)]));
     res.json(rows.map(r => jobOut(r, req.user, names, files)));
@@ -291,6 +301,7 @@ function createApp(pool, opts = {}) {
     const cur0 = (await q(`SELECT * FROM jobs WHERE id = $1`, [req.params.id])).rows[0], cur = cur0 && { ...cur0, crew: crewOf(cur0) };
     if (!cur || !P.canViewJob(req.user, cur)) return err(res, 404, 'Workbook not found.');
     if (!P.canDeleteJob(req.user, cur)) return err(res, 403, 'Only a manager or admin can delete workbooks.');
+    if ((await q(`SELECT 1 FROM tools WHERE job_id = $1`, [cur.id])).rows.length) return err(res, 400, 'Tools are still checked out to this workbook. Check them in first.');
     await q(`DELETE FROM jobs WHERE id = $1`, [cur.id]); await q(`DELETE FROM attachments WHERE job_id = $1`, [cur.id]);
     res.json({ ok: true });
   }));
@@ -306,13 +317,23 @@ function createApp(pool, opts = {}) {
   app.post('/api/jobs/:id/status', auth, wrap(async (req, res) => {
     const cur = await loadJob(req, res); if (!cur) return;
     const action = String(req.body.action || ''), note = String(req.body.note || '').trim().slice(0, 1000);
-    const rules = { finalize: ['canFinalize', 'submitted', 'This workbook cannot be finalized right now.'], approve: ['canApprove', 'approved', 'Only a manager of this district or an admin can approve it, and only after it is finalized.'],
-      return: ['canApprove', 'returned', 'Only a manager of this district or an admin can send it back, and only after it is finalized.'], reopen: ['canReopen', 'active', 'Only a manager of this district or an admin can reopen an archived workbook.'] };
+    const rules = { finalize: ['canFinalize', 'submitted', 'This workbook cannot be finalized right now.'], approve: ['canApprove', 'billing', 'Only a manager of this district or an admin can approve it, and only after it is finalized.'],
+      return: ['canApprove', 'returned', 'Only a manager of this district or an admin can send it back, and only after it is finalized.'], reopen: ['canReopen', 'active', 'Only a manager of this district or an admin can reopen an archived workbook (and only an admin once it is invoiced).'],
+      return_billing: ['canInvoice', 'submitted', 'Only billing can return a workbook to the manager, and only before it is invoiced.'], invoice: ['canInvoice', 'invoiced', 'Only billing can finalize the invoice, and only once a manager has approved the workbook.'] };
     const rule = rules[action]; if (!rule) return err(res, 400, 'Unknown action.');
     if (!P[rule[0]](req.user, cur)) return err(res, 403, rule[2]);
-    if (action === 'return' && !note) return err(res, 400, 'Say what needs fixing so the supervisor knows.');
-    const log = [...jsonCol(cur.status_log), { action, status: rule[1], by: req.user.id, at: new Date().toISOString(), note }].slice(-50);
-    const r = await q(`UPDATE jobs SET status = $1, status_log = $2, version = version + 1, updated_at = now(), updated_by = $3 WHERE id = $4 RETURNING *`, [rule[1], JSON.stringify(log), req.user.id, cur.id]);
+    if ((action === 'return' || action === 'return_billing') && !note) return err(res, 400, 'Say what needs fixing so it can be corrected.');
+    let invoice = objCol(cur.invoice);
+    if (action === 'approve' && !invoice.lines) invoice = O.draftInvoice(cur.data, await getPriceBook(), today());                 // billing starts from the approved ticket
+    if (action === 'invoice') {
+      if (!invoice.lines) invoice = O.draftInvoice(cur.data, await getPriceBook(), today());
+      if (!invoice.lines.length) return err(res, 400, 'The invoice has no lines.');
+      if (!invoice.number) invoice.number = await nextInvoiceNumber();
+      invoice = { ...invoice, finalized_at: new Date().toISOString(), finalized_by: req.user.id, sync: { status: 'ready' } };
+    }
+    if (action === 'reopen' && cur.status === 'invoiced') invoice = { ...invoice, number: '', finalized_at: null, finalized_by: null, sync: { status: 'void', voided: invoice.number, at: new Date().toISOString() } };
+    const log = [...jsonCol(cur.status_log), { action, status: rule[1], by: req.user.id, at: new Date().toISOString(), note: action === 'invoice' ? `Invoice ${invoice.number}` : note }].slice(-50);
+    const r = await q(`UPDATE jobs SET status = $1, status_log = $2, invoice = $5, version = version + 1, updated_at = now(), updated_by = $3 WHERE id = $4 RETURNING *`, [rule[1], JSON.stringify(log), req.user.id, cur.id, JSON.stringify(invoice)]);
     res.json(await fullOut({ ...r.rows[0], crew: crewOf(r.rows[0]) }, req.user));
   }));
   /* managers and admins: change the lead and crew at any time, including archived workbooks */
@@ -364,6 +385,153 @@ function createApp(pool, opts = {}) {
     if (!P.canRemoveFile(req.user, cur, f)) return err(res, 403, 'Only the person who added it, a manager or an admin can remove this file.');
     await q(`DELETE FROM attachments WHERE id = $1`, [f.id]);
     res.json({ ok: true });
+  }));
+
+  /* ---------- billing: price book, invoices, export ---------- */
+  const today = () => new Date().toISOString().slice(0, 10);
+  const PB_DEFAULT = { items: [], defaultAccount: '', terms: 'Net 30', prefix: 'INV-', nextInvoice: 10001, accounting: { package: '' } };
+  const getPriceBook = async () => { const r = (await q(`SELECT value FROM settings WHERE key = 'pricebook'`)).rows[0]; return { ...PB_DEFAULT, ...(r ? objCol(r.value) : {}) }; };
+  const savePriceBook = async pb => { const ex = (await q(`SELECT 1 FROM settings WHERE key = 'pricebook'`)).rows.length; await q(ex ? `UPDATE settings SET value = $1 WHERE key = 'pricebook'` : `INSERT INTO settings (key, value) VALUES ('pricebook', $1)`, [JSON.stringify(pb)]); };
+  const nextInvoiceNumber = async () => { const pb = await getPriceBook(), n = Number(pb.nextInvoice) || 10001; await savePriceBook({ ...pb, nextInvoice: n + 1 }); return (pb.prefix ?? 'INV-') + n; };
+  app.get('/api/pricebook', auth, wrap(async (req, res) => res.json(await getPriceBook())));
+  app.put('/api/pricebook', auth, wrap(async (req, res) => {
+    if (!P.canEditPriceBook(req.user)) return err(res, 403, 'Only billing or an admin can change the price book.');
+    const b = req.body || {}, s = (v, n) => String(v ?? '').trim().slice(0, n), m = v => v === '' || v == null ? '' : Math.round(Number(v) * 100) / 100;
+    const seen = new Set(), items = [];
+    for (const i of (Array.isArray(b.items) ? b.items : []).slice(0, 2000)) {
+      const code = s(i.code, 60); if (!code) continue; const k = code.toLowerCase(); if (seen.has(k)) return err(res, 400, `Item ${code} is listed twice.`); seen.add(k);
+      items.push({ code, description: s(i.description, 200), type: O.PB_TYPES[i.type] ? i.type : 'rental', unit: s(i.unit, 20), price: m(i.price), add_price: m(i.add_price), sale_price: m(i.sale_price), lih_price: m(i.lih_price), account: s(i.account, 80), taxable: !!i.taxable, catalog: s(i.catalog, 10) });
+    }
+    const cur = await getPriceBook();
+    const pb = { ...cur, items, defaultAccount: s(b.defaultAccount, 80), terms: s(b.terms, 30) || 'Net 30', prefix: s(b.prefix ?? cur.prefix, 10), nextInvoice: Math.max(1, Math.floor(Number(b.nextInvoice) || cur.nextInvoice)), accounting: { package: s(b.accounting && b.accounting.package, 40) } };
+    await savePriceBook(pb); res.json(pb);
+  }));
+  app.put('/api/jobs/:id/invoice', auth, wrap(async (req, res) => {
+    const cur = await loadJob(req, res); if (!cur) return;
+    if (!P.canInvoice(req.user, cur)) return err(res, 403, 'Only billing can change the invoice, and only before it is finalized.');
+    const inv = O.cleanInvoice({ ...(req.body.invoice || {}), number: objCol(cur.invoice).number || '', finalized_at: null, finalized_by: null, sync: { status: 'draft' } });
+    const r = await q(`UPDATE jobs SET invoice = $1, updated_at = now(), updated_by = $2 WHERE id = $3 RETURNING *`, [JSON.stringify(inv), req.user.id, cur.id]);
+    res.json({ ...(await fullOut({ ...r.rows[0], crew: crewOf(r.rows[0]) }, req.user)), invoice: inv });
+  }));
+  app.get('/api/jobs/:id/invoice', auth, wrap(async (req, res) => {
+    const cur = await loadJob(req, res); if (!cur) return;
+    if (!P.isBilling(req.user) && !P.isArchived(cur)) return err(res, 403, 'There is no invoice yet.');
+    let inv = objCol(cur.invoice); const draft = !inv.lines; if (draft) inv = O.draftInvoice(cur.data, await getPriceBook(), today());
+    const names = await nameOf(); res.json({ invoice: { ...inv, finalized_by_name: names[inv.finalized_by] || '' }, totals: O.invoiceTotals(inv), fresh: draft });
+  }));
+  app.get('/api/invoices', auth, wrap(async (req, res) => {
+    if (!P.isBilling(req.user)) return err(res, 403, 'Only billing and admins can see invoices.');
+    const names = await nameOf();
+    const rows = (await q(`SELECT id, owner_id, district, customer, well, ticket, start_date, job_type, amount, status, invoice, updated_at FROM jobs WHERE status IN ('billing', 'invoiced') ORDER BY updated_at DESC`)).rows;
+    res.json(rows.map(r => { const inv = objCol(r.invoice), t = inv.lines ? O.invoiceTotals(inv) : null; return { id: r.id, district: r.district, customer: r.customer, well: r.well, ticket: r.ticket, start_date: r.start_date, owner_name: names[r.owner_id] || '', status: r.status, ticket_amount: r.amount,
+      number: inv.number || '', date: inv.date || '', total: t ? t.total : r.amount, missing_accounts: t ? t.missingAccounts : null, sync: (inv.sync && inv.sync.status) || 'draft', synced_at: inv.sync && inv.sync.at || null }; }));
+  }));
+  app.post('/api/invoices/export', auth, wrap(async (req, res) => {
+    if (!P.canExportInvoices(req.user)) return err(res, 403, 'Only billing and admins can export invoices.');
+    const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).map(String).slice(0, 500);
+    const rows = (await q(`SELECT * FROM jobs WHERE status = 'invoiced'`)).rows.filter(r => ids.includes(r.id));
+    if (!rows.length) return err(res, 400, 'Pick at least one finalized invoice to export.');
+    const at = new Date().toISOString();
+    for (const r of rows) { const inv = objCol(r.invoice); await q(`UPDATE jobs SET invoice = $1 WHERE id = $2`, [JSON.stringify({ ...inv, sync: { status: 'exported', at, by: req.user.id } }), r.id]); }
+    res.json({ count: rows.length, csv: O.invoiceCsv(rows.map(r => ({ inv: objCol(r.invoice), job: r }))) });
+  }));
+
+  /* ---------- tool inventory ---------- */
+  const toolOut = (t, u, jobs) => ({ id: t.id, serial: t.serial, catalog_id: t.catalog_id, name: t.name, category: t.category, district: t.district, status: t.status, job_id: t.job_id, od: t.od, id_size: t.id_size, conn: t.conn, notes: t.notes,
+    job: t.job_id && jobs[t.job_id] ? jobs[t.job_id] : null, can_manage: P.canManageTools(u, t.district), updated_at: t.updated_at });
+  const jobLabels = async () => Object.fromEntries((await q(`SELECT id, ticket, customer, well, district, owner_id, crew, status FROM jobs`)).rows.map(j => [j.id, { id: j.id, ticket: j.ticket, customer: j.customer, well: j.well, district: j.district, owner_id: j.owner_id, crew: crewOf(j), status: j.status }]));
+  const toolEvent = (tool_id, job_id, action, by, note) => q(`INSERT INTO tool_events (tool_id, job_id, action, by_user, note) VALUES ($1,$2,$3,$4,$5)`, [tool_id, job_id || null, action, by, String(note || '').slice(0, 500)]);
+  app.get('/api/tools', auth, wrap(async (req, res) => {
+    const jobs = await jobLabels();
+    const rows = (await q(`SELECT * FROM tools ORDER BY district, name, serial`)).rows.filter(t => P.canSeeTools(req.user, t.district) || (t.job_id && jobs[t.job_id] && P.canViewJob(req.user, jobs[t.job_id])));
+    res.json(rows.map(t => toolOut(t, req.user, jobs)));
+  }));
+  app.post('/api/tools', auth, wrap(async (req, res) => {
+    const b = req.body || {}, s = (v, n) => String(v ?? '').trim().slice(0, n);
+    const district = req.user.role === 'admin' ? s(b.district, 80) : req.user.district;
+    if (!P.canManageTools(req.user, district)) return err(res, 403, 'Only a dispatcher, manager or admin can add tools.');
+    const serial = s(b.serial, 60), name = s(b.name, 120);
+    if (!serial || !name) return err(res, 400, 'Enter the serial number and the tool.');
+    if ((await q(`SELECT 1 FROM tools WHERE LOWER(serial) = LOWER($1) AND status <> 'retired'`, [serial])).rows.length) return err(res, 409, `Serial ${serial} is already in the register.`);
+    const r = await q(`INSERT INTO tools (serial, catalog_id, name, category, district, od, id_size, conn, notes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`, [serial, s(b.catalog_id, 10), name, s(b.category, 60), district, s(b.od, 20), s(b.id_size, 20), s(b.conn, 60), s(b.notes, 500)]);
+    await toolEvent(r.rows[0].id, null, 'created', req.user.id, '');
+    res.status(201).json(toolOut(r.rows[0], req.user, {}));
+  }));
+  const loadTool = async (req, res) => { const t = (await q(`SELECT * FROM tools WHERE id = $1`, [Number(req.params.tid) || 0])).rows[0]; if (!t) { err(res, 404, 'Tool not found.'); return null; } return t; };
+  app.patch('/api/tools/:tid', auth, wrap(async (req, res) => {
+    const t = await loadTool(req, res); if (!t) return;
+    if (!P.canManageTools(req.user, t.district)) return err(res, 403, 'Only a dispatcher, manager or admin of this district can change this tool.');
+    const b = req.body || {}, s = (v, n) => String(v ?? '').trim().slice(0, n), f = {};
+    for (const [k, n] of [['serial', 60], ['catalog_id', 10], ['name', 120], ['category', 60], ['od', 20], ['id_size', 20], ['conn', 60], ['notes', 500]]) if (b[k] !== undefined) f[k] = s(b[k], n);
+    if (req.user.role === 'admin' && b.district !== undefined) f.district = s(b.district, 80);
+    /* status changes allowed by hand: inspection result, repair, retire, back to service; tools on a job move only by check-in */
+    let action = 'edited';
+    if (b.status !== undefined && b.status !== t.status) {
+      const from = t.status, to = String(b.status);
+      const ok = { inspection: ['available', 'repair'], repair: ['available', 'retired'], available: ['repair', 'retired'], sold: [], lost: ['available'], retired: ['available'], on_job: [] }[from] || [];
+      if (!ok.includes(to)) return err(res, 400, from === 'on_job' ? 'This tool is on a job. Check it in from that workbook first.' : `A tool that is ${P.TOOL_STATUS[from]} cannot be set to ${P.TOOL_STATUS[to] || to}.`);
+      f.status = to; action = from === 'inspection' && to === 'available' ? 'inspected' : to === 'repair' ? 'repair' : to === 'retired' ? 'retired' : from === 'lost' ? 'recovered' : 'available';
+    }
+    if (f.serial && f.serial.toLowerCase() !== t.serial.toLowerCase() && (await q(`SELECT 1 FROM tools WHERE LOWER(serial) = LOWER($1) AND id <> $2 AND status <> 'retired'`, [f.serial, t.id])).rows.length) return err(res, 409, `Serial ${f.serial} is already in the register.`);
+    const keys = Object.keys(f); if (!keys.length) return res.json(toolOut(t, req.user, await jobLabels()));
+    const r = await q(`UPDATE tools SET ${keys.map((k, i) => `${k} = $${i + 1}`).join(', ')}, updated_at = now() WHERE id = $${keys.length + 1} RETURNING *`, [...keys.map(k => f[k]), t.id]);
+    await toolEvent(t.id, null, action, req.user.id, s(b.note, 500));
+    res.json(toolOut(r.rows[0], req.user, await jobLabels()));
+  }));
+  app.get('/api/tools/:tid/history', auth, wrap(async (req, res) => {
+    const t = await loadTool(req, res); if (!t) return;
+    const jobs = await jobLabels();
+    if (!P.canSeeTools(req.user, t.district) && !(t.job_id && jobs[t.job_id] && P.canViewJob(req.user, jobs[t.job_id]))) return err(res, 404, 'Tool not found.');
+    const names = await nameOf(), ev = (await q(`SELECT * FROM tool_events WHERE tool_id = $1 ORDER BY at, id`, [t.id])).rows;
+    const stints = O.toolStints(ev.filter(e => e.job_id), today()).map(st => { const e = ev.find(x => x.action === 'checkout' && O.daysBetween(x.at, st.from) === 1 && x.job_id); return st; });
+    const jobsUsed = {}; ev.filter(e => e.job_id).forEach(e => { const j = jobs[e.job_id] || { id: e.job_id, ticket: '(deleted workbook)' }; jobsUsed[e.job_id] = jobsUsed[e.job_id] || { ...j, from: e.at, to: null, end: null, visible: !!jobs[e.job_id] && P.canViewJob(req.user, jobs[e.job_id]) }; if (['return', 'sold', 'lost'].includes(e.action)) { jobsUsed[e.job_id].to = e.at; jobsUsed[e.job_id].end = e.action; } });
+    const jl = Object.values(jobsUsed).map(j => ({ ...j, days: O.daysBetween(j.from, j.to || today()) }));
+    res.json({ tool: toolOut(t, req.user, jobs), events: ev.map(e => ({ action: e.action, at: e.at, by_name: names[e.by_user] || '', note: e.note, job: e.job_id ? (jobs[e.job_id] ? { id: e.job_id, ticket: jobs[e.job_id].ticket, customer: jobs[e.job_id].customer } : { id: e.job_id, ticket: '(deleted)' }) : null })).reverse(),
+      jobs: jl.reverse(), totals: { jobs: jl.length, days: jl.reduce((a, j) => a + j.days, 0), customers: new Set(jl.map(j => j.customer).filter(Boolean)).size } });
+  }));
+  app.get('/api/jobs/:id/tools', auth, wrap(async (req, res) => {
+    const cur = await loadJob(req, res); if (!cur) return;
+    const ev = (await q(`SELECT * FROM tool_events WHERE job_id = $1 ORDER BY at, id`, [cur.id])).rows;
+    const ids = [...new Set(ev.map(e => e.tool_id))], tools = ids.length ? (await q(`SELECT * FROM tools`)).rows.filter(t => ids.includes(t.id)) : [];
+    const byId = Object.fromEntries(tools.map(t => [t.id, t])), names = await nameOf(), stints = O.toolStints(ev, today());
+    res.json({ can_move: P.canMoveTools(req.user, cur), tools: stints.map(st => { const t = byId[st.tool_id] || {}; return { tool_id: st.tool_id, serial: t.serial, name: t.name, catalog_id: t.catalog_id, od: t.od, status: t.status, out: st.from, back: st.to, end: st.end, days: st.days, on_job_now: t.job_id === cur.id }; }),
+      events: ev.map(e => ({ tool_id: e.tool_id, action: e.action, at: e.at, by_name: names[e.by_user] || '', note: e.note })).reverse() });
+  }));
+  app.post('/api/jobs/:id/tools/checkout', auth, wrap(async (req, res) => {
+    const cur = await loadJob(req, res); if (!cur) return;
+    if (!P.canMoveTools(req.user, cur)) return err(res, 403, 'You cannot check tools out to this workbook.');
+    const ids = (Array.isArray(req.body.tool_ids) ? req.body.tool_ids : []).map(Number).filter(Boolean).slice(0, 100);
+    if (!ids.length) return err(res, 400, 'Pick at least one tool.');
+    const out = [];
+    for (const id of ids) {
+      /* the lock: only an Available tool can be checked out, and only to one workbook */
+      const r = await q(`UPDATE tools SET status = 'on_job', job_id = $1, updated_at = now() WHERE id = $2 AND status = 'available' RETURNING *`, [cur.id, id]);
+      const t = r.rows[0];
+      if (!t) { const x = (await q(`SELECT serial, status, job_id FROM tools WHERE id = $1`, [id])).rows[0]; out.push({ id, ok: false, error: !x ? 'not found' : x.status === 'on_job' ? `${x.serial} is already on another job` : `${x.serial} is ${P.TOOL_STATUS[x.status] || x.status}` }); continue; }
+      if (!P.canSeeTools(req.user, t.district)) { await q(`UPDATE tools SET status = 'available', job_id = NULL WHERE id = $1`, [id]); out.push({ id, ok: false, error: `${t.serial} belongs to another district` }); continue; }
+      await toolEvent(id, cur.id, 'checkout', req.user.id, ''); out.push({ id, ok: true, serial: t.serial });
+    }
+    res.json({ results: out });
+  }));
+  app.post('/api/jobs/:id/tools/checkin', auth, wrap(async (req, res) => {
+    const cur = await loadJob(req, res); if (!cur) return;
+    if (!P.canMoveTools(req.user, cur) && !P.canManageTools(req.user, cur.district)) return err(res, 403, 'You cannot check tools in on this workbook.');
+    const items = (Array.isArray(req.body.items) ? req.body.items : []).slice(0, 100), out = [];
+    const next = { return: 'inspection', sold: 'sold', lost: 'lost' };
+    for (const it of items) {
+      const action = String(it.action || ''), id = Number(it.tool_id) || 0;
+      if (!next[action]) { out.push({ id, ok: false, error: 'pick Returned, Sold or Lost in hole' }); continue; }
+      const r = await q(`UPDATE tools SET status = $1, job_id = NULL, updated_at = now() WHERE id = $2 AND job_id = $3 AND status = 'on_job' RETURNING *`, [next[action], id, cur.id]);
+      if (!r.rows[0]) { out.push({ id, ok: false, error: 'not checked out to this workbook' }); continue; }
+      await toolEvent(id, cur.id, action, req.user.id, it.note); out.push({ id, ok: true, serial: r.rows[0].serial });
+    }
+    res.json({ results: out });
+  }));
+  app.get('/api/jobs/:id/tool-charges', auth, wrap(async (req, res) => {
+    const cur = await loadJob(req, res); if (!cur) return;
+    const ev = (await q(`SELECT * FROM tool_events WHERE job_id = $1 ORDER BY at, id`, [cur.id])).rows;
+    const tools = Object.fromEntries((await q(`SELECT * FROM tools`)).rows.map(t => [t.id, t]));
+    res.json({ lines: O.toolCharges(ev, tools, await getPriceBook(), today()) });
   }));
 
   /* FTS utilization for the home page */

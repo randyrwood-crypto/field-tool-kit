@@ -27,7 +27,7 @@ const HttpApi = {
 
 /* ----- API: demo, kept in this browser, same rules as the server ----- */
 const DemoApi = (() => {
-  const KEY = 'ftk-demo-v7', SKEY = 'ftk-demo-session';
+  const KEY = 'ftk-demo-v8', SKEY = 'ftk-demo-session';
   const fail = (status, message) => { throw { status, message }; };
   const hash = async s => { try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('yj:' + s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (e) { return 'p:' + s; } };
   let st = null, uid = null;
@@ -35,7 +35,7 @@ const DemoApi = (() => {
   async function seed() {
     const pw = await hash('demo1234');
     const users = [['admin', 'Demo Admin', 'admin', 'East Texas'], ['mgr.east', 'East Texas Manager', 'manager', 'East Texas'], ['disp.east', 'East Texas Dispatch', 'dispatcher', 'East Texas'], ['sales.east', 'East Texas Sales', 'sales', 'East Texas'],
-      ['fts.wells', 'J. Wells', 'fts', 'East Texas'], ['fts.ortiz', 'C. Ortiz', 'fts', 'East Texas'], ['mgr.west', 'West Texas Manager', 'manager', 'West Texas'], ['fts.carter', 'B. Carter', 'fts', 'West Texas']]
+      ['fts.wells', 'J. Wells', 'fts', 'East Texas'], ['fts.ortiz', 'C. Ortiz', 'fts', 'East Texas'], ['mgr.west', 'West Texas Manager', 'manager', 'West Texas'], ['fts.carter', 'B. Carter', 'fts', 'West Texas'], ['bill.office', 'Billing Office', 'billing', '']]
       .map(([username, name, role, district], i) => ({ id: i + 1, username, name, role, district, pw, active: true, must_change: false }));
     st = { users, nextId: users.length + 1, settings: { company: { name: 'Demo Well Services', logo: '', remit: ['Demo Well Services', 'P.O. Box 1000, Anytown, TX 75000'], disclaimer: 'THIS IS NOT AN INVOICE. SIGNATURE COPY ONLY. THIS COPY WILL BE RESUBMITTED WITH INVOICE FOR PAYMENT.' },
       districts: [{ name: 'East Texas', lines: ['East Texas Yard', '100 Industrial Blvd.', 'Anytown TX 75000'], taxRate: '8.25' }, { name: 'West Texas', lines: ['West Texas Yard', '200 County Rd. 100', 'Anytown TX 79700'], taxRate: '8.25' }] }, jobs: {} };
@@ -55,8 +55,9 @@ const DemoApi = (() => {
     const d = sampleJob(); delete d.sample; Object.assign(d.gi, { customer: 'Cypress Creek Resources (sample)', lease: 'Bell Ranch', well: '1H', ticket: '25-1177', start: '2025-11-18', end: '2025-11-20', daySup: 'J. Wells' }); put(d, 5, 'East Texas');
     st.jobs[d.id].status = 'submitted'; st.jobs[d.id].status_log = [{ action: 'finalize', status: 'submitted', by: 5, at: new Date(Date.now() - 36e5).toISOString(), note: '' }];
     const e = sampleJob(); delete e.sample; Object.assign(e.gi, { customer: 'Pinewood Energy Partners', lease: 'Smith Lease', well: '1H', ticket: '25-1102', start: '2025-10-06', end: '2025-10-09', daySup: 'C. Ortiz' }); put(e, 6, 'East Texas');
-    st.jobs[e.id].status = 'approved'; st.jobs[e.id].status_log = [{ action: 'finalize', status: 'submitted', by: 6, at: '2025-10-09T20:00:00Z', note: '' }, { action: 'approve', status: 'approved', by: 2, at: '2025-10-10T15:00:00Z', note: '' }];
+    st.jobs[e.id].status = 'billing'; st.jobs[e.id].status_log = [{ action: 'finalize', status: 'submitted', by: 6, at: '2025-10-09T20:00:00Z', note: '' }, { action: 'approve', status: 'billing', by: 2, at: '2025-10-10T15:00:00Z', note: '' }];
     Object.values(st.jobs).forEach(r => credit(r, r.data));
+    demoSeedOps(st, { east: a.id, west: c.id, billing: e.id });
     persist();
   }
   const uid0 = () => 'j' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -70,7 +71,7 @@ const DemoApi = (() => {
   const pub = u => ({ id: u.id, username: u.username, name: u.name, role: u.role, district: u.district, must_change: !!u.must_change });
   const need = () => { const u = me(); if (!u) fail(401, 'Please sign in.'); return u; };
   const names = id => { const u = st.users.find(x => x.id === id); return u ? u.name + (u.active ? '' : ' (removed)') : 'Unassigned'; };
-  const out = (r, u) => { const s = jobSummary(r.data); r.crew = r.crew || []; return { id: r.id, owner_id: r.owner_id, owner_name: names(r.owner_id), crew: r.crew.slice(), crew_names: r.crew.map(names), can_set_crew: PERMS.canSetCrew(u, r), district: r.district, customer: s.customer, well: s.well, ticket: s.ticket, start_date: s.start, job_type: s.jobType, amount: s.amount, version: r.version, updated_at: r.updated_at, updated_by_name: names(r.updated_by), can_edit: PERMS.canEditJob(u, r), can_delete: PERMS.canDeleteJob(u, r), work_summary: workSum(r), status: r.status || 'active', status_log: (r.status_log || []).map(e => ({ ...e, by_name: names(e.by) })), file_count: ((st.files || {})[r.id] || []).length, can_finalize: PERMS.canFinalize(u, r), can_approve: PERMS.canApprove(u, r), can_reopen: PERMS.canReopen(u, r), can_reassign: PERMS.canReassign(u, r), can_attach: PERMS.canAttach(u, r) }; };
+  const out = (r, u) => { const s = jobSummary(r.data); r.crew = r.crew || []; return { id: r.id, owner_id: r.owner_id, owner_name: names(r.owner_id), crew: r.crew.slice(), crew_names: r.crew.map(names), can_set_crew: PERMS.canSetCrew(u, r), district: r.district, customer: s.customer, well: s.well, ticket: s.ticket, start_date: s.start, job_type: s.jobType, amount: s.amount, version: r.version, updated_at: r.updated_at, updated_by_name: names(r.updated_by), can_edit: PERMS.canEditJob(u, r), can_delete: PERMS.canDeleteJob(u, r), work_summary: workSum(r), status: r.status || 'active', status_log: (r.status_log || []).map(e => ({ ...e, by_name: names(e.by) })), file_count: ((st.files || {})[r.id] || []).length, can_finalize: PERMS.canFinalize(u, r), can_approve: PERMS.canApprove(u, r), can_reopen: PERMS.canReopen(u, r), can_reassign: PERMS.canReassign(u, r), can_attach: PERMS.canAttach(u, r), can_invoice: PERMS.canInvoice(u, r), can_move_tools: PERMS.canMoveTools(u, r), invoice_summary: demoInvSummary(r) }; };
   const clone = x => JSON.parse(JSON.stringify(x));
   const credit = (r, data) => { const t = new Date(); t.setDate(t.getDate() + 1); r.work = creditWork(r.work || {}, jobDates(data, t.toISOString().slice(0, 10)), [r.owner_id, ...(r.crew || [])]); };
   const workSum = r => { const n = {}; Object.values(r.work || {}).forEach(ids => ids.forEach(id => { n[id] = (n[id] || 0) + 1; })); return Object.entries(n).map(([id, days]) => ({ id: Number(id), name: names(Number(id)), days })).sort((a, b) => b.days - a.days); };
@@ -113,10 +114,12 @@ const DemoApi = (() => {
     async saveJob(id, b) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); if (!PERMS.canEditJob(u, r)) fail(403, 'You can view and print this workbook but not change it.');
       if (Number(b.version) !== r.version) throw { status: 409, message: 'Someone else saved this workbook since you opened it.' };
       const a = assign(u, b, r), data = clone(b.data); data.id = id; data.gi.district = a.district; credit(r, data); Object.assign(r, { owner_id: a.ownerId, crew: a.crew, district: a.district, data, version: r.version + 1, updated_at: new Date().toISOString(), updated_by: u.id }); persist(); return out(r, u); },
-    async deleteJob(id) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); if (!PERMS.canDeleteJob(u, r)) fail(403, 'Only a manager or admin can delete workbooks.'); delete st.jobs[id]; if (st.files) delete st.files[id]; persist(); return { ok: true }; },
+    async deleteJob(id) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); if (!PERMS.canDeleteJob(u, r)) fail(403, 'Only a manager or admin can delete workbooks.'); if ((st.tools || []).some(t => t.job_id === id)) fail(400, 'Tools are still checked out to this workbook. Check them in first.'); delete st.jobs[id]; if (st.files) delete st.files[id]; persist(); return { ok: true }; },
     async setStatus(id, action, note) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.');
-      const rules = { finalize: ['canFinalize', 'submitted'], approve: ['canApprove', 'approved'], return: ['canApprove', 'returned'], reopen: ['canReopen', 'active'] }, rule = rules[action];
+      const rules = { finalize: ['canFinalize', 'submitted'], approve: ['canApprove', 'billing'], return: ['canApprove', 'returned'], reopen: ['canReopen', 'active'], return_billing: ['canInvoice', 'submitted'], invoice: ['canInvoice', 'invoiced'] }, rule = rules[action];
       if (!rule || !PERMS[rule[0]](u, r)) fail(403, 'You cannot do that with this workbook right now.'); if (action === 'return' && !String(note || '').trim()) fail(400, 'Say what needs fixing so the supervisor knows.');
+      if (action === 'return_billing' && !String(note || '').trim()) fail(400, 'Say what the manager needs to fix.');
+      const prev = r.status; demoInvoiceStep(st, r, action, u, prev); if (action === 'invoice') note = 'Invoice ' + r.invoice.number;
       r.status = rule[1]; r.status_log = [...(r.status_log || []), { action, status: rule[1], by: u.id, at: new Date().toISOString(), note: String(note || '').trim() }]; r.version++; r.updated_at = new Date().toISOString(); r.updated_by = u.id; persist(); return { ...out(r, u), data: clone(r.data) }; },
     async assignJob(id, b) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); if (!PERMS.canReassign(u, r)) fail(403, 'Only a manager of this district or an admin can reassign this workbook.');
       const a = assign(u, { owner_id: b.owner_id ?? r.owner_id, crew: Array.isArray(b.crew) ? b.crew : r.crew, district: b.district }, r); Object.assign(r, { owner_id: a.ownerId, crew: a.crew, district: a.district, version: r.version + 1, updated_at: new Date().toISOString(), updated_by: u.id }); r.data.gi.district = a.district; persist(); return { ...out(r, u), data: clone(r.data) }; },
@@ -128,6 +131,7 @@ const DemoApi = (() => {
       try { persist(); } catch (e) { l.shift(); fail(413, 'This browser is out of room for demo files.'); } return { ...f, data: undefined, uploaded_by_name: u.name, can_remove: true }; },
     async deleteFile(id, fid) { const u = need(), r = st.jobs[id], l = (st.files || {})[id] || [], f = l.find(x => x.id === Number(fid)); if (!r || !f) fail(404, 'File not found.'); if (!PERMS.canRemoveFile(u, r, f)) fail(403, 'Only the person who added it, a manager or an admin can remove this file.'); l.splice(l.indexOf(f), 1); persist(); return { ok: true }; },
     async utilization(today) { const u = need(); const people = st.users.filter(p => p.active && p.role === 'fts' && (u.role === 'admin' || (u.role === 'fts' ? p.id === u.id : PERMS.same(p.district, u.district)))); return { today, rows: utilization(people, Object.values(st.jobs).map(r => ({ ...r, crew: r.crew || [] })), today) }; },
+    ...demoOps(() => st, need, persist, names, out, fail, clone),
     state: () => ({ online: true, pending: 0, decisions: 0 }), sync() { }, async syncNow() { return { online: true, pending: 0 }; },
     reset() { try { localStorage.removeItem(KEY); sessionStorage.removeItem(SKEY); } catch (e) { } st = null; uid = null; }
   };
@@ -169,6 +173,7 @@ function signedOut(msg) { if (API.state && API.state().pending) msg = (msg ? msg
 async function go(screen) {
   if (SCREEN === 'job' && dirty.size) await flush();
   if (screen === 'dash' || screen === 'team' || screen === 'archive') { try { [JOBS, USERS, UTIL] = await Promise.all([API.listJobs(), API.listUsers(), screen === 'dash' && API.utilization ? API.utilization(today()).catch(() => null) : Promise.resolve(UTIL)]); } catch (e) { if (e.status === 401) return signedOut('Your session ended — please sign in again.'); toast(e.message); } }
+  if (screen === 'tools' || screen === 'billing') { try { await opsLoad(screen); } catch (e) { if (e.status === 401) return signedOut('Your session ended — please sign in again.'); toast(e.message); return; } }
   SCREEN = screen; if (screen !== 'job') { J = null; META = null; }
   render(); window.scrollTo({ top: 0 });
 }
@@ -214,7 +219,7 @@ SCR.login = () => `<div class="login"><div class="loginbox">
   <form id="loginform" autocomplete="on"><div class="fld"><label for="lg-u">Username</label><input id="lg-u" name="username" autocomplete="username" autocapitalize="none" required></div>
   <div class="fld" style="margin-top:10px"><label for="lg-p">Password</label><input id="lg-p" name="password" type="password" autocomplete="current-password" required></div>
   <p class="err" id="lg-err" role="alert"></p><button class="btn pri" type="submit" style="width:100%">Sign in</button></form>${MODE === 'server' && !IS_APP ? '<p class="small" style="margin:14px 0 0;text-align:center"><a href="/download.html">Get the app for offline use</a></p>' : ''}
-  ${MODE === 'demo' ? `<div class="demo"><b>Demo accounts</b> — every password is <code>demo1234</code>. Data stays in this browser.<div class="demolist">${[['admin', 'Admin'], ['mgr.east', 'Manager · East Texas'], ['disp.east', 'Dispatcher · East Texas'], ['sales.east', 'Sales · East Texas'], ['fts.wells', 'FTS · East Texas'], ['fts.carter', 'FTS · West Texas'], ['mgr.west', 'Manager · West Texas']].map(([u, l]) => `<button type="button" class="chip" data-sh="demo-login" data-u="${u}">${u}<small>${l}</small></button>`).join('')}</div><button type="button" class="btn sm ghost" data-sh="demo-reset">Reset demo data</button></div>` : ''}
+  ${MODE === 'demo' ? `<div class="demo"><b>Demo accounts</b> — every password is <code>demo1234</code>. Data stays in this browser.<div class="demolist">${[['admin', 'Admin'], ['mgr.east', 'Manager · East Texas'], ['disp.east', 'Dispatcher · East Texas'], ['sales.east', 'Sales · East Texas'], ['fts.wells', 'FTS · East Texas'], ['fts.carter', 'FTS · West Texas'], ['mgr.west', 'Manager · West Texas'], ['bill.office', 'Billing']].map(([u, l]) => `<button type="button" class="chip" data-sh="demo-login" data-u="${u}">${u}<small>${l}</small></button>`).join('')}</div><button type="button" class="btn sm ghost" data-sh="demo-reset">Reset demo data</button></div>` : ''}
 </div></div>`;
 
 function visibleJobs() {
@@ -224,14 +229,14 @@ function visibleJobs() {
     && (!q || [j.customer, j.well, j.ticket, j.owner_name, j.job_type, j.district].join(' ').toLowerCase().includes(q)));
 }
 function jobsScreen(archive) {
-  const list = visibleJobs().filter(j => archive ? j.status === 'approved' : j.status !== 'approved'), uniq = (a, f) => [...new Set(a.map(f).filter(Boolean))].sort((x, y) => x.localeCompare(y));
+  const list = visibleJobs().filter(j => archive === PERMS.isArchived(j)), uniq = (a, f) => [...new Set(a.map(f).filter(Boolean))].sort((x, y) => x.localeCompare(y));
   const total = list.reduce((s, j) => s + (j.amount || 0), 0), month = today().slice(0, 7);
   const fts = [...new Map(JOBS.flatMap(j => [[String(j.owner_id), j.owner_name], ...(j.crew || []).map((id, i) => [String(id), (j.crew_names || [])[i] || ''])]).filter(x => x[1])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const districtLocked = ME.role !== 'admin';
   const opt = (v, l, cur) => `<option value="${H(v)}"${String(cur) === String(v) ? ' selected' : ''}>${H(l)}</option>`;
   const grp = (arr, f) => { const m = new Map(); arr.forEach(x => { const k = f(x) || '—'; if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])); };
   const sumAmt = a => money(a.reduce((s, j) => s + (j.amount || 0), 0));
-  const row = j => `<tr><td><button type="button" class="linkbtn" data-sh="open" data-id="${H(j.id)}">${H(j.ticket || 'No ticket #')}</button>${j.needsDecision ? ' <span class="tag warn">Needs a decision</span>' : j.pending ? ' <span class="tag up">Not uploaded yet</span>' : ''}${(j.crew || []).length ? `<div class="small muted">+ ${H((j.crew_names || []).join(', '))}</div>` : ''}<div class="jtags">${ME.role === 'fts' && j.owner_id !== ME.id ? '<span class="tag">On crew</span>' : ''}${j.status === 'submitted' ? '<span class="tag st-sub">Waiting for approval</span>' : j.status === 'returned' ? '<span class="tag warn">Sent back</span>' : ''}${j.file_count ? `<span class="small muted" title="Attached files">${j.file_count} file${j.file_count > 1 ? 's' : ''}</span>` : ''}</div></td><td>${H(usDate(j.start_date))}</td><td class="hide-sm">${H(j.job_type || '')}</td><td class="n">${j.amount == null ? '' : money(j.amount)}</td>
+  const row = j => `<tr><td><button type="button" class="linkbtn" data-sh="open" data-id="${H(j.id)}">${H(j.ticket || 'No ticket #')}</button>${j.needsDecision ? ' <span class="tag warn">Needs a decision</span>' : j.pending ? ' <span class="tag up">Not uploaded yet</span>' : ''}${(j.crew || []).length ? `<div class="small muted">+ ${H((j.crew_names || []).join(', '))}</div>` : ''}<div class="jtags">${ME.role === 'fts' && j.owner_id !== ME.id ? '<span class="tag">On crew</span>' : ''}${statusTag(j.status)}${j.invoice_summary && j.invoice_summary.number ? `<span class="small muted">${H(j.invoice_summary.number)}</span>` : ''}${j.file_count ? `<span class="small muted" title="Attached files">${j.file_count} file${j.file_count > 1 ? 's' : ''}</span>` : ''}</div></td><td>${H(usDate(j.start_date))}</td><td class="hide-sm">${H(j.job_type || '')}</td><td class="n">${j.amount == null ? '' : money(j.amount)}</td>
     <td class="small muted hide-sm">${H(new Date(j.updated_at).toLocaleDateString())} · ${H(j.updated_by_name || '')}</td>
     <td class="acts"><button type="button" class="btn sm" data-sh="open" data-id="${H(j.id)}">${j.can_edit ? 'Open' : 'View'}</button><button type="button" class="btn sm" data-sh="tpdf" data-id="${H(j.id)}" title="Field ticket PDF">Ticket PDF</button>${j.can_delete ? `<button type="button" class="btn sm danger ghost" data-sh="del" data-id="${H(j.id)}" aria-label="Delete workbook ${H(j.ticket || '')}">Delete</button>` : ''}</td></tr>`;
   const tree = grp(list, j => j.district).map(([d, a]) => `<details open class="g g1"><summary><b>${H(d)}</b><span>${a.length} workbook${a.length > 1 ? 's' : ''} · ${sumAmt(a)}</span></summary>
@@ -250,7 +255,7 @@ function jobsScreen(archive) {
     <div class="fld grow"><label for="df-q">Search</label><input id="df-q" data-df="q" value="${H(DF.q)}" placeholder="Ticket #, well, customer…" autocomplete="off"></div>
     <button type="button" class="btn sm ghost" data-sh="clearf">Clear filters</button>
   </div>
-  <div class="row" style="margin-bottom:14px">${archive ? '<span class="small muted">Approved workbooks. Open one to view, print or export it' + (['manager', 'admin'].includes(ME.role) ? ', reassign its people, or reopen it' : '') + '.</span>' : ''}${!archive && PERMS.canCreateJob(ME) ? `<button type="button" class="btn pri" data-sh="new">+ New workbook</button><button type="button" class="btn" data-sh="import">Import a backup</button>` : ''}<span class="small muted">Grouped by district › customer › well › tool hand.</span></div>
+  <div class="row" style="margin-bottom:14px">${archive ? '<span class="small muted">Approved workbooks — sent to billing, then invoiced. Open one to view, print or export it' + (['manager', 'admin'].includes(ME.role) ? ', reassign its people, or reopen it' : '') + '.</span>' : ''}${!archive && PERMS.canCreateJob(ME) ? `<button type="button" class="btn pri" data-sh="new">+ New workbook</button><button type="button" class="btn" data-sh="import">Import a backup</button>` : ''}<span class="small muted">Grouped by district › customer › well › tool hand.</span></div>
   ${list.length ? tree : `<div class="empty">${archive ? 'Nothing archived yet. Workbooks land here once a manager approves them.' : JOBS.length ? 'No workbooks match these filters.' : PERMS.canCreateJob(ME) ? 'No workbooks yet — start one with “New workbook”.' : 'No workbooks in your district yet.'}</div>`}`;
 }
 SCR.dash = () => jobsScreen(false);
@@ -298,9 +303,11 @@ SCR.account = () => `<div class="head"><div><h1>My account</h1><p>${H(ME.name)} 
 function userbar() {
   const el = $('#userbar'); if (MODE === 'server') syncChip(API.state());
   if (!ME) { el.innerHTML = ''; return; }
-  const waitN = JOBS.filter(j => j.status === 'submitted' && j.can_approve).length;
+  const waitN = JOBS.filter(j => j.status === 'submitted' && j.can_approve).length, billN = PERMS.isBilling(ME) ? JOBS.filter(j => j.status === 'billing').length : 0;
   el.innerHTML = `<button type="button" class="btn sm${SCREEN === 'dash' ? ' pri' : ''}" data-sh="go" data-to="dash">Dashboard${waitN ? ` <span class="badge" aria-label="${waitN} waiting for approval">${waitN}</span>` : ''}</button>
     <button type="button" class="btn sm${SCREEN === 'archive' ? ' pri' : ''}" data-sh="go" data-to="archive">Archive</button>
+    <button type="button" class="btn sm${SCREEN === 'tools' ? ' pri' : ''}" data-sh="go" data-to="tools">Tools</button>
+    ${PERMS.isBilling(ME) ? `<button type="button" class="btn sm${SCREEN === 'billing' ? ' pri' : ''}" data-sh="go" data-to="billing">Billing${billN ? ` <span class="badge" aria-label="${billN} waiting to invoice">${billN}</span>` : ''}</button>` : ''}
     ${PERMS.canSeeTeam(ME) || ME.role === 'admin' ? `<button type="button" class="btn sm${SCREEN === 'team' ? ' pri' : ''}" data-sh="go" data-to="team">Team</button>` : ''}
     <button type="button" class="btn sm ghost${SCREEN === 'account' ? ' pri' : ''}" data-sh="go" data-to="account" title="My account">${H(ME.name)} · ${H(roleName(ME.role))}</button>
     ${INSTALL_EV ? '<button type="button" class="btn sm" data-sh="install">Install app</button>' : ''}
@@ -329,7 +336,7 @@ function applyRO() {
   if (!RO) return;
   m.querySelectorAll('input,textarea,select').forEach(el => { if (el.id !== 'pscope' && !el.hasAttribute('data-keep')) el.disabled = true; });
   m.querySelectorAll('button').forEach(b => { if (!(RO_KEEP.has(b.dataset.act) || b.dataset.day || b.dataset.bha != null || b.dataset.sh)) b.disabled = true; });
-  if (!['submitted', 'approved'].includes(META && META.status)) m.querySelector('.tbar')?.insertAdjacentHTML('afterend', `<div class="banner">View only — you can open, print and export this workbook, but not change it.</div>`);
+  if (!['submitted', 'approved', 'billing', 'invoiced'].includes(META && META.status)) m.querySelector('.tbar')?.insertAdjacentHTML('afterend', `<div class="banner">View only — you can open, print and export this workbook, but not change it.</div>`);
 }
 /* assignment panel at the top of job setup */
 function assignPanel() {
@@ -348,7 +355,7 @@ function jobActions() {
   let h = '';
   if (!RO) h += `<button type="button" class="btn sm" data-sh="savenow" title="Save now (Ctrl+S). Changes also save automatically.">Save now</button>`;
   if (META.can_finalize) h += `<button type="button" class="btn sm fin" data-sh="finalize">Finalize</button>`;
-  if (META.can_approve) h += `<button type="button" class="btn sm ghost" data-sh="sendback" data-id="${H(META.id)}">Send back</button><button type="button" class="btn sm pri" data-sh="approve" data-id="${H(META.id)}">Approve &amp; archive</button>`;
+  if (META.can_approve) h += `<button type="button" class="btn sm ghost" data-sh="sendback" data-id="${H(META.id)}">Send back</button><button type="button" class="btn sm pri" data-sh="approve" data-id="${H(META.id)}">Approve &amp; send to billing</button>`;
   if (META.can_reopen) h += `<button type="button" class="btn sm ghost" data-sh="reopen">Reopen</button>`;
   return h ? `<div class="jact">${h}</div>` : '';
 }
@@ -357,6 +364,8 @@ function statusBanner() {
   const log = META.status_log || [], last = log[log.length - 1] || {}, when = e => e && e.at ? new Date(e.at).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   if (META.status === 'submitted') return `<div class="banner st-b sub"><b>Finalized${META.queued || META.pending ? ' on this device' : ''}</b> ${META.queued || META.pending ? '— it goes to the manager for approval as soon as this device is online.' : `by ${H(last.by_name || '')} ${H(when(last))} — waiting for a manager's approval.`} ${META.can_approve ? 'Review it, then approve or send it back.' : 'It can be changed again only if a manager sends it back.'}</div>`;
   if (META.status === 'returned') return `<div class="banner st-b ret"><b>Sent back by ${H(last.by_name || 'a manager')}</b> ${H(when(last))}: “${H(last.note || '')}” Make the changes, then click Finalize again.</div>`;
+  if (META.status === 'billing') { const ap = [...log].reverse().find(e => e.action === 'approve') || last; return `<div class="banner st-b bill"><b>Sent to billing</b> — approved by ${H(ap.by_name || '')} ${H(when(ap))}. ${META.can_invoice ? 'Review the invoice on the Invoice tab, then finalize it or return it to the manager.' : 'Billing is preparing the invoice.'}</div>`; }
+  if (META.status === 'invoiced') { const s = META.invoice_summary || {}; return `<div class="banner st-b inv"><b>Invoiced${s.number ? ' — ' + H(s.number) : ''}</b>${s.total != null ? ' · ' + money(s.total) : ''} ${H(when(last))}. Read-only.${META.can_reopen ? ' An admin can reopen it; that voids the invoice number.' : ''}</div>`; }
   if (META.status === 'approved') { const ap = [...log].reverse().find(e => e.action === 'approve') || last; return `<div class="banner st-b arc"><b>Archived</b> — approved by ${H(ap.by_name || '')} ${H(when(ap))}. Open to view, print or export${META.can_reassign ? '; you can change who is assigned, or reopen it to make changes' : ''}.</div>`; }
   return '';
 }
@@ -376,7 +385,7 @@ document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.s
 async function changeStatus(id, action, note) {
   if (META && META.id === id) { clearTimeout(timer); await flush(); }
   const r = await API.setStatus(id, action, note);
-  const msg = { finalize: r.queued ? 'Finalized on this device — it goes to the manager when you are back online' : 'Finalized — sent to the manager for approval', approve: 'Approved and moved to the archive', return: 'Sent back to the supervisor', reopen: 'Reopened — it is back in progress' }[action];
+  const msg = { finalize: r.queued ? 'Finalized on this device — it goes to the manager when you are back online' : 'Finalized — sent to the manager for approval', approve: 'Approved — sent to billing', return: 'Sent back to the supervisor', reopen: 'Reopened — it is back in progress', return_billing: 'Returned to the manager', invoice: 'Invoice finalized' }[action];
   toast(msg);
   if (SCREEN === 'job' && META && META.id === id) { if (action === 'approve') return go('dash'); return openJob(id, view); }
   return go(SCREEN === 'archive' ? 'archive' : 'dash');
@@ -428,8 +437,8 @@ function noticesPanel() {
   const mine = JOBS.filter(j => j.status === 'submitted' && !j.can_approve && (j.owner_id === ME.id || (j.crew || []).includes(ME.id)));
   const last = j => (j.status_log || [])[(j.status_log || []).length - 1] || {};
   let h = '';
-  if (wait.length) h += `<section class="notice nt-wait" aria-labelledby="nt-wait"><h2 id="nt-wait">Waiting for your approval <span class="count">${wait.length}</span></h2><ul class="nlist">${wait.map(j => `<li><div><b>${H(j.ticket || 'No ticket #')}</b> · ${H(j.customer || '')} · ${H(j.well || '')}<br><span class="small muted">Finalized by ${H(last(j).by_name || j.owner_name)} ${last(j).at ? H(new Date(last(j).at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : ''} · lead ${H(j.owner_name)}${j.amount != null ? ' · ' + money(j.amount) : ''}</span></div>
-    <div class="acts"><button type="button" class="btn sm" data-sh="open" data-id="${H(j.id)}">Review</button><button type="button" class="btn sm ghost" data-sh="sendback" data-id="${H(j.id)}">Send back</button><button type="button" class="btn sm pri" data-sh="approve" data-id="${H(j.id)}">Approve &amp; archive</button></div></li>`).join('')}</ul></section>`;
+  if (wait.length) h += `<section class="notice nt-wait" aria-labelledby="nt-wait"><h2 id="nt-wait">Waiting for your approval <span class="count">${wait.length}</span></h2><ul class="nlist">${wait.map(j => `<li><div><b>${H(j.ticket || 'No ticket #')}</b> · ${H(j.customer || '')} · ${H(j.well || '')}<br><span class="small muted">${last(j).action === 'return_billing' ? `<b>Returned by billing</b> (${H(last(j).by_name || '')}): “${H(last(j).note || '')}” · ` : ''}Finalized by ${H(([...(j.status_log || [])].reverse().find(e => e.action === 'finalize') || {}).by_name || j.owner_name)} ${last(j).at ? H(new Date(last(j).at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : ''} · lead ${H(j.owner_name)}${j.amount != null ? ' · ' + money(j.amount) : ''}</span></div>
+    <div class="acts"><button type="button" class="btn sm" data-sh="open" data-id="${H(j.id)}">Review</button><button type="button" class="btn sm ghost" data-sh="sendback" data-id="${H(j.id)}">Send back</button><button type="button" class="btn sm pri" data-sh="approve" data-id="${H(j.id)}">Approve &amp; send to billing</button></div></li>`).join('')}</ul></section>`;
   if (back.length) h += `<section class="notice nt-back" aria-labelledby="nt-back"><h2 id="nt-back">Sent back to you <span class="count">${back.length}</span></h2><ul class="nlist">${back.map(j => `<li><div><b>${H(j.ticket || 'No ticket #')}</b> · ${H(j.customer || '')} · ${H(j.well || '')}<br><span class="small">${H(last(j).by_name || 'Manager')}: “${H(last(j).note || '')}”</span></div><div class="acts"><button type="button" class="btn sm pri" data-sh="open" data-id="${H(j.id)}">Open</button></div></li>`).join('')}</ul></section>`;
   if (mine.length) h += `<p class="small muted" style="margin:0 0 14px">${mine.length} of your workbooks ${mine.length === 1 ? 'is' : 'are'} finalized and waiting for a manager's approval.</p>`;
   return h;
@@ -481,10 +490,10 @@ document.addEventListener('click', async e => {
   if (k === 'open') return openJob(id);
   if (k === 'sync') return syncPanel();
   if (k === 'savenow') { b.disabled = true; try { await saveNow(); } finally { b.disabled = false; } return; }
-  if (k === 'finalize') { const t = J.gi.ticket || 'this workbook'; return ask(`Finalize ${t}?`, `It goes to the district manager for approval. Once finalized, the supervisors can no longer change it unless a manager sends it back.${API.state && !API.state().online ? ' You are offline: it is finalized on this device and goes to the manager as soon as you are online.' : ''}`, 'Finalize', async () => { try { await changeStatus(META.id, 'finalize'); } catch (x) { toast(x.message); } }); }
-  if (k === 'approve') { const j = JOBS.find(x => x.id === id) || {}; return ask(`Approve ${j.ticket || (J && J.gi.ticket) || 'this workbook'}?`, 'It moves to the archive, read-only for everyone. A manager or admin can reopen it later if needed.', 'Approve & archive', async () => { try { await changeStatus(id, 'approve'); } catch (x) { toast(x.message); } }); }
+  if (k === 'finalize') { const t = J.gi.ticket || 'this workbook'; let out = 0; try { out = (await API.jobTools(META.id)).tools.filter(x => x.on_job_now).length; } catch (x) { } return ask(`Finalize ${t}?`, `${out ? `${out} tool${out > 1 ? 's are' : ' is'} still checked out to this job — check ${out > 1 ? 'them' : 'it'} in on the Tools tab first if the job is done. ` : ''}It goes to the district manager for approval. Once finalized, the supervisors can no longer change it unless a manager sends it back.${API.state && !API.state().online ? ' You are offline: it is finalized on this device and goes to the manager as soon as you are online.' : ''}`, 'Finalize', async () => { try { await changeStatus(META.id, 'finalize'); } catch (x) { toast(x.message); } }); }
+  if (k === 'approve') { const j = JOBS.find(x => x.id === id) || {}; return ask(`Approve ${j.ticket || (J && J.gi.ticket) || 'this workbook'}?`, 'It moves to the archive and goes to billing, where the invoice is prepared. It is read-only from here; a manager or admin can reopen it until it is invoiced.', 'Approve & send to billing', async () => { try { await changeStatus(id, 'approve'); } catch (x) { toast(x.message); } }); }
   if (k === 'sendback') return sendBackDialog(id);
-  if (k === 'reopen') return ask('Reopen this workbook?', 'It leaves the archive and goes back to in progress, so the crew can change it and finalize it again.', 'Reopen', async () => { try { await changeStatus(META.id, 'reopen'); } catch (x) { toast(x.message); } });
+  if (k === 'reopen') return ask('Reopen this workbook?', 'It leaves the archive and goes back to in progress, so the crew can change it and finalize it again.' + (META.status === 'invoiced' ? ` Invoice ${(META.invoice_summary || {}).number || ''} is voided; a new number is given when it is invoiced again.` : META.status === 'billing' ? ' Billing’s draft invoice is kept.' : ''), 'Reopen', async () => { try { await changeStatus(META.id, 'reopen'); } catch (x) { toast(x.message); } });
   if (k === 'fileup') return $('#fileinput')?.click();
   if (k === 'fileget') { const f = (FILES || []).find(x => String(x.id) === id); if (!f) return; try { b.disabled = true; const blob = await API.getFile(META.id, f); await save(f.name, new Uint8Array(await blob.arrayBuffer()), 'Downloaded ' + f.name); } catch (x) { toast(x.message); } finally { b.disabled = false; } return; }
   if (k === 'filedel') { const f = (FILES || []).find(x => String(x.id) === id); if (!f) return; return ask(`Remove ${f.name}?`, 'It is removed from this workbook for everyone.', 'Remove file', async () => { try { await API.deleteFile(META.id, f.id); toast('File removed'); loadFiles(); } catch (x) { toast(x.message); } }); }
@@ -514,13 +523,13 @@ document.addEventListener('submit', async e => {
   const f = e.target; e.preventDefault();
   if (f.id === 'loginform') {
     const err = $('#lg-err'); err.textContent = '';
-    try { const r = await API.login($('#lg-u').value, $('#lg-p').value); ME = r.user; SETTINGS = r.settings; if (ME.must_change) { SCREEN = 'account'; render(); return; } go('dash'); }
+    try { const r = await API.login($('#lg-u').value, $('#lg-p').value); ME = r.user; SETTINGS = r.settings; if (ME.must_change) { SCREEN = 'account'; render(); return; } go(ME.role === 'billing' ? 'billing' : 'dash'); }
     catch (x) { err.textContent = x.message; }
   }
   if (f.id === 'pwform') {
     const err = $('#pw-err'); err.textContent = '';
     if ($('#pw-new').value !== $('#pw-new2').value) { err.textContent = 'The new passwords do not match.'; return; }
-    try { const r = await API.changePassword($('#pw-cur').value, $('#pw-new').value); ME = r.user; toast('Password changed'); go('dash'); } catch (x) { err.textContent = x.message; }
+    try { const r = await API.changePassword($('#pw-cur').value, $('#pw-new').value); ME = r.user; toast('Password changed'); go(ME.role === 'billing' ? 'billing' : 'dash'); } catch (x) { err.textContent = x.message; }
   }
   if (f.id === 'adduser') {
     try { const u = await API.addUser({ name: $('#au-name').value, username: $('#au-user').value, role: $('#au-role').value, district: $('#au-dist').value, password: $('#au-pw').value });
@@ -564,7 +573,7 @@ $('#importfile').addEventListener('change', async e => { const f = e.target.file
 async function boot() {
   status('');
   try { BRAND = await API.brand(); } catch (e) { }
-  try { const r = await API.me(); ME = r.user; SETTINGS = r.settings; if (r.offline) toast('Working offline — changes are saved on this device and upload when you are back online.'); if (ME.must_change && !r.offline) { SCREEN = 'account'; render(); return; } await go('dash'); }
+  try { const r = await API.me(); ME = r.user; SETTINGS = r.settings; if (r.offline) toast('Working offline — changes are saved on this device and upload when you are back online.'); if (ME.must_change && !r.offline) { SCREEN = 'account'; render(); return; } await go(ME.role === 'billing' && !r.offline ? 'billing' : 'dash'); }
   catch (e) { SCREEN = 'login'; render(); }
 }
 /* ----- installing as an app ----- */

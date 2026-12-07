@@ -5,7 +5,7 @@ R = os.path.dirname(os.path.abspath(__file__)); S = os.path.join(R, 'src'); ROOT
 rd = lambda *p: open(os.path.join(*p), encoding='utf-8').read()
 def assemble(mode):
     h = rd(S, 'src.html')
-    parts = {'/*PERMS*/': rd(ROOT, 'shared', 'perms.js'), '/*CALC*/': rd(ROOT, 'shared', 'calc.js'), '/*SHELL*/': rd(S, 'offline.js') + '\n' + rd(S, 'shell.js'),
+    parts = {'/*PERMS*/': rd(ROOT, 'shared', 'perms.js'), '/*CALC*/': rd(ROOT, 'shared', 'calc.js'), '/*OPS*/': rd(ROOT, 'shared', 'ops.js'), '/*SHELL*/': rd(S, 'offline.js') + '\n' + rd(S, 'shell.js') + '\n' + rd(S, 'opsui.js'),
              '/*TICKET*/': rd(S, 'ticket.js'), '/*OUTPUT*/': rd(S, 'output.js') + '\n' + rd(S, 'xlsxout.js'),
              '/*BHA*/': rd(S, 'bha.js').replace('/*TOOLS*/', rd(S, 'tools.json').strip()), '/*TC*/': rd(S, 'tc.json').strip()}
     for k, v in parts.items():
