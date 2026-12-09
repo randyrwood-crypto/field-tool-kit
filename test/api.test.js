@@ -191,6 +191,14 @@ const { createApp, migrate } = require('../server/app');
   r = await bill.put(`/api/jobs/${tj1.id}/invoice`).set(H).send({ invoice: inv }); ok(r.status === 200 && r.body.invoice.lines.length === 4, 'billing edits the draft');
   ok((await managerK.post(`/api/jobs/${tj1.id}/status`).set(H).send({ action: 'invoice' })).status === 403, 'managers cannot finalize invoices');
   r = await bill.post(`/api/jobs/${tj1.id}/status`).set(H).send({ action: 'invoice' }); ok(r.status === 200 && r.body.status === 'invoiced' && r.body.invoice_summary.number === 'INV-5001', 'billing finalizes the invoice: numbered, workbook marked invoiced');
+  ok(r.body.archived === true, 'an invoiced workbook goes to the archive by itself');
+  ok((await ftsAa.post(`/api/jobs/${tj1.id}/archive`).set(H).send({ archived: false })).status === 403, 'supervisors cannot move workbooks in or out of the archive');
+  r = await bill.post(`/api/jobs/${tj1.id}/archive`).set(H).send({ archived: false }); ok(r.status === 200 && r.body.archived === false && r.body.status === 'invoiced', 'billing brings an invoiced workbook back to the dashboard (still invoiced)');
+  ok((await managerK.get('/api/jobs')).body.find(j => j.id === tj1.id).archived === false, 'it shows as not archived in the list');
+  r = await managerK.post(`/api/jobs/${tj1.id}/archive`).set(H).send({ archived: true }); ok(r.status === 200 && r.body.archived === true, 'a manager re-archives it');
+  const tjA = (await ftsAa.post('/api/jobs').set(H).send(job('Archive by hand'))).body;
+  r = await managerK.post(`/api/jobs/${tjA.id}/archive`).set(H).send({ archived: true }); ok(r.status === 200 && r.body.archived && r.body.can_archive, 'a manager archives an unbilled workbook by hand');
+  await managerK.post(`/api/jobs/${tjA.id}/archive`).set(H).send({ archived: false }); await admin.delete('/api/jobs/' + tjA.id).set(H);
   ok((await bill.put(`/api/jobs/${tj1.id}/invoice`).set(H).send({ invoice: inv })).status === 403, 'a finalized invoice is locked');
   ok((await managerK.post(`/api/jobs/${tj1.id}/status`).set(H).send({ action: 'reopen' })).status === 403, 'managers cannot reopen an invoiced workbook');
   // billing returns a workbook to the manager

@@ -34,6 +34,7 @@ const SCHEMA = [
   `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS status_log JSONB NOT NULL DEFAULT '[]'`,
   `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS work JSONB NOT NULL DEFAULT '{}'`,
   `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS invoice JSONB NOT NULL DEFAULT '{}'`,
+  `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS archived BOOLEAN NOT NULL DEFAULT false`,
   `CREATE TABLE IF NOT EXISTS tools (
      id SERIAL PRIMARY KEY, serial TEXT NOT NULL, catalog_id TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, category TEXT NOT NULL DEFAULT '', district TEXT NOT NULL DEFAULT '',
      status TEXT NOT NULL DEFAULT 'available', job_id TEXT, od TEXT NOT NULL DEFAULT '', id_size TEXT NOT NULL DEFAULT '', conn TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
@@ -54,6 +55,10 @@ const LOGO_RE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/;
 async function migrate(pool, log = console) {
   for (const s of SCHEMA) await pool.query(s);
   await pool.query(`UPDATE jobs SET status = 'billing' WHERE status = 'approved'`);   // approval now hands the workbook to billing
+  if (!(await pool.query(`SELECT key FROM settings WHERE key = 'm_archived'`)).rows.length) {   // one time: invoiced workbooks start in the archive
+    await pool.query(`UPDATE jobs SET archived = true WHERE status = 'invoiced'`);
+    await pool.query(`INSERT INTO settings (key, value) VALUES ('m_archived', $1)`, [JSON.stringify(true)]);
+  }
   /* one time: workbooks saved before days were credited per person get credited to the people on them now */
   const old = (await pool.query(`SELECT id, owner_id, crew, data, work FROM jobs`)).rows.filter(r => !r.work || !Object.keys(typeof r.work === 'string' ? JSON.parse(r.work) : r.work).length);
   for (const r of old) {
@@ -220,11 +225,11 @@ function createApp(pool, opts = {}) {
   const jobOut = (row, u, names, files) => ({ work_summary: row.work !== undefined ? workSummary(row, names) : undefined, status: row.status || 'active', status_log: jsonCol(row.status_log).map(e => ({ ...e, by_name: names[e.by] || '' })), file_count: files ? (files[row.id] || 0) : undefined,
     can_finalize: P.canFinalize(u, row), can_approve: P.canApprove(u, row), can_invoice: P.canInvoice(u, row), can_move_tools: P.canMoveTools(u, row), invoice_summary: invSummary(row), can_reopen: P.canReopen(u, row), can_reassign: P.canReassign(u, row), can_attach: P.canAttach(u, row), id: row.id, owner_id: row.owner_id, owner_name: names[row.owner_id] || 'Unassigned', crew: crewOf(row), crew_names: crewOf(row).map(id => names[id] || 'Removed account'), can_set_crew: P.canSetCrew(u, { ...row, crew: crewOf(row) }), district: row.district, customer: row.customer, well: row.well, ticket: row.ticket,
     start_date: row.start_date, job_type: row.job_type, amount: row.amount == null ? null : Number(row.amount), version: row.version, updated_at: row.updated_at, updated_by_name: names[row.updated_by] || '',
-    can_edit: P.canEditJob(u, row), can_delete: P.canDeleteJob(u, row) });
+    can_edit: P.canEditJob(u, row), can_delete: P.canDeleteJob(u, row), archived: !!row.archived, can_archive: P.canArchive(u, row) });
   const summaryCols = (data, district) => { const s = C.jobSummary(data); return [s.customer, s.well, s.ticket, s.start, s.jobType, s.amount, district]; };
 
   app.get('/api/jobs', auth, wrap(async (req, res) => {
-    const rows = (await q(`SELECT id, owner_id, district, customer, well, ticket, start_date, job_type, amount, version, updated_at, updated_by, crew, status, status_log, invoice FROM jobs ORDER BY updated_at DESC`)).rows.map(r => ({ ...r, crew: crewOf(r) })).filter(r => P.canViewJob(req.user, r));
+    const rows = (await q(`SELECT id, owner_id, district, customer, well, ticket, start_date, job_type, amount, version, updated_at, updated_by, crew, status, status_log, invoice, archived FROM jobs ORDER BY updated_at DESC`)).rows.map(r => ({ ...r, crew: crewOf(r) })).filter(r => P.canViewJob(req.user, r));
     const names = await nameOf();
     const files = Object.fromEntries((await q(`SELECT job_id, COUNT(*) AS n FROM attachments GROUP BY job_id`)).rows.map(x => [x.job_id, Number(x.n)]));
     res.json(rows.map(r => jobOut(r, req.user, names, files)));
@@ -333,7 +338,17 @@ function createApp(pool, opts = {}) {
     }
     if (action === 'reopen' && cur.status === 'invoiced') invoice = { ...invoice, number: '', finalized_at: null, finalized_by: null, sync: { status: 'void', voided: invoice.number, at: new Date().toISOString() } };
     const log = [...jsonCol(cur.status_log), { action, status: rule[1], by: req.user.id, at: new Date().toISOString(), note: action === 'invoice' ? `Invoice ${invoice.number}` : note }].slice(-50);
-    const r = await q(`UPDATE jobs SET status = $1, status_log = $2, invoice = $5, version = version + 1, updated_at = now(), updated_by = $3 WHERE id = $4 RETURNING *`, [rule[1], JSON.stringify(log), req.user.id, cur.id, JSON.stringify(invoice)]);
+    const archived = action === 'invoice' ? true : action === 'reopen' ? false : !!cur.archived;   // billed → archive; reopened → back on the dashboard
+    const r = await q(`UPDATE jobs SET archived = ${archived ? 'true' : 'false'}, status = $1, status_log = $2, invoice = $5, version = version + 1, updated_at = now(), updated_by = $3 WHERE id = $4 RETURNING *`, [rule[1], JSON.stringify(log), req.user.id, cur.id, JSON.stringify(invoice)]);
+    res.json(await fullOut({ ...r.rows[0], crew: crewOf(r.rows[0]) }, req.user));
+  }));
+  /* managers, billing and admins: move a workbook into the archive, or back to the dashboard */
+  app.post('/api/jobs/:id/archive', auth, wrap(async (req, res) => {
+    const cur = await loadJob(req, res); if (!cur) return;
+    if (!P.canArchive(req.user, cur)) return err(res, 403, 'Only a manager of this district, billing or an admin can archive workbooks.');
+    const on = !!req.body.archived;
+    const log = [...jsonCol(cur.status_log), { action: on ? 'archive' : 'unarchive', status: cur.status || 'active', by: req.user.id, at: new Date().toISOString(), note: '' }].slice(-50);
+    const r = await q(`UPDATE jobs SET archived = ${on ? 'true' : 'false'}, status_log = $1, updated_at = now(), updated_by = $2 WHERE id = $3 RETURNING *`, [JSON.stringify(log), req.user.id, cur.id]);
     res.json(await fullOut({ ...r.rows[0], crew: crewOf(r.rows[0]) }, req.user));
   }));
   /* managers and admins: change the lead and crew at any time, including archived workbooks */

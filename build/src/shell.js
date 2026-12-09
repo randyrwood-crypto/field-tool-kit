@@ -3,7 +3,7 @@ const MODE = window.YJ_MODE || 'demo';              // 'server' on the deployed 
 let BRAND = { name: '', logo: '' }, SETTINGS = { company: { remit: [], disclaimer: '' }, districts: [] }, ME = null, USERS = [], JOBS = [], META = null, SCREEN = 'login', RO = false;
 let jobs = {}, J = null, db = null, dl = null, view = 'setup', ui = { day: 0, bha: 0 };
 const dirty = new Set(); let writing = false, timer = null;
-const DF = { fts: '', district: '', customer: '', from: '', to: '', q: '' };
+const DF = { fts: '', district: '', customer: '', from: '', to: '', year: '', month: '', q: '' };
 function status(t) { $('#status').textContent = t; }
 function toast(t) { const el = $('#toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', 3600); }
 const roleName = r => (PERMS.ROLE_NAMES[r] || r).replace(/ \(.*/, '');
@@ -27,7 +27,7 @@ const HttpApi = {
 
 /* ----- API: demo, kept in this browser, same rules as the server ----- */
 const DemoApi = (() => {
-  const KEY = 'ftk-demo-v8', SKEY = 'ftk-demo-session';
+  const KEY = 'ftk-demo-v9', SKEY = 'ftk-demo-session';
   const fail = (status, message) => { throw { status, message }; };
   const hash = async s => { try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('yj:' + s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (e) { return 'p:' + s; } };
   let st = null, uid = null;
@@ -56,8 +56,14 @@ const DemoApi = (() => {
     st.jobs[d.id].status = 'submitted'; st.jobs[d.id].status_log = [{ action: 'finalize', status: 'submitted', by: 5, at: new Date(Date.now() - 36e5).toISOString(), note: '' }];
     const e = sampleJob(); delete e.sample; Object.assign(e.gi, { customer: 'Pinewood Energy Partners', lease: 'Smith Lease', well: '1H', ticket: '25-1102', start: '2025-10-06', end: '2025-10-09', daySup: 'C. Ortiz' }); put(e, 6, 'East Texas');
     st.jobs[e.id].status = 'billing'; st.jobs[e.id].status_log = [{ action: 'finalize', status: 'submitted', by: 6, at: '2025-10-09T20:00:00Z', note: '' }, { action: 'approve', status: 'billing', by: 2, at: '2025-10-10T15:00:00Z', note: '' }];
+    /* finished, invoiced jobs already in the archive */
+    const inv = [['Pinewood Energy Partners', 'Smith Lease', '2H', '25-0874', '2025-08-11', '2025-08-14', 5, 'East Texas'], ['Cypress Creek Resources (sample)', 'Bell Ranch', '3H', '25-0951', '2025-09-02', '2025-09-05', 6, 'East Texas'],
+      ['Pinewood Energy Partners', 'Smith Lease', '4H', '25-0990', '2025-09-22', '2025-09-24', 5, 'East Texas'], ['Mesa Verde Operating (sample)', 'Hagan Unit', '12', '26-0215', '2026-03-09', '2026-03-12', 8, 'West Texas']].map(([customer, lease, well, ticket, start, end, owner, dist]) => {
+      const x = sampleJob(); delete x.sample; Object.assign(x.gi, { customer, lease, well, ticket, start, end }); put(x, owner, dist);
+      st.jobs[x.id].status = 'invoiced'; st.jobs[x.id].status_log = [{ action: 'finalize', status: 'submitted', by: owner, at: end + 'T20:00:00Z', note: '' }, { action: 'approve', status: 'billing', by: dist === 'East Texas' ? 2 : 7, at: end + 'T22:00:00Z', note: '' }, { action: 'invoice', status: 'invoiced', by: 9, at: end + 'T23:00:00Z', note: '' }];
+      return x.id; });
     Object.values(st.jobs).forEach(r => credit(r, r.data));
-    demoSeedOps(st, { east: a.id, west: c.id, billing: e.id });
+    demoSeedOps(st, { east: a.id, west: c.id, billing: e.id, invoiced: inv });
     persist();
   }
   const uid0 = () => 'j' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -71,7 +77,7 @@ const DemoApi = (() => {
   const pub = u => ({ id: u.id, username: u.username, name: u.name, role: u.role, district: u.district, must_change: !!u.must_change });
   const need = () => { const u = me(); if (!u) fail(401, 'Please sign in.'); return u; };
   const names = id => { const u = st.users.find(x => x.id === id); return u ? u.name + (u.active ? '' : ' (removed)') : 'Unassigned'; };
-  const out = (r, u) => { const s = jobSummary(r.data); r.crew = r.crew || []; return { id: r.id, owner_id: r.owner_id, owner_name: names(r.owner_id), crew: r.crew.slice(), crew_names: r.crew.map(names), can_set_crew: PERMS.canSetCrew(u, r), district: r.district, customer: s.customer, well: s.well, ticket: s.ticket, start_date: s.start, job_type: s.jobType, amount: s.amount, version: r.version, updated_at: r.updated_at, updated_by_name: names(r.updated_by), can_edit: PERMS.canEditJob(u, r), can_delete: PERMS.canDeleteJob(u, r), work_summary: workSum(r), status: r.status || 'active', status_log: (r.status_log || []).map(e => ({ ...e, by_name: names(e.by) })), file_count: ((st.files || {})[r.id] || []).length, can_finalize: PERMS.canFinalize(u, r), can_approve: PERMS.canApprove(u, r), can_reopen: PERMS.canReopen(u, r), can_reassign: PERMS.canReassign(u, r), can_attach: PERMS.canAttach(u, r), can_invoice: PERMS.canInvoice(u, r), can_move_tools: PERMS.canMoveTools(u, r), invoice_summary: demoInvSummary(r) }; };
+  const out = (r, u) => { const s = jobSummary(r.data); r.crew = r.crew || []; return { id: r.id, owner_id: r.owner_id, owner_name: names(r.owner_id), crew: r.crew.slice(), crew_names: r.crew.map(names), can_set_crew: PERMS.canSetCrew(u, r), district: r.district, customer: s.customer, well: s.well, ticket: s.ticket, start_date: s.start, job_type: s.jobType, amount: s.amount, version: r.version, updated_at: r.updated_at, updated_by_name: names(r.updated_by), can_edit: PERMS.canEditJob(u, r), can_delete: PERMS.canDeleteJob(u, r), work_summary: workSum(r), status: r.status || 'active', status_log: (r.status_log || []).map(e => ({ ...e, by_name: names(e.by) })), file_count: ((st.files || {})[r.id] || []).length, can_finalize: PERMS.canFinalize(u, r), can_approve: PERMS.canApprove(u, r), can_reopen: PERMS.canReopen(u, r), can_reassign: PERMS.canReassign(u, r), can_attach: PERMS.canAttach(u, r), can_invoice: PERMS.canInvoice(u, r), can_move_tools: PERMS.canMoveTools(u, r), invoice_summary: demoInvSummary(r), archived: !!r.archived, can_archive: PERMS.canArchive(u, r) }; };
   const clone = x => JSON.parse(JSON.stringify(x));
   const credit = (r, data) => { const t = new Date(); t.setDate(t.getDate() + 1); r.work = creditWork(r.work || {}, jobDates(data, t.toISOString().slice(0, 10)), [r.owner_id, ...(r.crew || [])]); };
   const workSum = r => { const n = {}; Object.values(r.work || {}).forEach(ids => ids.forEach(id => { n[id] = (n[id] || 0) + 1; })); return Object.entries(n).map(([id, days]) => ({ id: Number(id), name: names(Number(id)), days })).sort((a, b) => b.days - a.days); };
@@ -119,7 +125,7 @@ const DemoApi = (() => {
       const rules = { finalize: ['canFinalize', 'submitted'], approve: ['canApprove', 'billing'], return: ['canApprove', 'returned'], reopen: ['canReopen', 'active'], return_billing: ['canInvoice', 'submitted'], invoice: ['canInvoice', 'invoiced'] }, rule = rules[action];
       if (!rule || !PERMS[rule[0]](u, r)) fail(403, 'You cannot do that with this workbook right now.'); if (action === 'return' && !String(note || '').trim()) fail(400, 'Say what needs fixing so the supervisor knows.');
       if (action === 'return_billing' && !String(note || '').trim()) fail(400, 'Say what the manager needs to fix.');
-      const prev = r.status; demoInvoiceStep(st, r, action, u, prev); if (action === 'invoice') note = 'Invoice ' + r.invoice.number;
+      const prev = r.status; demoInvoiceStep(st, r, action, u, prev); if (action === 'invoice') r.archived = true; if (action === 'reopen') r.archived = false; if (action === 'invoice') note = 'Invoice ' + r.invoice.number;
       r.status = rule[1]; r.status_log = [...(r.status_log || []), { action, status: rule[1], by: u.id, at: new Date().toISOString(), note: String(note || '').trim() }]; r.version++; r.updated_at = new Date().toISOString(); r.updated_by = u.id; persist(); return { ...out(r, u), data: clone(r.data) }; },
     async assignJob(id, b) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); if (!PERMS.canReassign(u, r)) fail(403, 'Only a manager of this district or an admin can reassign this workbook.');
       const a = assign(u, { owner_id: b.owner_id ?? r.owner_id, crew: Array.isArray(b.crew) ? b.crew : r.crew, district: b.district }, r); Object.assign(r, { owner_id: a.ownerId, crew: a.crew, district: a.district, version: r.version + 1, updated_at: new Date().toISOString(), updated_by: u.id }); r.data.gi.district = a.district; persist(); return { ...out(r, u), data: clone(r.data) }; },
@@ -222,14 +228,16 @@ SCR.login = () => `<div class="login"><div class="loginbox">
   ${MODE === 'demo' ? `<div class="demo"><b>Demo accounts</b> — every password is <code>demo1234</code>. Data stays in this browser.<div class="demolist">${[['admin', 'Admin'], ['mgr.east', 'Manager · East Texas'], ['disp.east', 'Dispatcher · East Texas'], ['sales.east', 'Sales · East Texas'], ['fts.wells', 'FTS · East Texas'], ['fts.carter', 'FTS · West Texas'], ['mgr.west', 'Manager · West Texas'], ['bill.office', 'Billing']].map(([u, l]) => `<button type="button" class="chip" data-sh="demo-login" data-u="${u}">${u}<small>${l}</small></button>`).join('')}</div><button type="button" class="btn sm ghost" data-sh="demo-reset">Reset demo data</button></div>` : ''}
 </div></div>`;
 
-function visibleJobs() {
+const jobDay = j => j.start_date || String(j.updated_at || '').slice(0, 10);   // archive filters go by the job start date
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function visibleJobs(archive) {
   const q = DF.q.trim().toLowerCase();
-  return JOBS.filter(j => (!DF.fts || String(j.owner_id) === DF.fts || (j.crew || []).map(String).includes(DF.fts)) && (!DF.district || PERMS.same(j.district, DF.district)) && (!DF.customer || j.customer === DF.customer)
-    && (!DF.from || (j.start_date || '') >= DF.from) && (!DF.to || (j.start_date || '') <= DF.to)
+  return JOBS.filter(j => !!j.archived === !!archive).filter(j => (!DF.fts || String(j.owner_id) === DF.fts || (j.crew || []).map(String).includes(DF.fts)) && (!DF.district || PERMS.same(j.district, DF.district)) && (!DF.customer || j.customer === DF.customer)
+    && (archive ? (!DF.year || jobDay(j).startsWith(DF.year)) && (!DF.month || jobDay(j).slice(5, 7) === DF.month) : (!DF.from || (j.start_date || '') >= DF.from) && (!DF.to || (j.start_date || '') <= DF.to))
     && (!q || [j.customer, j.well, j.ticket, j.owner_name, j.job_type, j.district].join(' ').toLowerCase().includes(q)));
 }
 function jobsScreen(archive) {
-  const list = visibleJobs().filter(j => archive === PERMS.isArchived(j)), uniq = (a, f) => [...new Set(a.map(f).filter(Boolean))].sort((x, y) => x.localeCompare(y));
+  const list = visibleJobs(archive), pool = JOBS.filter(j => !!j.archived === archive), uniq = (a, f) => [...new Set(a.map(f).filter(Boolean))].sort((x, y) => x.localeCompare(y));
   const total = list.reduce((s, j) => s + (j.amount || 0), 0), month = today().slice(0, 7);
   const fts = [...new Map(JOBS.flatMap(j => [[String(j.owner_id), j.owner_name], ...(j.crew || []).map((id, i) => [String(id), (j.crew_names || [])[i] || ''])]).filter(x => x[1])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const districtLocked = ME.role !== 'admin';
@@ -238,25 +246,28 @@ function jobsScreen(archive) {
   const sumAmt = a => money(a.reduce((s, j) => s + (j.amount || 0), 0));
   const row = j => `<tr><td><button type="button" class="linkbtn" data-sh="open" data-id="${H(j.id)}">${H(j.ticket || 'No ticket #')}</button>${j.needsDecision ? ' <span class="tag warn">Needs a decision</span>' : j.pending ? ' <span class="tag up">Not uploaded yet</span>' : ''}${(j.crew || []).length ? `<div class="small muted">+ ${H((j.crew_names || []).join(', '))}</div>` : ''}<div class="jtags">${ME.role === 'fts' && j.owner_id !== ME.id ? '<span class="tag">On crew</span>' : ''}${statusTag(j.status)}${j.invoice_summary && j.invoice_summary.number ? `<span class="small muted">${H(j.invoice_summary.number)}</span>` : ''}${j.file_count ? `<span class="small muted" title="Attached files">${j.file_count} file${j.file_count > 1 ? 's' : ''}</span>` : ''}</div></td><td>${H(usDate(j.start_date))}</td><td class="hide-sm">${H(j.job_type || '')}</td><td class="n">${j.amount == null ? '' : money(j.amount)}</td>
     <td class="small muted hide-sm">${H(new Date(j.updated_at).toLocaleDateString())} · ${H(j.updated_by_name || '')}</td>
-    <td class="acts"><button type="button" class="btn sm" data-sh="open" data-id="${H(j.id)}">${j.can_edit ? 'Open' : 'View'}</button><button type="button" class="btn sm" data-sh="tpdf" data-id="${H(j.id)}" title="Field ticket PDF">Ticket PDF</button>${j.can_delete ? `<button type="button" class="btn sm danger ghost" data-sh="del" data-id="${H(j.id)}" aria-label="Delete workbook ${H(j.ticket || '')}">Delete</button>` : ''}</td></tr>`;
+    <td class="acts"><button type="button" class="btn sm" data-sh="open" data-id="${H(j.id)}">${j.can_edit ? 'Open' : 'View'}</button><button type="button" class="btn sm" data-sh="tpdf" data-id="${H(j.id)}" title="Field ticket PDF">Ticket PDF</button>${j.can_archive ? `<button type="button" class="btn sm ghost" data-sh="arch" data-id="${H(j.id)}" data-on="${j.archived ? '' : '1'}">${j.archived ? 'Back to dashboard' : 'Archive'}</button>` : ''}${j.can_delete ? `<button type="button" class="btn sm danger ghost" data-sh="del" data-id="${H(j.id)}" aria-label="Delete workbook ${H(j.ticket || '')}">Delete</button>` : ''}</td></tr>`;
   const tree = grp(list, j => j.district).map(([d, a]) => `<details open class="g g1"><summary><b>${H(d)}</b><span>${a.length} workbook${a.length > 1 ? 's' : ''} · ${sumAmt(a)}</span></summary>
     ${grp(a, j => j.customer).map(([c, b]) => `<details open class="g g2"><summary><b>${H(c)}</b><span>${b.length} · ${sumAmt(b)}</span></summary>
       ${grp(b, j => j.well).map(([w, cc]) => `<details open class="g g3"><summary><b>${H(w)}</b><span>${cc.length}</span></summary>
         ${grp(cc, j => j.owner_name).map(([o, dd]) => `<div class="g4"><div class="g4h">Lead tool hand: <b>${H(o)}</b></div><div class="scroll"><table class="grid dash jobs"><thead><tr><th>Ticket #</th><th>Start</th><th class="hide-sm">Job type</th><th class="n">Amount due</th><th class="hide-sm">Last saved</th><th></th></tr></thead><tbody>${dd.map(row).join('')}</tbody></table></div></div>`).join('')}
       </details>`).join('')}</details>`).join('')}</details>`).join('');
-  return `${archive ? '' : noticesPanel() + utilPanel()}<div class="head"><div><h1>${archive ? 'Archive' : 'Workbooks'}</h1><p>${H(ME.name)} · ${H(roleName(ME.role))}${ME.district && ME.role !== 'admin' ? ' · ' + H(ME.district) + ' district' : ''}${['dispatcher', 'sales'].includes(ME.role) ? ' · view and print' : ''}</p></div>
+  return `${archive ? '' : noticesPanel() + utilPanel()}<div class="head"><div><h1>${archive ? 'Archive' : 'Workbooks'}</h1><p>${H(ME.name)} · ${H(roleName(ME.role))}${ME.district && ME.role !== 'admin' ? ' · ' + H(ME.district) + ' district' : ''}${['dispatcher', 'sales'].includes(ME.role) ? ' · view and export' : ''}</p></div>
     <div class="tiles"><div class="tile"><span>Workbooks</span><b>${list.length}</b></div><div class="tile"><span>Started this month</span><b>${list.filter(j => (j.start_date || '').startsWith(month)).length}</b></div><div class="tile"><span>Customers</span><b>${uniq(list, j => j.customer).length}</b></div><div class="tile k"><span>Ticket value</span><b>${money(total)}</b></div></div></div>
   <div class="panel filters">
     ${ME.role === 'fts' ? '' : `<div class="fld"><label for="df-fts">FTS name</label><select id="df-fts" data-df="fts">${opt('', 'All tool hands', DF.fts)}${fts.map(([id, n]) => opt(id, n, DF.fts)).join('')}</select></div>`}
     <div class="fld"><label for="df-district">District</label><select id="df-district" data-df="district"${districtLocked ? ' disabled' : ''}>${districtLocked ? opt(ME.district, ME.district, ME.district) : opt('', 'All districts', DF.district) + uniq(JOBS, j => j.district).map(d => opt(d, d, DF.district)).join('')}</select></div>
-    <div class="fld"><label for="df-customer">Customer</label><select id="df-customer" data-df="customer">${opt('', 'All customers', DF.customer)}${uniq(JOBS, j => j.customer).map(c => opt(c, c, DF.customer)).join('')}</select></div>
-    <div class="fld"><label for="df-from">From date</label><input id="df-from" type="date" data-df="from" value="${H(DF.from)}"></div>
-    <div class="fld"><label for="df-to">To date</label><input id="df-to" type="date" data-df="to" value="${H(DF.to)}"></div>
+    ${archive ? (() => { const years = uniq(pool, j => jobDay(j).slice(0, 4)).reverse(), months = DF.year ? uniq(pool.filter(j => jobDay(j).startsWith(DF.year)), j => jobDay(j).slice(5, 7)) : [];
+      return `<div class="fld"><label for="df-year">Year</label><select id="df-year" data-df="year">${opt('', 'All years', DF.year)}${years.map(y => opt(y, y, DF.year)).join('')}</select></div>
+    <div class="fld"><label for="df-month">Month</label><select id="df-month" data-df="month"${DF.year ? '' : ' disabled title="Pick a year first"'}>${opt('', DF.year ? 'All months' : 'Pick a year first', DF.month)}${months.map(m => opt(m, MONTHS[+m - 1], DF.month)).join('')}</select></div>`; })() : ''}
+    <div class="fld"><label for="df-customer">Customer</label><select id="df-customer" data-df="customer">${opt('', 'All customers', DF.customer)}${uniq(pool, j => j.customer).map(c => opt(c, c, DF.customer)).join('')}</select></div>
+    ${archive ? '' : `<div class="fld"><label for="df-from">From date</label><input id="df-from" type="date" data-df="from" value="${H(DF.from)}"></div>
+    <div class="fld"><label for="df-to">To date</label><input id="df-to" type="date" data-df="to" value="${H(DF.to)}"></div>`}
     <div class="fld grow"><label for="df-q">Search</label><input id="df-q" data-df="q" value="${H(DF.q)}" placeholder="Ticket #, well, customer…" autocomplete="off"></div>
     <button type="button" class="btn sm ghost" data-sh="clearf">Clear filters</button>
   </div>
-  <div class="row" style="margin-bottom:14px">${archive ? '<span class="small muted">Approved workbooks — sent to billing, then invoiced. Open one to view, print or export it' + (['manager', 'admin'].includes(ME.role) ? ', reassign its people, or reopen it' : '') + '.</span>' : ''}${!archive && PERMS.canCreateJob(ME) ? `<button type="button" class="btn pri" data-sh="new">+ New workbook</button><button type="button" class="btn" data-sh="import">Import a backup</button>` : ''}<span class="small muted">Grouped by district › customer › well › tool hand.</span></div>
-  ${list.length ? tree : `<div class="empty">${archive ? 'Nothing archived yet. Workbooks land here once a manager approves them.' : JOBS.length ? 'No workbooks match these filters.' : PERMS.canCreateJob(ME) ? 'No workbooks yet — start one with “New workbook”.' : 'No workbooks in your district yet.'}</div>`}`;
+  <div class="row" style="margin-bottom:14px">${archive ? '<span class="small muted">Workbooks go here once their invoice is finalized' + (PERMS.isBilling(ME) || ['manager', 'admin'].includes(ME.role) ? ', or when a manager, billing or an admin archives one by hand. <b>Back to dashboard</b> brings one back' : '') + '. Open one to view or export it.</span>' : ''}${!archive && PERMS.canCreateJob(ME) ? `<button type="button" class="btn pri" data-sh="new">+ New workbook</button><button type="button" class="btn" data-sh="import">Import a backup</button>` : ''}<span class="small muted">Grouped by district › customer › well › tool hand.</span></div>
+  ${list.length ? tree : `<div class="empty">${archive ? 'Nothing archived yet. Workbooks land here once their invoice is finalized.' : JOBS.length ? 'No workbooks match these filters.' : PERMS.canCreateJob(ME) ? 'No workbooks yet — start one with “New workbook”.' : 'No workbooks in your district yet.'}</div>`}`;
 }
 SCR.dash = () => jobsScreen(false);
 SCR.archive = () => jobsScreen(true);
@@ -336,7 +347,7 @@ function applyRO() {
   if (!RO) return;
   m.querySelectorAll('input,textarea,select').forEach(el => { if (el.id !== 'pscope' && !el.hasAttribute('data-keep')) el.disabled = true; });
   m.querySelectorAll('button').forEach(b => { if (!(RO_KEEP.has(b.dataset.act) || b.dataset.day || b.dataset.bha != null || b.dataset.sh)) b.disabled = true; });
-  if (!['submitted', 'approved', 'billing', 'invoiced'].includes(META && META.status)) m.querySelector('.tbar')?.insertAdjacentHTML('afterend', `<div class="banner">View only — you can open, print and export this workbook, but not change it.</div>`);
+  if (!['submitted', 'approved', 'billing', 'invoiced'].includes(META && META.status)) m.querySelector('.tbar')?.insertAdjacentHTML('afterend', `<div class="banner">View only — you can open and export this workbook, but not change it.</div>`);
 }
 /* assignment panel at the top of job setup */
 function assignPanel() {
@@ -357,6 +368,7 @@ function jobActions() {
   if (META.can_finalize) h += `<button type="button" class="btn sm fin" data-sh="finalize">Finalize</button>`;
   if (META.can_approve) h += `<button type="button" class="btn sm ghost" data-sh="sendback" data-id="${H(META.id)}">Send back</button><button type="button" class="btn sm pri" data-sh="approve" data-id="${H(META.id)}">Approve &amp; send to billing</button>`;
   if (META.can_reopen) h += `<button type="button" class="btn sm ghost" data-sh="reopen">Reopen</button>`;
+  if (META.can_archive) h += `<button type="button" class="btn sm${META.archived ? '' : ' ghost'}" data-sh="arch" data-id="${H(META.id)}" data-on="${META.archived ? '' : '1'}" title="${META.archived ? 'Put this workbook back on the dashboard' : 'Move this workbook to the archive'}">${META.archived ? 'Back to dashboard' : 'Archive'}</button>`;
   return h ? `<div class="jact">${h}</div>` : '';
 }
 function statusBanner() {
@@ -502,6 +514,10 @@ document.addEventListener('click', async e => {
   if (k === 'decide') return decidePanel(id);
   if (k === 'new') return newJob();
   if (k === 'import') return $('#importfile').click();
+  if (k === 'arch') { const on = !!b.dataset.on; b.disabled = true;
+    try { const r = await API.archiveJob(id, on); toast(on ? 'Moved to the archive' : 'Back on the dashboard');
+      if (SCREEN === 'job' && META && META.id === id) { META = { ...META, archived: r.archived, version: r.version, status_log: r.status_log, updated_at: r.updated_at }; render(); } else await go(SCREEN); }
+    catch (x) { toast(x.message); b.disabled = false; } return; }
   if (k === 'clearf') { Object.keys(DF).forEach(x => DF[x] = ''); return render(); }
   if (k === 'del') { const j = JOBS.find(x => x.id === id); return ask(`Delete workbook ${j?.ticket || ''}?`, `${j?.customer || ''} · ${j?.well || ''}. It is removed for everyone. Download a backup first if you may need it.`, 'Delete', async () => { try { await API.deleteJob(id); toast('Workbook deleted'); go('dash'); } catch (x) { toast(x.message); } }); }
   if (k === 'tpdf') { try { b.disabled = true; const r = await API.getJob(id); migrateTicket(r.data.ft); const buf = await buildPdf([{ ticket: tkModel(r.data) }], 'Ticket ' + (r.data.gi.ticket || '')); await save(`Ticket ${r.data.gi.ticket || ''} ${jobName(r.data)}.pdf`.replace(/[^\w #.-]+/g, ' ').replace(/\s+/g, ' ').trim(), buf); } catch (x) { toast(x.message || 'Could not build the PDF'); } finally { b.disabled = false; } return; }
@@ -536,7 +552,7 @@ document.addEventListener('submit', async e => {
       toast(`Added ${u.username} — temporary password ${$('#au-pw').value}`); go('team'); } catch (x) { toast(x.message); }
   }
 });
-document.addEventListener('input', e => { const k = e.target.dataset.df; if (!k) return; DF[k] = e.target.value; if (k === 'q') { clearTimeout(DF.t); DF.t = setTimeout(() => { const pos = e.target.selectionStart; render(); const q = $('#df-q'); q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) { } }, 250); } else render(); });
+document.addEventListener('input', e => { const k = e.target.dataset.df; if (!k) return; DF[k] = e.target.value; if (k === 'year') DF.month = ''; if (k === 'q') { clearTimeout(DF.t); DF.t = setTimeout(() => { const pos = e.target.selectionStart; render(); const q = $('#df-q'); q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) { } }, 250); } else render(); });
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.dataset.shRole) { try { await API.updateUser(t.dataset.shRole, { role: t.value }); toast('Role changed'); go('team'); } catch (x) { toast(x.message); go('team'); } return; }

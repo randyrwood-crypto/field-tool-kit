@@ -197,7 +197,7 @@ footer{max-width:1240px;margin:0 auto;padding:0 max(3vw,16px) 30px;font-size:13p
 .filters{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.filters .fld{flex:1 1 150px}.filters .grow{flex:2 1 220px}
 details.g{border:1px solid var(--line);border-radius:10px;margin:0 0 10px;background:var(--card,#fff)}details.g>summary{cursor:pointer;padding:10px 14px;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;list-style:revert}details.g>summary span{color:var(--muted);font-size:13px}
 details.g1>summary{font-size:17px;border-left:6px solid #60A5FA;border-radius:10px}details.g2{margin:0 12px 10px}details.g3{margin:0 12px 10px;border-style:dashed}.g4{margin:0 12px 12px}.g4h{font-size:13px;color:var(--muted);margin:4px 0}
-table.dash td{vertical-align:middle}table.jobs{table-layout:fixed;min-width:640px}table.jobs th:nth-child(1){width:17%}table.jobs th:nth-child(2){width:11%}table.jobs th:nth-child(4){width:13%}table.jobs th:nth-child(5){width:17%}table.jobs th:last-child{width:250px}table.jobs td{overflow:hidden;text-overflow:ellipsis}@media(max-width:700px){table.jobs th:nth-child(1){width:26%}table.jobs th:nth-child(2){width:24%}table.jobs th:nth-child(4){width:24%}}table.dash td.acts{white-space:nowrap;text-align:right}table.dash .acts .btn{margin-left:4px}.linkbtn{background:none;border:0;padding:0;font:inherit;font-weight:700;color:inherit;text-decoration:underline;cursor:pointer}
+table.dash td{vertical-align:middle}table.jobs{table-layout:fixed;min-width:640px}table.jobs th:nth-child(1){width:17%}table.jobs th:nth-child(2){width:11%}table.jobs th:nth-child(4){width:13%}table.jobs th:nth-child(5){width:17%}table.jobs th:last-child{width:250px}table.jobs td{overflow:hidden;text-overflow:ellipsis}@media(max-width:700px){table.jobs th:nth-child(1){width:26%}table.jobs th:nth-child(2){width:24%}table.jobs th:nth-child(4){width:24%}}table.dash td.acts{white-space:nowrap;text-align:right}table.jobs td.acts{white-space:normal;overflow:visible}table.jobs td.acts .btn{margin:2px 0 2px 4px}table.dash .acts .btn{margin-left:4px}.linkbtn{background:none;border:0;padding:0;font:inherit;font-weight:700;color:inherit;text-decoration:underline;cursor:pointer}
 .assign{align-items:flex-end;margin-bottom:14px}.ro .grid .del:not(.keep),.ro .add:not(.keep){display:none}
 @media(max-width:700px){.hide-sm{display:none}}
 .grid input.chk,input.crew{flex-basis:100%;border-top:1px solid var(--line);padding-top:10px;margin-top:4px}.crewhead{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline;margin-bottom:6px}
@@ -288,6 +288,8 @@ fieldset.pick{border:1px solid var(--line);border-radius:8px;margin:0 0 10px;pad
   /* billing */
   const isBilling = u => !!u && ['billing', 'admin'].includes(u.role);
   const canInvoice = (u, job) => isBilling(u) && statusOf(job) === 'billing';                       // edit the draft invoice, finalize it, or return it to the manager
+  /* the archive is a filing place, separate from status: billed workbooks go there by themselves; managers, billing and admins can move one in or out */
+  const canArchive = (u, job) => !!u && !!job && (u.role === 'admin' || (u.role === 'billing' && canViewJob(u, job)) || (u.role === 'manager' && same(job.district, u.district)));
   const canExportInvoices = u => isBilling(u);
   const canEditPriceBook = u => isBilling(u);
   const canReassign = (u, job) => isDistrictBoss(u, job);                                           // lead and crew, any status, archive included
@@ -326,7 +328,7 @@ fieldset.pick{border:1px solid var(--line);border-radius:8px;margin:0 0 10px;pad
   const canMoveTools = (u, job) => !!u && !!job && !isArchived(job) && statusOf(job) !== 'submitted' && (canEditJob(u, job) || canManageTools(u, job.district));   // check out / check in on a workbook
   const canEditSettings = u => !!u && u.role === 'admin';            // districts, company remit-to, tax rate
 
-  return { ROLES, ROLE_NAMES, COMPANY_WIDE, TOOL_STATUS, canSeeTools, canManageTools, canMoveTools, isBilling, canInvoice, canExportInvoices, canEditPriceBook, STATUS, statusOf, isArchived, canFinalize, canApprove, canReopen, canReassign, canAttach, canRemoveFile, onCrew, crewIds, canSetCrew, canBeOnCrew, canViewJob, canEditJob, canCreateJob, canDeleteJob, canAssign, manageableRoles, canSeeTeam, canManageUser, canSeeUser, canEditSettings, same };
+  return { ROLES, ROLE_NAMES, COMPANY_WIDE, TOOL_STATUS, canSeeTools, canManageTools, canMoveTools, isBilling, canInvoice, canArchive, canExportInvoices, canEditPriceBook, STATUS, statusOf, isArchived, canFinalize, canApprove, canReopen, canReassign, canAttach, canRemoveFile, onCrew, crewIds, canSetCrew, canBeOnCrew, canViewJob, canEditJob, canCreateJob, canDeleteJob, canAssign, manageableRoles, canSeeTeam, canManageUser, canSeeUser, canEditSettings, same };
 });
 
 </script>
@@ -608,7 +610,7 @@ const usDate = iso => iso ? (([y, m, d]) => `${+m}/${+d}/${y}`)(iso.split('-')) 
 const MODS = [
   { k: 'setup', n: 'Job setup', g: 'All jobs', always: 1 },
   { k: 'daily', n: 'Daily reports', g: 'Both', d: 'Job activity log and daily cost estimate, carried day to day (SDR / SP / CT sheets).' },
-  { k: 'ft', n: 'Field ticket', g: 'Both', d: 'Signature-page field ticket: line items, discounts, per-line tax and amount due; prints, PDF and Excel.' },
+  { k: 'ft', n: 'Field ticket', g: 'Both', d: 'Signature-page field ticket: line items, discounts, per-line tax and amount due; PDF and Excel.' },
   { k: 'plugs', n: 'Plug milling', g: 'Drillout', d: 'Jointed-pipe plug and seat log with mill-time and WOB stats (Mill Data).' },
   { k: 'ct', n: 'CT milling', g: 'Drillout', d: 'Coiled-tubing plug log with stalls, sweeps and stats (CT Milling).' },
   { k: 'tally', n: 'Tubing tally', g: 'Both', d: 'Joint-by-joint tally: doubles, joints left, depth with KB and tools, capacities.' },
@@ -958,7 +960,7 @@ const MODE = window.YJ_MODE || 'demo';              // 'server' on the deployed 
 let BRAND = { name: '', logo: '' }, SETTINGS = { company: { remit: [], disclaimer: '' }, districts: [] }, ME = null, USERS = [], JOBS = [], META = null, SCREEN = 'login', RO = false;
 let jobs = {}, J = null, db = null, dl = null, view = 'setup', ui = { day: 0, bha: 0 };
 const dirty = new Set(); let writing = false, timer = null;
-const DF = { fts: '', district: '', customer: '', from: '', to: '', q: '' };
+const DF = { fts: '', district: '', customer: '', from: '', to: '', year: '', month: '', q: '' };
 function status(t) { $('#status').textContent = t; }
 function toast(t) { const el = $('#toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', 3600); }
 const roleName = r => (PERMS.ROLE_NAMES[r] || r).replace(/ \(.*/, '');
@@ -982,7 +984,7 @@ const HttpApi = {
 
 /* ----- API: demo, kept in this browser, same rules as the server ----- */
 const DemoApi = (() => {
-  const KEY = 'ftk-demo-v8', SKEY = 'ftk-demo-session';
+  const KEY = 'ftk-demo-v9', SKEY = 'ftk-demo-session';
   const fail = (status, message) => { throw { status, message }; };
   const hash = async s => { try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('yj:' + s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (e) { return 'p:' + s; } };
   let st = null, uid = null;
@@ -1011,8 +1013,14 @@ const DemoApi = (() => {
     st.jobs[d.id].status = 'submitted'; st.jobs[d.id].status_log = [{ action: 'finalize', status: 'submitted', by: 5, at: new Date(Date.now() - 36e5).toISOString(), note: '' }];
     const e = sampleJob(); delete e.sample; Object.assign(e.gi, { customer: 'Pinewood Energy Partners', lease: 'Smith Lease', well: '1H', ticket: '25-1102', start: '2025-10-06', end: '2025-10-09', daySup: 'C. Ortiz' }); put(e, 6, 'East Texas');
     st.jobs[e.id].status = 'billing'; st.jobs[e.id].status_log = [{ action: 'finalize', status: 'submitted', by: 6, at: '2025-10-09T20:00:00Z', note: '' }, { action: 'approve', status: 'billing', by: 2, at: '2025-10-10T15:00:00Z', note: '' }];
+    /* finished, invoiced jobs already in the archive */
+    const inv = [['Pinewood Energy Partners', 'Smith Lease', '2H', '25-0874', '2025-08-11', '2025-08-14', 5, 'East Texas'], ['Cypress Creek Resources (sample)', 'Bell Ranch', '3H', '25-0951', '2025-09-02', '2025-09-05', 6, 'East Texas'],
+      ['Pinewood Energy Partners', 'Smith Lease', '4H', '25-0990', '2025-09-22', '2025-09-24', 5, 'East Texas'], ['Mesa Verde Operating (sample)', 'Hagan Unit', '12', '26-0215', '2026-03-09', '2026-03-12', 8, 'West Texas']].map(([customer, lease, well, ticket, start, end, owner, dist]) => {
+      const x = sampleJob(); delete x.sample; Object.assign(x.gi, { customer, lease, well, ticket, start, end }); put(x, owner, dist);
+      st.jobs[x.id].status = 'invoiced'; st.jobs[x.id].status_log = [{ action: 'finalize', status: 'submitted', by: owner, at: end + 'T20:00:00Z', note: '' }, { action: 'approve', status: 'billing', by: dist === 'East Texas' ? 2 : 7, at: end + 'T22:00:00Z', note: '' }, { action: 'invoice', status: 'invoiced', by: 9, at: end + 'T23:00:00Z', note: '' }];
+      return x.id; });
     Object.values(st.jobs).forEach(r => credit(r, r.data));
-    demoSeedOps(st, { east: a.id, west: c.id, billing: e.id });
+    demoSeedOps(st, { east: a.id, west: c.id, billing: e.id, invoiced: inv });
     persist();
   }
   const uid0 = () => 'j' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -1026,7 +1034,7 @@ const DemoApi = (() => {
   const pub = u => ({ id: u.id, username: u.username, name: u.name, role: u.role, district: u.district, must_change: !!u.must_change });
   const need = () => { const u = me(); if (!u) fail(401, 'Please sign in.'); return u; };
   const names = id => { const u = st.users.find(x => x.id === id); return u ? u.name + (u.active ? '' : ' (removed)') : 'Unassigned'; };
-  const out = (r, u) => { const s = jobSummary(r.data); r.crew = r.crew || []; return { id: r.id, owner_id: r.owner_id, owner_name: names(r.owner_id), crew: r.crew.slice(), crew_names: r.crew.map(names), can_set_crew: PERMS.canSetCrew(u, r), district: r.district, customer: s.customer, well: s.well, ticket: s.ticket, start_date: s.start, job_type: s.jobType, amount: s.amount, version: r.version, updated_at: r.updated_at, updated_by_name: names(r.updated_by), can_edit: PERMS.canEditJob(u, r), can_delete: PERMS.canDeleteJob(u, r), work_summary: workSum(r), status: r.status || 'active', status_log: (r.status_log || []).map(e => ({ ...e, by_name: names(e.by) })), file_count: ((st.files || {})[r.id] || []).length, can_finalize: PERMS.canFinalize(u, r), can_approve: PERMS.canApprove(u, r), can_reopen: PERMS.canReopen(u, r), can_reassign: PERMS.canReassign(u, r), can_attach: PERMS.canAttach(u, r), can_invoice: PERMS.canInvoice(u, r), can_move_tools: PERMS.canMoveTools(u, r), invoice_summary: demoInvSummary(r) }; };
+  const out = (r, u) => { const s = jobSummary(r.data); r.crew = r.crew || []; return { id: r.id, owner_id: r.owner_id, owner_name: names(r.owner_id), crew: r.crew.slice(), crew_names: r.crew.map(names), can_set_crew: PERMS.canSetCrew(u, r), district: r.district, customer: s.customer, well: s.well, ticket: s.ticket, start_date: s.start, job_type: s.jobType, amount: s.amount, version: r.version, updated_at: r.updated_at, updated_by_name: names(r.updated_by), can_edit: PERMS.canEditJob(u, r), can_delete: PERMS.canDeleteJob(u, r), work_summary: workSum(r), status: r.status || 'active', status_log: (r.status_log || []).map(e => ({ ...e, by_name: names(e.by) })), file_count: ((st.files || {})[r.id] || []).length, can_finalize: PERMS.canFinalize(u, r), can_approve: PERMS.canApprove(u, r), can_reopen: PERMS.canReopen(u, r), can_reassign: PERMS.canReassign(u, r), can_attach: PERMS.canAttach(u, r), can_invoice: PERMS.canInvoice(u, r), can_move_tools: PERMS.canMoveTools(u, r), invoice_summary: demoInvSummary(r), archived: !!r.archived, can_archive: PERMS.canArchive(u, r) }; };
   const clone = x => JSON.parse(JSON.stringify(x));
   const credit = (r, data) => { const t = new Date(); t.setDate(t.getDate() + 1); r.work = creditWork(r.work || {}, jobDates(data, t.toISOString().slice(0, 10)), [r.owner_id, ...(r.crew || [])]); };
   const workSum = r => { const n = {}; Object.values(r.work || {}).forEach(ids => ids.forEach(id => { n[id] = (n[id] || 0) + 1; })); return Object.entries(n).map(([id, days]) => ({ id: Number(id), name: names(Number(id)), days })).sort((a, b) => b.days - a.days); };
@@ -1074,7 +1082,7 @@ const DemoApi = (() => {
       const rules = { finalize: ['canFinalize', 'submitted'], approve: ['canApprove', 'billing'], return: ['canApprove', 'returned'], reopen: ['canReopen', 'active'], return_billing: ['canInvoice', 'submitted'], invoice: ['canInvoice', 'invoiced'] }, rule = rules[action];
       if (!rule || !PERMS[rule[0]](u, r)) fail(403, 'You cannot do that with this workbook right now.'); if (action === 'return' && !String(note || '').trim()) fail(400, 'Say what needs fixing so the supervisor knows.');
       if (action === 'return_billing' && !String(note || '').trim()) fail(400, 'Say what the manager needs to fix.');
-      const prev = r.status; demoInvoiceStep(st, r, action, u, prev); if (action === 'invoice') note = 'Invoice ' + r.invoice.number;
+      const prev = r.status; demoInvoiceStep(st, r, action, u, prev); if (action === 'invoice') r.archived = true; if (action === 'reopen') r.archived = false; if (action === 'invoice') note = 'Invoice ' + r.invoice.number;
       r.status = rule[1]; r.status_log = [...(r.status_log || []), { action, status: rule[1], by: u.id, at: new Date().toISOString(), note: String(note || '').trim() }]; r.version++; r.updated_at = new Date().toISOString(); r.updated_by = u.id; persist(); return { ...out(r, u), data: clone(r.data) }; },
     async assignJob(id, b) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); if (!PERMS.canReassign(u, r)) fail(403, 'Only a manager of this district or an admin can reassign this workbook.');
       const a = assign(u, { owner_id: b.owner_id ?? r.owner_id, crew: Array.isArray(b.crew) ? b.crew : r.crew, district: b.district }, r); Object.assign(r, { owner_id: a.ownerId, crew: a.crew, district: a.district, version: r.version + 1, updated_at: new Date().toISOString(), updated_by: u.id }); r.data.gi.district = a.district; persist(); return { ...out(r, u), data: clone(r.data) }; },
@@ -1177,14 +1185,16 @@ SCR.login = () => `<div class="login"><div class="loginbox">
   ${MODE === 'demo' ? `<div class="demo"><b>Demo accounts</b> — every password is <code>demo1234</code>. Data stays in this browser.<div class="demolist">${[['admin', 'Admin'], ['mgr.east', 'Manager · East Texas'], ['disp.east', 'Dispatcher · East Texas'], ['sales.east', 'Sales · East Texas'], ['fts.wells', 'FTS · East Texas'], ['fts.carter', 'FTS · West Texas'], ['mgr.west', 'Manager · West Texas'], ['bill.office', 'Billing']].map(([u, l]) => `<button type="button" class="chip" data-sh="demo-login" data-u="${u}">${u}<small>${l}</small></button>`).join('')}</div><button type="button" class="btn sm ghost" data-sh="demo-reset">Reset demo data</button></div>` : ''}
 </div></div>`;
 
-function visibleJobs() {
+const jobDay = j => j.start_date || String(j.updated_at || '').slice(0, 10);   // archive filters go by the job start date
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function visibleJobs(archive) {
   const q = DF.q.trim().toLowerCase();
-  return JOBS.filter(j => (!DF.fts || String(j.owner_id) === DF.fts || (j.crew || []).map(String).includes(DF.fts)) && (!DF.district || PERMS.same(j.district, DF.district)) && (!DF.customer || j.customer === DF.customer)
-    && (!DF.from || (j.start_date || '') >= DF.from) && (!DF.to || (j.start_date || '') <= DF.to)
+  return JOBS.filter(j => !!j.archived === !!archive).filter(j => (!DF.fts || String(j.owner_id) === DF.fts || (j.crew || []).map(String).includes(DF.fts)) && (!DF.district || PERMS.same(j.district, DF.district)) && (!DF.customer || j.customer === DF.customer)
+    && (archive ? (!DF.year || jobDay(j).startsWith(DF.year)) && (!DF.month || jobDay(j).slice(5, 7) === DF.month) : (!DF.from || (j.start_date || '') >= DF.from) && (!DF.to || (j.start_date || '') <= DF.to))
     && (!q || [j.customer, j.well, j.ticket, j.owner_name, j.job_type, j.district].join(' ').toLowerCase().includes(q)));
 }
 function jobsScreen(archive) {
-  const list = visibleJobs().filter(j => archive === PERMS.isArchived(j)), uniq = (a, f) => [...new Set(a.map(f).filter(Boolean))].sort((x, y) => x.localeCompare(y));
+  const list = visibleJobs(archive), pool = JOBS.filter(j => !!j.archived === archive), uniq = (a, f) => [...new Set(a.map(f).filter(Boolean))].sort((x, y) => x.localeCompare(y));
   const total = list.reduce((s, j) => s + (j.amount || 0), 0), month = today().slice(0, 7);
   const fts = [...new Map(JOBS.flatMap(j => [[String(j.owner_id), j.owner_name], ...(j.crew || []).map((id, i) => [String(id), (j.crew_names || [])[i] || ''])]).filter(x => x[1])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const districtLocked = ME.role !== 'admin';
@@ -1193,25 +1203,28 @@ function jobsScreen(archive) {
   const sumAmt = a => money(a.reduce((s, j) => s + (j.amount || 0), 0));
   const row = j => `<tr><td><button type="button" class="linkbtn" data-sh="open" data-id="${H(j.id)}">${H(j.ticket || 'No ticket #')}</button>${j.needsDecision ? ' <span class="tag warn">Needs a decision</span>' : j.pending ? ' <span class="tag up">Not uploaded yet</span>' : ''}${(j.crew || []).length ? `<div class="small muted">+ ${H((j.crew_names || []).join(', '))}</div>` : ''}<div class="jtags">${ME.role === 'fts' && j.owner_id !== ME.id ? '<span class="tag">On crew</span>' : ''}${statusTag(j.status)}${j.invoice_summary && j.invoice_summary.number ? `<span class="small muted">${H(j.invoice_summary.number)}</span>` : ''}${j.file_count ? `<span class="small muted" title="Attached files">${j.file_count} file${j.file_count > 1 ? 's' : ''}</span>` : ''}</div></td><td>${H(usDate(j.start_date))}</td><td class="hide-sm">${H(j.job_type || '')}</td><td class="n">${j.amount == null ? '' : money(j.amount)}</td>
     <td class="small muted hide-sm">${H(new Date(j.updated_at).toLocaleDateString())} · ${H(j.updated_by_name || '')}</td>
-    <td class="acts"><button type="button" class="btn sm" data-sh="open" data-id="${H(j.id)}">${j.can_edit ? 'Open' : 'View'}</button><button type="button" class="btn sm" data-sh="tpdf" data-id="${H(j.id)}" title="Field ticket PDF">Ticket PDF</button>${j.can_delete ? `<button type="button" class="btn sm danger ghost" data-sh="del" data-id="${H(j.id)}" aria-label="Delete workbook ${H(j.ticket || '')}">Delete</button>` : ''}</td></tr>`;
+    <td class="acts"><button type="button" class="btn sm" data-sh="open" data-id="${H(j.id)}">${j.can_edit ? 'Open' : 'View'}</button><button type="button" class="btn sm" data-sh="tpdf" data-id="${H(j.id)}" title="Field ticket PDF">Ticket PDF</button>${j.can_archive ? `<button type="button" class="btn sm ghost" data-sh="arch" data-id="${H(j.id)}" data-on="${j.archived ? '' : '1'}">${j.archived ? 'Back to dashboard' : 'Archive'}</button>` : ''}${j.can_delete ? `<button type="button" class="btn sm danger ghost" data-sh="del" data-id="${H(j.id)}" aria-label="Delete workbook ${H(j.ticket || '')}">Delete</button>` : ''}</td></tr>`;
   const tree = grp(list, j => j.district).map(([d, a]) => `<details open class="g g1"><summary><b>${H(d)}</b><span>${a.length} workbook${a.length > 1 ? 's' : ''} · ${sumAmt(a)}</span></summary>
     ${grp(a, j => j.customer).map(([c, b]) => `<details open class="g g2"><summary><b>${H(c)}</b><span>${b.length} · ${sumAmt(b)}</span></summary>
       ${grp(b, j => j.well).map(([w, cc]) => `<details open class="g g3"><summary><b>${H(w)}</b><span>${cc.length}</span></summary>
         ${grp(cc, j => j.owner_name).map(([o, dd]) => `<div class="g4"><div class="g4h">Lead tool hand: <b>${H(o)}</b></div><div class="scroll"><table class="grid dash jobs"><thead><tr><th>Ticket #</th><th>Start</th><th class="hide-sm">Job type</th><th class="n">Amount due</th><th class="hide-sm">Last saved</th><th></th></tr></thead><tbody>${dd.map(row).join('')}</tbody></table></div></div>`).join('')}
       </details>`).join('')}</details>`).join('')}</details>`).join('');
-  return `${archive ? '' : noticesPanel() + utilPanel()}<div class="head"><div><h1>${archive ? 'Archive' : 'Workbooks'}</h1><p>${H(ME.name)} · ${H(roleName(ME.role))}${ME.district && ME.role !== 'admin' ? ' · ' + H(ME.district) + ' district' : ''}${['dispatcher', 'sales'].includes(ME.role) ? ' · view and print' : ''}</p></div>
+  return `${archive ? '' : noticesPanel() + utilPanel()}<div class="head"><div><h1>${archive ? 'Archive' : 'Workbooks'}</h1><p>${H(ME.name)} · ${H(roleName(ME.role))}${ME.district && ME.role !== 'admin' ? ' · ' + H(ME.district) + ' district' : ''}${['dispatcher', 'sales'].includes(ME.role) ? ' · view and export' : ''}</p></div>
     <div class="tiles"><div class="tile"><span>Workbooks</span><b>${list.length}</b></div><div class="tile"><span>Started this month</span><b>${list.filter(j => (j.start_date || '').startsWith(month)).length}</b></div><div class="tile"><span>Customers</span><b>${uniq(list, j => j.customer).length}</b></div><div class="tile k"><span>Ticket value</span><b>${money(total)}</b></div></div></div>
   <div class="panel filters">
     ${ME.role === 'fts' ? '' : `<div class="fld"><label for="df-fts">FTS name</label><select id="df-fts" data-df="fts">${opt('', 'All tool hands', DF.fts)}${fts.map(([id, n]) => opt(id, n, DF.fts)).join('')}</select></div>`}
     <div class="fld"><label for="df-district">District</label><select id="df-district" data-df="district"${districtLocked ? ' disabled' : ''}>${districtLocked ? opt(ME.district, ME.district, ME.district) : opt('', 'All districts', DF.district) + uniq(JOBS, j => j.district).map(d => opt(d, d, DF.district)).join('')}</select></div>
-    <div class="fld"><label for="df-customer">Customer</label><select id="df-customer" data-df="customer">${opt('', 'All customers', DF.customer)}${uniq(JOBS, j => j.customer).map(c => opt(c, c, DF.customer)).join('')}</select></div>
-    <div class="fld"><label for="df-from">From date</label><input id="df-from" type="date" data-df="from" value="${H(DF.from)}"></div>
-    <div class="fld"><label for="df-to">To date</label><input id="df-to" type="date" data-df="to" value="${H(DF.to)}"></div>
+    ${archive ? (() => { const years = uniq(pool, j => jobDay(j).slice(0, 4)).reverse(), months = DF.year ? uniq(pool.filter(j => jobDay(j).startsWith(DF.year)), j => jobDay(j).slice(5, 7)) : [];
+      return `<div class="fld"><label for="df-year">Year</label><select id="df-year" data-df="year">${opt('', 'All years', DF.year)}${years.map(y => opt(y, y, DF.year)).join('')}</select></div>
+    <div class="fld"><label for="df-month">Month</label><select id="df-month" data-df="month"${DF.year ? '' : ' disabled title="Pick a year first"'}>${opt('', DF.year ? 'All months' : 'Pick a year first', DF.month)}${months.map(m => opt(m, MONTHS[+m - 1], DF.month)).join('')}</select></div>`; })() : ''}
+    <div class="fld"><label for="df-customer">Customer</label><select id="df-customer" data-df="customer">${opt('', 'All customers', DF.customer)}${uniq(pool, j => j.customer).map(c => opt(c, c, DF.customer)).join('')}</select></div>
+    ${archive ? '' : `<div class="fld"><label for="df-from">From date</label><input id="df-from" type="date" data-df="from" value="${H(DF.from)}"></div>
+    <div class="fld"><label for="df-to">To date</label><input id="df-to" type="date" data-df="to" value="${H(DF.to)}"></div>`}
     <div class="fld grow"><label for="df-q">Search</label><input id="df-q" data-df="q" value="${H(DF.q)}" placeholder="Ticket #, well, customer…" autocomplete="off"></div>
     <button type="button" class="btn sm ghost" data-sh="clearf">Clear filters</button>
   </div>
-  <div class="row" style="margin-bottom:14px">${archive ? '<span class="small muted">Approved workbooks — sent to billing, then invoiced. Open one to view, print or export it' + (['manager', 'admin'].includes(ME.role) ? ', reassign its people, or reopen it' : '') + '.</span>' : ''}${!archive && PERMS.canCreateJob(ME) ? `<button type="button" class="btn pri" data-sh="new">+ New workbook</button><button type="button" class="btn" data-sh="import">Import a backup</button>` : ''}<span class="small muted">Grouped by district › customer › well › tool hand.</span></div>
-  ${list.length ? tree : `<div class="empty">${archive ? 'Nothing archived yet. Workbooks land here once a manager approves them.' : JOBS.length ? 'No workbooks match these filters.' : PERMS.canCreateJob(ME) ? 'No workbooks yet — start one with “New workbook”.' : 'No workbooks in your district yet.'}</div>`}`;
+  <div class="row" style="margin-bottom:14px">${archive ? '<span class="small muted">Workbooks go here once their invoice is finalized' + (PERMS.isBilling(ME) || ['manager', 'admin'].includes(ME.role) ? ', or when a manager, billing or an admin archives one by hand. <b>Back to dashboard</b> brings one back' : '') + '. Open one to view or export it.</span>' : ''}${!archive && PERMS.canCreateJob(ME) ? `<button type="button" class="btn pri" data-sh="new">+ New workbook</button><button type="button" class="btn" data-sh="import">Import a backup</button>` : ''}<span class="small muted">Grouped by district › customer › well › tool hand.</span></div>
+  ${list.length ? tree : `<div class="empty">${archive ? 'Nothing archived yet. Workbooks land here once their invoice is finalized.' : JOBS.length ? 'No workbooks match these filters.' : PERMS.canCreateJob(ME) ? 'No workbooks yet — start one with “New workbook”.' : 'No workbooks in your district yet.'}</div>`}`;
 }
 SCR.dash = () => jobsScreen(false);
 SCR.archive = () => jobsScreen(true);
@@ -1291,7 +1304,7 @@ function applyRO() {
   if (!RO) return;
   m.querySelectorAll('input,textarea,select').forEach(el => { if (el.id !== 'pscope' && !el.hasAttribute('data-keep')) el.disabled = true; });
   m.querySelectorAll('button').forEach(b => { if (!(RO_KEEP.has(b.dataset.act) || b.dataset.day || b.dataset.bha != null || b.dataset.sh)) b.disabled = true; });
-  if (!['submitted', 'approved', 'billing', 'invoiced'].includes(META && META.status)) m.querySelector('.tbar')?.insertAdjacentHTML('afterend', `<div class="banner">View only — you can open, print and export this workbook, but not change it.</div>`);
+  if (!['submitted', 'approved', 'billing', 'invoiced'].includes(META && META.status)) m.querySelector('.tbar')?.insertAdjacentHTML('afterend', `<div class="banner">View only — you can open and export this workbook, but not change it.</div>`);
 }
 /* assignment panel at the top of job setup */
 function assignPanel() {
@@ -1312,6 +1325,7 @@ function jobActions() {
   if (META.can_finalize) h += `<button type="button" class="btn sm fin" data-sh="finalize">Finalize</button>`;
   if (META.can_approve) h += `<button type="button" class="btn sm ghost" data-sh="sendback" data-id="${H(META.id)}">Send back</button><button type="button" class="btn sm pri" data-sh="approve" data-id="${H(META.id)}">Approve &amp; send to billing</button>`;
   if (META.can_reopen) h += `<button type="button" class="btn sm ghost" data-sh="reopen">Reopen</button>`;
+  if (META.can_archive) h += `<button type="button" class="btn sm${META.archived ? '' : ' ghost'}" data-sh="arch" data-id="${H(META.id)}" data-on="${META.archived ? '' : '1'}" title="${META.archived ? 'Put this workbook back on the dashboard' : 'Move this workbook to the archive'}">${META.archived ? 'Back to dashboard' : 'Archive'}</button>`;
   return h ? `<div class="jact">${h}</div>` : '';
 }
 function statusBanner() {
@@ -1457,6 +1471,10 @@ document.addEventListener('click', async e => {
   if (k === 'decide') return decidePanel(id);
   if (k === 'new') return newJob();
   if (k === 'import') return $('#importfile').click();
+  if (k === 'arch') { const on = !!b.dataset.on; b.disabled = true;
+    try { const r = await API.archiveJob(id, on); toast(on ? 'Moved to the archive' : 'Back on the dashboard');
+      if (SCREEN === 'job' && META && META.id === id) { META = { ...META, archived: r.archived, version: r.version, status_log: r.status_log, updated_at: r.updated_at }; render(); } else await go(SCREEN); }
+    catch (x) { toast(x.message); b.disabled = false; } return; }
   if (k === 'clearf') { Object.keys(DF).forEach(x => DF[x] = ''); return render(); }
   if (k === 'del') { const j = JOBS.find(x => x.id === id); return ask(`Delete workbook ${j?.ticket || ''}?`, `${j?.customer || ''} · ${j?.well || ''}. It is removed for everyone. Download a backup first if you may need it.`, 'Delete', async () => { try { await API.deleteJob(id); toast('Workbook deleted'); go('dash'); } catch (x) { toast(x.message); } }); }
   if (k === 'tpdf') { try { b.disabled = true; const r = await API.getJob(id); migrateTicket(r.data.ft); const buf = await buildPdf([{ ticket: tkModel(r.data) }], 'Ticket ' + (r.data.gi.ticket || '')); await save(`Ticket ${r.data.gi.ticket || ''} ${jobName(r.data)}.pdf`.replace(/[^\w #.-]+/g, ' ').replace(/\s+/g, ' ').trim(), buf); } catch (x) { toast(x.message || 'Could not build the PDF'); } finally { b.disabled = false; } return; }
@@ -1491,7 +1509,7 @@ document.addEventListener('submit', async e => {
       toast(`Added ${u.username} — temporary password ${$('#au-pw').value}`); go('team'); } catch (x) { toast(x.message); }
   }
 });
-document.addEventListener('input', e => { const k = e.target.dataset.df; if (!k) return; DF[k] = e.target.value; if (k === 'q') { clearTimeout(DF.t); DF.t = setTimeout(() => { const pos = e.target.selectionStart; render(); const q = $('#df-q'); q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) { } }, 250); } else render(); });
+document.addEventListener('input', e => { const k = e.target.dataset.df; if (!k) return; DF[k] = e.target.value; if (k === 'year') DF.month = ''; if (k === 'q') { clearTimeout(DF.t); DF.t = setTimeout(() => { const pos = e.target.selectionStart; render(); const q = $('#df-q'); q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) { } }, 250); } else render(); });
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.dataset.shRole) { try { await API.updateUser(t.dataset.shRole, { role: t.value }); toast('Role changed'); go('team'); } catch (x) { toast(x.message); go('team'); } return; }
@@ -1609,6 +1627,7 @@ if (MODE === 'server') {
     jobTools: id => n('GET', `/api/jobs/${jid(id)}/tools`), checkout: (id, ids) => n('POST', `/api/jobs/${jid(id)}/tools/checkout`, { tool_ids: ids }), checkin: (id, items) => n('POST', `/api/jobs/${jid(id)}/tools/checkin`, { items }),
     toolCharges: id => n('GET', `/api/jobs/${jid(id)}/tool-charges`),
     getPriceBook: () => n('GET', '/api/pricebook'), savePriceBook: pb => n('PUT', '/api/pricebook', pb),
+    archiveJob: (id, on) => n('POST', `/api/jobs/${jid(id)}/archive`, { archived: on }),
     listInvoices: () => n('GET', '/api/invoices'), getInvoice: id => n('GET', `/api/jobs/${jid(id)}/invoice`), saveInvoice: (id, invoice) => n('PUT', `/api/jobs/${jid(id)}/invoice`, { invoice })
   });
 }
@@ -1654,6 +1673,7 @@ function demoSeedOps(st, ids) {
     item('SUP12', 'FISHING TOOL SUPERVISOR', 'service', 1850, 1850, '', ''), item('MILEAGE', 'OPERATOR MILEAGE, TRUCK & FUEL', 'charge', 385, 385, '', ''), item('INSP', 'INSPECTION OF TOOLS, PER CONNECTION', 'service', 36, '', '', ''), item('DIESEL', 'DIESEL FUEL CHARGES PER GALLON', 'consumable', 7, '', '', '', '', false)],
     defaultAccount: '', terms: 'Net 30', prefix: 'INV-', nextInvoice: 10001, accounting: { package: '' } };
   const r = st.jobs[ids.billing]; if (r) r.invoice = OPS.draftInvoice(r.data, st.pricebook, at(30).slice(0, 10));
+  (ids.invoiced || []).forEach((id, i) => { const x = st.jobs[id]; if (!x) return; x.invoice = { ...OPS.draftInvoice(x.data, st.pricebook, x.data.gi.end), number: 'INV-' + (10001 - ids.invoiced.length + i), finalized_at: x.data.gi.end + 'T16:00:00Z', finalized_by: 9 }; x.archived = true; });
 }
 function demoOps(S, need, persist, names, out, fail, clone) {
   const st = () => { const s = S(); s.tools = s.tools || []; s.toolEvents = s.toolEvents || []; s.pricebook = s.pricebook || { items: [], terms: 'Net 30', prefix: 'INV-', nextInvoice: 10001 }; return s; };
@@ -1704,6 +1724,8 @@ function demoOps(S, need, persist, names, out, fail, clone) {
     async savePriceBook(pb) { const u = need(); if (!PERMS.canEditPriceBook(u)) fail(403, 'Only billing or an admin can change the price book.');
       const seen = new Set(); for (const i of pb.items) { const k = String(i.code || '').trim().toLowerCase(); if (!k) continue; if (seen.has(k)) fail(400, `Item ${i.code} is listed twice.`); seen.add(k); }
       st().pricebook = { ...st().pricebook, ...clone(pb), items: clone(pb.items).filter(i => String(i.code || '').trim()) }; persist(); return clone(st().pricebook); },
+    async archiveJob(id, on) { const u = need(), r = job(u, id); if (!PERMS.canArchive(u, r)) fail(403, 'Only a manager of this district, billing or an admin can archive workbooks.');
+      r.archived = !!on; r.status_log = [...(r.status_log || []), { action: on ? 'archive' : 'unarchive', status: r.status || 'active', by: u.id, at: new Date().toISOString(), note: '' }]; r.updated_at = new Date().toISOString(); persist(); return out(r, u); },
     async listInvoices() { const u = need(); if (!PERMS.isBilling(u)) fail(403, 'Only billing and admins can see invoices.');
       return Object.values(st().jobs).filter(r => ['billing', 'invoiced'].includes(r.status)).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map(r => { const s = jobSummary(r.data), inv = r.invoice || {}, t = inv.lines ? OPS.invoiceTotals(inv) : null;
         return { id: r.id, district: r.district, customer: s.customer, well: s.well, ticket: s.ticket, start_date: s.start, owner_name: names(r.owner_id), status: r.status, ticket_amount: s.amount, number: inv.number || '', date: inv.date || '', total: t ? t.total : s.amount, finalized_at: inv.finalized_at || null }; }); },
@@ -1975,14 +1997,13 @@ V.setup = () => {
   <div class="mods">${opt.map(m => `<label class="mod${J.mods[m.k] ? ' on' : ''}"><input type="checkbox" data-mod="${m.k}"${J.mods[m.k] ? ' checked' : ''}><div><b>${H(m.n)}<span class="tag">${H(m.g)}</span></b><span>${H(m.d)}</span></div></label>`).join('')}</div>
   <h2>Reports & backup</h2>
   <div class="row">
-    <button type="button" class="btn y" data-act="printall">Print whole job</button>
     <button type="button" class="btn y" data-act="pdfall">Whole job PDF</button>
     <button type="button" class="btn y" data-act="xlsx">Save as Excel workbook</button>
     <button type="button" class="btn" data-act="backup">Download backup (.json)</button>
     ${!RO && PERMS.canCreateJob(ME) ? '<button type="button" class="btn" data-act="dup">Copy as new workbook</button>' : ''}
     ${META && META.can_delete ? '<button type="button" class="btn danger ghost" data-act="delete">Delete this workbook</button>' : ''}
   </div>
-  <p class="small muted">Whole job = job info, every daily report, the field ticket with terms, milling logs, tally, BHA and safety forms, for the forms switched on. Each form tab also has its own Print and PDF buttons. Print downloads a page that opens straight to your printer dialog. The Excel workbook has a sheet per form with live formulas, so manual edits in the yellow cells recalculate.</p>`;
+  <p class="small muted">Whole job = job info, every daily report, the field ticket with terms, milling logs, tally, BHA and safety forms, for the forms switched on. Each form tab also has its own PDF button. The Excel workbook has a sheet per form with live formulas, so manual edits in the yellow cells recalculate.</p>`;
 };
 const sampleBanner = () => `<div class="banner"><b>Example job.</b> Filled with sample data so you can see every form working. Nothing here is saved. <button type="button" class="btn pri sm" data-act="new">Start a real job</button></div>`;
 
@@ -2399,14 +2420,14 @@ V.cmt = () => { outs = () => ({ n: String(J.cmt.filter(c => c.txt).length) });
   return `${J.sample ? sampleBanner() : ''}<div class="head"><div><h1>Comment card</h1><p>Tools left off, damaged equipment, anything the shop or office needs to know.</p></div><div class="tiles"><div class="tile k"><span>Comments</span><b data-o="n"></b></div></div></div>
   ${grid('cmt', [{ k: 'date', l: 'Date', t: 'date', w: '9em' }, { k: 'ini', l: 'Tool hand initials', w: '6em' }, { k: 'txt', l: 'Comments', w: '22em', wide: 1 }], { add: 'Add comment', tpl: 'today' })}`; };
 
-V.tc = () => { outs = () => ({}); return `<div class="head"><div><h1>Standard terms and conditions</h1><p>Print or export from this tab. “The Company” is the name set by your admin.</p></div></div><div class="tc">${tcList().map(p => `<p>${p.n ? `<b>${H(p.n)}.</b>` : ''}${H(p.t)}</p>`).join('')}</div>`; };
+V.tc = () => { outs = () => ({}); return `<div class="head"><div><h1>Standard terms and conditions</h1><p>Export a PDF from this tab. “The Company” is the name set by your admin.</p></div></div><div class="tc">${tcList().map(p => `<p>${p.n ? `<b>${H(p.n)}.</b>` : ''}${H(p.t)}</p>`).join('')}</div>`; };
 
 /* ---------- render ---------- */
 function toolbar() {
   const m = MODS.find(x => x.k === view); let sc = '';
-  if (view === 'daily' && J.daily.days.length > 1) sc = `<select id="pscope" aria-label="What to print"><option value="one">Day ${ui.day + 1} only</option><option value="all">All ${J.daily.days.length} days</option></select>`;
-  if (view === 'bha' && J.bha.length > 1) sc = `<select id="pscope" aria-label="What to print"><option value="one">This BHA only</option><option value="all">All ${J.bha.length} BHAs</option></select>`;
-  return `<div class="tbar"><button type="button" class="btn sm ghost" data-sh="go" data-to="dash">‹ Dashboard</button><span class="small muted">${view === 'setup' ? 'General information' : m ? H(m.n) : { files: 'Files', tools: 'Tools', invoice: 'Invoice' }[view] || ''}</span>${sc}${m || view === 'setup' ? '<button type="button" class="btn sm" data-act="print">Print</button><button type="button" class="btn sm pri" data-act="pdf">Save as PDF</button>' : ''}<button type="button" class="btn sm" data-act="xlsx" title="Whole job as an Excel workbook with live formulas">Excel workbook</button>${jobActions()}</div>`;
+  if (view === 'daily' && J.daily.days.length > 1) sc = `<select id="pscope" aria-label="What to export"><option value="one">Day ${ui.day + 1} only</option><option value="all">All ${J.daily.days.length} days</option></select>`;
+  if (view === 'bha' && J.bha.length > 1) sc = `<select id="pscope" aria-label="What to export"><option value="one">This BHA only</option><option value="all">All ${J.bha.length} BHAs</option></select>`;
+  return `<div class="tbar"><button type="button" class="btn sm ghost" data-sh="go" data-to="dash">‹ Dashboard</button><span class="small muted">${view === 'setup' ? 'General information' : m ? H(m.n) : { files: 'Files', tools: 'Tools', invoice: 'Invoice' }[view] || ''}</span>${sc}${m || view === 'setup' ? '<button type="button" class="btn sm pri" data-act="pdf">Save as PDF</button>' : ''}<button type="button" class="btn sm" data-act="xlsx" title="Whole job as an Excel workbook with live formulas">Excel workbook</button>${jobActions()}</div>`;
 }
 let ros = [];
 const invTab = () => META && ['billing', 'invoiced'].includes(META.status);
@@ -2530,7 +2551,7 @@ main.addEventListener('click', async e => {
     if (a.startsWith('print')) { await save(name + ' (print).html', htmlFrom(S, title, true), 'Open the downloaded file — it goes straight to the print dialog'); return; }
     b.disabled = true; status('Building PDF…');
     try { const buf = await buildPdf(S, title); await save(name + '.pdf', buf); }
-    catch (err) { toast('The PDF could not be built here (' + (err?.message || 'error') + '). Use Print instead.'); }
+    catch (err) { toast('The PDF could not be built here (' + (err?.message || 'error') + '). Try again, or use the Excel workbook.'); }
     finally { b.disabled = false; status(RO ? 'View only' : dirty.size ? 'Saving…' : 'All changes saved'); }
     return; }
 });

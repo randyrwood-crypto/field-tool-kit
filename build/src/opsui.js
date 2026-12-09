@@ -15,6 +15,7 @@ if (MODE === 'server') {
     jobTools: id => n('GET', `/api/jobs/${jid(id)}/tools`), checkout: (id, ids) => n('POST', `/api/jobs/${jid(id)}/tools/checkout`, { tool_ids: ids }), checkin: (id, items) => n('POST', `/api/jobs/${jid(id)}/tools/checkin`, { items }),
     toolCharges: id => n('GET', `/api/jobs/${jid(id)}/tool-charges`),
     getPriceBook: () => n('GET', '/api/pricebook'), savePriceBook: pb => n('PUT', '/api/pricebook', pb),
+    archiveJob: (id, on) => n('POST', `/api/jobs/${jid(id)}/archive`, { archived: on }),
     listInvoices: () => n('GET', '/api/invoices'), getInvoice: id => n('GET', `/api/jobs/${jid(id)}/invoice`), saveInvoice: (id, invoice) => n('PUT', `/api/jobs/${jid(id)}/invoice`, { invoice })
   });
 }
@@ -60,6 +61,7 @@ function demoSeedOps(st, ids) {
     item('SUP12', 'FISHING TOOL SUPERVISOR', 'service', 1850, 1850, '', ''), item('MILEAGE', 'OPERATOR MILEAGE, TRUCK & FUEL', 'charge', 385, 385, '', ''), item('INSP', 'INSPECTION OF TOOLS, PER CONNECTION', 'service', 36, '', '', ''), item('DIESEL', 'DIESEL FUEL CHARGES PER GALLON', 'consumable', 7, '', '', '', '', false)],
     defaultAccount: '', terms: 'Net 30', prefix: 'INV-', nextInvoice: 10001, accounting: { package: '' } };
   const r = st.jobs[ids.billing]; if (r) r.invoice = OPS.draftInvoice(r.data, st.pricebook, at(30).slice(0, 10));
+  (ids.invoiced || []).forEach((id, i) => { const x = st.jobs[id]; if (!x) return; x.invoice = { ...OPS.draftInvoice(x.data, st.pricebook, x.data.gi.end), number: 'INV-' + (10001 - ids.invoiced.length + i), finalized_at: x.data.gi.end + 'T16:00:00Z', finalized_by: 9 }; x.archived = true; });
 }
 function demoOps(S, need, persist, names, out, fail, clone) {
   const st = () => { const s = S(); s.tools = s.tools || []; s.toolEvents = s.toolEvents || []; s.pricebook = s.pricebook || { items: [], terms: 'Net 30', prefix: 'INV-', nextInvoice: 10001 }; return s; };
@@ -110,6 +112,8 @@ function demoOps(S, need, persist, names, out, fail, clone) {
     async savePriceBook(pb) { const u = need(); if (!PERMS.canEditPriceBook(u)) fail(403, 'Only billing or an admin can change the price book.');
       const seen = new Set(); for (const i of pb.items) { const k = String(i.code || '').trim().toLowerCase(); if (!k) continue; if (seen.has(k)) fail(400, `Item ${i.code} is listed twice.`); seen.add(k); }
       st().pricebook = { ...st().pricebook, ...clone(pb), items: clone(pb.items).filter(i => String(i.code || '').trim()) }; persist(); return clone(st().pricebook); },
+    async archiveJob(id, on) { const u = need(), r = job(u, id); if (!PERMS.canArchive(u, r)) fail(403, 'Only a manager of this district, billing or an admin can archive workbooks.');
+      r.archived = !!on; r.status_log = [...(r.status_log || []), { action: on ? 'archive' : 'unarchive', status: r.status || 'active', by: u.id, at: new Date().toISOString(), note: '' }]; r.updated_at = new Date().toISOString(); persist(); return out(r, u); },
     async listInvoices() { const u = need(); if (!PERMS.isBilling(u)) fail(403, 'Only billing and admins can see invoices.');
       return Object.values(st().jobs).filter(r => ['billing', 'invoiced'].includes(r.status)).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map(r => { const s = jobSummary(r.data), inv = r.invoice || {}, t = inv.lines ? OPS.invoiceTotals(inv) : null;
         return { id: r.id, district: r.district, customer: s.customer, well: s.well, ticket: s.ticket, start_date: s.start, owner_name: names(r.owner_id), status: r.status, ticket_amount: s.amount, number: inv.number || '', date: inv.date || '', total: t ? t.total : s.amount, finalized_at: inv.finalized_at || null }; }); },

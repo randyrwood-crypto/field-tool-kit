@@ -197,7 +197,7 @@ footer{max-width:1240px;margin:0 auto;padding:0 max(3vw,16px) 30px;font-size:13p
 .filters{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.filters .fld{flex:1 1 150px}.filters .grow{flex:2 1 220px}
 details.g{border:1px solid var(--line);border-radius:10px;margin:0 0 10px;background:var(--card,#fff)}details.g>summary{cursor:pointer;padding:10px 14px;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;list-style:revert}details.g>summary span{color:var(--muted);font-size:13px}
 details.g1>summary{font-size:17px;border-left:6px solid #60A5FA;border-radius:10px}details.g2{margin:0 12px 10px}details.g3{margin:0 12px 10px;border-style:dashed}.g4{margin:0 12px 12px}.g4h{font-size:13px;color:var(--muted);margin:4px 0}
-table.dash td{vertical-align:middle}table.jobs{table-layout:fixed;min-width:640px}table.jobs th:nth-child(1){width:17%}table.jobs th:nth-child(2){width:11%}table.jobs th:nth-child(4){width:13%}table.jobs th:nth-child(5){width:17%}table.jobs th:last-child{width:250px}table.jobs td{overflow:hidden;text-overflow:ellipsis}@media(max-width:700px){table.jobs th:nth-child(1){width:26%}table.jobs th:nth-child(2){width:24%}table.jobs th:nth-child(4){width:24%}}table.dash td.acts{white-space:nowrap;text-align:right}table.dash .acts .btn{margin-left:4px}.linkbtn{background:none;border:0;padding:0;font:inherit;font-weight:700;color:inherit;text-decoration:underline;cursor:pointer}
+table.dash td{vertical-align:middle}table.jobs{table-layout:fixed;min-width:640px}table.jobs th:nth-child(1){width:17%}table.jobs th:nth-child(2){width:11%}table.jobs th:nth-child(4){width:13%}table.jobs th:nth-child(5){width:17%}table.jobs th:last-child{width:250px}table.jobs td{overflow:hidden;text-overflow:ellipsis}@media(max-width:700px){table.jobs th:nth-child(1){width:26%}table.jobs th:nth-child(2){width:24%}table.jobs th:nth-child(4){width:24%}}table.dash td.acts{white-space:nowrap;text-align:right}table.jobs td.acts{white-space:normal;overflow:visible}table.jobs td.acts .btn{margin:2px 0 2px 4px}table.dash .acts .btn{margin-left:4px}.linkbtn{background:none;border:0;padding:0;font:inherit;font-weight:700;color:inherit;text-decoration:underline;cursor:pointer}
 .assign{align-items:flex-end;margin-bottom:14px}.ro .grid .del:not(.keep),.ro .add:not(.keep){display:none}
 @media(max-width:700px){.hide-sm{display:none}}
 .grid input.chk,input.crew{flex-basis:100%;border-top:1px solid var(--line);padding-top:10px;margin-top:4px}.crewhead{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline;margin-bottom:6px}
@@ -272,7 +272,7 @@ const usDate = iso => iso ? (([y, m, d]) => `${+m}/${+d}/${y}`)(iso.split('-')) 
 const MODS = [
   { k: 'setup', n: 'Job setup', g: 'All jobs', always: 1 },
   { k: 'daily', n: 'Daily reports', g: 'Both', d: 'Job activity log and daily cost estimate, carried day to day (SDR / SP / CT sheets).' },
-  { k: 'ft', n: 'Field ticket', g: 'Both', d: 'Signature-page field ticket: line items, discounts, per-line tax and amount due; prints, PDF and Excel.' },
+  { k: 'ft', n: 'Field ticket', g: 'Both', d: 'Signature-page field ticket: line items, discounts, per-line tax and amount due; PDF and Excel.' },
   { k: 'plugs', n: 'Plug milling', g: 'Drillout', d: 'Jointed-pipe plug and seat log with mill-time and WOB stats (Mill Data).' },
   { k: 'ct', n: 'CT milling', g: 'Drillout', d: 'Coiled-tubing plug log with stalls, sweeps and stats (CT Milling).' },
   { k: 'tally', n: 'Tubing tally', g: 'Both', d: 'Joint-by-joint tally: doubles, joints left, depth with KB and tools, capacities.' },
@@ -384,14 +384,13 @@ V.setup = () => {
   <div class="mods">${opt.map(m => `<label class="mod${J.mods[m.k] ? ' on' : ''}"><input type="checkbox" data-mod="${m.k}"${J.mods[m.k] ? ' checked' : ''}><div><b>${H(m.n)}<span class="tag">${H(m.g)}</span></b><span>${H(m.d)}</span></div></label>`).join('')}</div>
   <h2>Reports & backup</h2>
   <div class="row">
-    <button type="button" class="btn y" data-act="printall">Print whole job</button>
     <button type="button" class="btn y" data-act="pdfall">Whole job PDF</button>
     <button type="button" class="btn y" data-act="xlsx">Save as Excel workbook</button>
     <button type="button" class="btn" data-act="backup">Download backup (.json)</button>
     ${!RO && PERMS.canCreateJob(ME) ? '<button type="button" class="btn" data-act="dup">Copy as new workbook</button>' : ''}
     ${META && META.can_delete ? '<button type="button" class="btn danger ghost" data-act="delete">Delete this workbook</button>' : ''}
   </div>
-  <p class="small muted">Whole job = job info, every daily report, the field ticket with terms, milling logs, tally, BHA and safety forms, for the forms switched on. Each form tab also has its own Print and PDF buttons. Print downloads a page that opens straight to your printer dialog. The Excel workbook has a sheet per form with live formulas, so manual edits in the yellow cells recalculate.</p>`;
+  <p class="small muted">Whole job = job info, every daily report, the field ticket with terms, milling logs, tally, BHA and safety forms, for the forms switched on. Each form tab also has its own PDF button. The Excel workbook has a sheet per form with live formulas, so manual edits in the yellow cells recalculate.</p>`;
 };
 const sampleBanner = () => `<div class="banner"><b>Example job.</b> Filled with sample data so you can see every form working. Nothing here is saved. <button type="button" class="btn pri sm" data-act="new">Start a real job</button></div>`;
 
@@ -531,14 +530,14 @@ V.cmt = () => { outs = () => ({ n: String(J.cmt.filter(c => c.txt).length) });
   return `${J.sample ? sampleBanner() : ''}<div class="head"><div><h1>Comment card</h1><p>Tools left off, damaged equipment, anything the shop or office needs to know.</p></div><div class="tiles"><div class="tile k"><span>Comments</span><b data-o="n"></b></div></div></div>
   ${grid('cmt', [{ k: 'date', l: 'Date', t: 'date', w: '9em' }, { k: 'ini', l: 'Tool hand initials', w: '6em' }, { k: 'txt', l: 'Comments', w: '22em', wide: 1 }], { add: 'Add comment', tpl: 'today' })}`; };
 
-V.tc = () => { outs = () => ({}); return `<div class="head"><div><h1>Standard terms and conditions</h1><p>Print or export from this tab. “The Company” is the name set by your admin.</p></div></div><div class="tc">${tcList().map(p => `<p>${p.n ? `<b>${H(p.n)}.</b>` : ''}${H(p.t)}</p>`).join('')}</div>`; };
+V.tc = () => { outs = () => ({}); return `<div class="head"><div><h1>Standard terms and conditions</h1><p>Export a PDF from this tab. “The Company” is the name set by your admin.</p></div></div><div class="tc">${tcList().map(p => `<p>${p.n ? `<b>${H(p.n)}.</b>` : ''}${H(p.t)}</p>`).join('')}</div>`; };
 
 /* ---------- render ---------- */
 function toolbar() {
   const m = MODS.find(x => x.k === view); let sc = '';
-  if (view === 'daily' && J.daily.days.length > 1) sc = `<select id="pscope" aria-label="What to print"><option value="one">Day ${ui.day + 1} only</option><option value="all">All ${J.daily.days.length} days</option></select>`;
-  if (view === 'bha' && J.bha.length > 1) sc = `<select id="pscope" aria-label="What to print"><option value="one">This BHA only</option><option value="all">All ${J.bha.length} BHAs</option></select>`;
-  return `<div class="tbar"><button type="button" class="btn sm ghost" data-sh="go" data-to="dash">‹ Dashboard</button><span class="small muted">${view === 'setup' ? 'General information' : m ? H(m.n) : { files: 'Files', tools: 'Tools', invoice: 'Invoice' }[view] || ''}</span>${sc}${m || view === 'setup' ? '<button type="button" class="btn sm" data-act="print">Print</button><button type="button" class="btn sm pri" data-act="pdf">Save as PDF</button>' : ''}<button type="button" class="btn sm" data-act="xlsx" title="Whole job as an Excel workbook with live formulas">Excel workbook</button>${jobActions()}</div>`;
+  if (view === 'daily' && J.daily.days.length > 1) sc = `<select id="pscope" aria-label="What to export"><option value="one">Day ${ui.day + 1} only</option><option value="all">All ${J.daily.days.length} days</option></select>`;
+  if (view === 'bha' && J.bha.length > 1) sc = `<select id="pscope" aria-label="What to export"><option value="one">This BHA only</option><option value="all">All ${J.bha.length} BHAs</option></select>`;
+  return `<div class="tbar"><button type="button" class="btn sm ghost" data-sh="go" data-to="dash">‹ Dashboard</button><span class="small muted">${view === 'setup' ? 'General information' : m ? H(m.n) : { files: 'Files', tools: 'Tools', invoice: 'Invoice' }[view] || ''}</span>${sc}${m || view === 'setup' ? '<button type="button" class="btn sm pri" data-act="pdf">Save as PDF</button>' : ''}<button type="button" class="btn sm" data-act="xlsx" title="Whole job as an Excel workbook with live formulas">Excel workbook</button>${jobActions()}</div>`;
 }
 let ros = [];
 const invTab = () => META && ['billing', 'invoiced'].includes(META.status);
@@ -662,7 +661,7 @@ main.addEventListener('click', async e => {
     if (a.startsWith('print')) { await save(name + ' (print).html', htmlFrom(S, title, true), 'Open the downloaded file — it goes straight to the print dialog'); return; }
     b.disabled = true; status('Building PDF…');
     try { const buf = await buildPdf(S, title); await save(name + '.pdf', buf); }
-    catch (err) { toast('The PDF could not be built here (' + (err?.message || 'error') + '). Use Print instead.'); }
+    catch (err) { toast('The PDF could not be built here (' + (err?.message || 'error') + '). Try again, or use the Excel workbook.'); }
     finally { b.disabled = false; status(RO ? 'View only' : dirty.size ? 'Saving…' : 'All changes saved'); }
     return; }
 });

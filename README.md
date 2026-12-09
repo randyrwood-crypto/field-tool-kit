@@ -8,7 +8,7 @@ A web app for field service crews. It covers:
 - tubing tallies and BHA drawings;
 - JSA, observations and comments.
 
-Every workbook is saved on the server. Tickets print, export to PDF, and export to Excel in a signature-page layout carrying your company's name and logo.
+Every workbook is saved on the server. Tickets export to PDF and to Excel in a signature-page layout carrying your company's name and logo.
 
 **Works offline.** Supervisors install it on a laptop, tablet or phone. After the first sign-in it opens with no internet:
 
@@ -33,8 +33,8 @@ All three use the same site and the same accounts. Updates reach everyone automa
 | Role | Sees | Edits workbooks | Deletes workbooks | Manages accounts |
 |---|---|---|---|---|
 | **FTS** (field tool supervisor) | Workbooks they lead or are on the crew of | Same | No | No |
-| **Dispatcher** | All workbooks in their district | No (view and print) | No | Adds and removes FTS accounts in their district |
-| **Sales** | All workbooks in their district | No (view and print) | No | Adds and removes FTS and Dispatcher accounts in their district |
+| **Dispatcher** | All workbooks in their district | No (view and export) | No | Adds and removes FTS accounts in their district |
+| **Sales** | All workbooks in their district | No (view and export) | No | Adds and removes FTS and Dispatcher accounts in their district |
 | **Manager** | All workbooks in their district | All in their district | In their district | Adds and removes FTS and Dispatcher accounts in their district |
 | **Billing** | Approved workbooks in every district | Invoices only | No | No |
 | **Admin** | Everything | Everything | Everything | Every account, every district, company settings |
@@ -52,9 +52,12 @@ The site starts with one account: **Admin**. Its password is set privately in Re
 
 - **Finalize:** when the job is done, anyone on the crew clicks **Finalize**. The workbook locks for the supervisors and appears under **Waiting for your approval** on the district manager's dashboard, with a red count on the Dashboard button.
 - **Approve or send back:** the manager (or an admin) reviews it, then either approves it or sends it back with a note.
-  - **Approve & send to billing** moves the workbook to the **Archive** (read-only) and to the billing queue as a draft invoice.
+  - **Approve & send to billing** locks the workbook (read-only) and puts it in the billing queue as a draft invoice. It stays on the dashboard marked *Sent to billing*.
   - **Send back** returns it to the crew, who see the note on their dashboard. They make the fixes and finalize again.
-- **Archive:** anyone can pull archived workbooks to view, print or export, with the same visibility rules as the dashboard.
+- **Archive:** a workbook goes to the **Archive** by itself once its invoice is finalized.
+  - Managers, billing and admins can **Archive** any workbook by hand, or bring one back with **Back to dashboard**. The same button, in the workbook's top bar or on its row, switches it back and forth.
+  - Filter the archive by **Year**, then **Month** (by job start date), and optionally by **Customer**.
+  - Anyone can open archived workbooks to view or export them, with the same visibility rules as the dashboard.
   - FTS see the workbooks they led or crewed.
   - Dispatchers, sales and managers see their district.
   - Admins see everything.
@@ -93,7 +96,7 @@ The site starts with one account: **Admin**. Its password is set privately in Re
 
 Managers, admins and the crew can attach reports, procedures, photos and other files to a workbook (**Files** tab, up to 20 MB each, 150 MB per workbook).
 - **In the field:** files are copied onto the crew's devices in the background, so they open with no signal.
-- **After approval:** files stay with the workbook in the archive.
+- **After approval:** files stay with the workbook, including in the archive.
 - **Removing files:** the person who added a file can remove it while the job is open. Managers and admins can remove any file.
 
 ## FTS utilization (home page)
