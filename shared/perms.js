@@ -37,7 +37,7 @@
   /* who may be set as the tool hand / district of a workbook */
   function canAssign(u, ownerUser, district) {
     if (u.role === 'admin') return true;
-    if (u.role === 'manager') return same(district, u.district) && (!ownerUser || same(ownerUser.district, u.district));
+    if (u.role === 'manager') return same(district, u.district) && (!ownerUser || same(ownerUser.district, u.district) || ownerUser.role === 'fts');   // a supervisor from another district can be borrowed
     if (u.role === 'fts') return String(ownerUser?.id) === String(u.id) && same(district, u.district);
     return false;
   }
@@ -68,7 +68,7 @@
   }
   function canBeOnCrew(u, member, district) {
     if (!member || !['fts', 'manager'].includes(member.role)) return false;
-    return u.role === 'admin' || same(member.district, district);
+    return u.role === 'admin' || same(member.district, district) || (u.role === 'manager' && member.role === 'fts' && same(district, u.district));   // managers borrow supervisors from other districts
   }
 
   /* Accounts */
@@ -80,7 +80,7 @@
     if (!manageableRoles(u).includes(target.role)) return false;
     return u.role === 'admin' || same(target.district, u.district);
   }
-  const canSeeUser = (u, target) => !!u && (u.role === 'admin' || u.role === 'billing' || String(u.id) === String(target.id) || same(target.district, u.district));
+  const canSeeUser = (u, target) => !!u && (u.role === 'admin' || u.role === 'billing' || String(u.id) === String(target.id) || same(target.district, u.district) || (u.role === 'manager' && target.role === 'fts'));   // managers see every supervisor, to borrow one
 
   /* Tool inventory: serialized tools in a register, checked out to one workbook at a time */
   const TOOL_STATUS = { available: 'Available', on_job: 'On job', inspection: 'Inspection', repair: 'Repair', sold: 'Sold', lost: 'Lost in hole', retired: 'Retired' };

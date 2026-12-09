@@ -27,7 +27,7 @@ const { createApp, migrate } = require('../server/app');
   // admin creates a manager in Kilgore and one in Midland
   const mk = async (a, body, expect = 201) => { const x = await a.post('/api/users').set(H).send({ password: 'temp-pass-1', ...body }); assert.equal(x.status, expect, `${body.username}: ${x.text}`); pass++; return x.body; };
   const mgrK = await mk(admin, { username: 'mgr.k', name: 'Mgr K', role: 'manager', district: 'Kilgore' });
-  await mk(admin, { username: 'mgr.m', name: 'Mgr M', role: 'manager', district: 'Midland' });
+  const mgrMuser = await mk(admin, { username: 'mgr.m', name: 'Mgr M', role: 'manager', district: 'Midland' });
   const salesK = await mk(admin, { username: 'sales.k', name: 'Sales K', role: 'sales', district: 'Kilgore' });
   const managerK = await login('mgr.k', 'temp-pass-1');
   // manager: can add FTS and dispatcher, only in own district, not managers/sales/admin
@@ -210,7 +210,9 @@ const { createApp, migrate } = require('../server/app');
   ok((await admin.delete('/api/jobs/' + tj1.id).set(H)).status === 200 && (await admin.delete('/api/jobs/' + tj2.id).set(H)).status === 200, 'clean up tool and billing workbooks');
 
   // utilization
-  r = await managerK.get('/api/utilization?today=2026-12-02'); ok(r.status === 200 && r.body.rows.length && r.body.rows.every(x => x.district === 'Kilgore'), 'manager sees utilization for district supervisors');
+  r = await managerK.get('/api/utilization?today=2026-12-02'); ok(r.status === 200 && r.body.rows.some(x => x.district === 'Kilgore') && r.body.rows.some(x => x.district === 'Midland') && r.body.districts.length === 2, 'manager sees utilization for every district');
+  ok(r.body.rows.filter(x => x.can_edit).every(x => x.district === 'Kilgore') && r.body.rows.some(x => x.can_edit), 'but can only correct days in their own district');
+  r = await dispatcher.get('/api/utilization?today=2026-12-02'); ok(r.body.rows.every(x => x.district === 'Kilgore') && r.body.districts.length === 1, 'dispatchers see their own district');
   r = await ftsAa.get('/api/utilization?today=2026-12-02'); ok(r.body.rows.length === 1 && r.body.rows[0].id === ftsA.id, 'FTS sees only their own');
   ok((await admin.get('/api/utilization')).body.rows.some(x => x.district === 'Midland'), 'admin sees every district');
   // correcting days worked (November: the test workbooks start on the 20th)
@@ -227,6 +229,21 @@ const { createApp, migrate } = require('../server/app');
   r = await managerK.get('/api/utilization/year?year=2026&today=2026-12-10'); const yr = r.body.rows.find(x => x.id === ftsA.id);
   ok(r.status === 200 && r.body.months.length === 12 && yr.months['11'].days === 11 && yr.months['10'].days === 0 && r.body.years[0] === '2026', 'year tally lists every month');
   ok((await managerK.put(`/api/people/${ftsA.id}/days`).set(H).send({ today: '2026-12-10', changes: [{ date: '2026-12-11', worked: true }] })).status === 400, 'future days cannot be set');
+  // borrowing a supervisor from another district: their days count for the district they worked in
+  const before = (await U(managerK, '2026-10')).body.districts;
+  ok(before.length === 2 && before.find(d => d.district === 'Kilgore').days === 0, 'manager sees every district total');
+  ok((await managerK.get('/api/users')).body.some(x => x.id === ftsM.id && !x.can_manage), 'manager can see (not manage) supervisors in other districts');
+  const bj = job('Borrow', { owner_id: ftsA.id, crew: [ftsM.id] }); Object.assign(bj.data.gi, { start: '2026-10-05', end: '2026-10-09' });
+  r = await managerK.post('/api/jobs').set(H).send(bj); const tjB = r.body;
+  ok(r.status === 201 && tjB.crew.includes(ftsM.id) && tjB.district === 'Kilgore', 'manager borrows a Midland supervisor onto a Kilgore workbook');
+  ok((await ftsMa.get('/api/jobs/' + tjB.id)).status === 200, 'the borrowed supervisor can open it');
+  const kd = (await U(managerK, '2026-10')).body.districts.find(d => d.district === 'Kilgore'), md = (await U(admin, '2026-10')).body.districts.find(d => d.district === 'Midland');
+  ok(kd.borrowed.some(b => b.id === ftsM.id && b.days === 5) && kd.days === 10 && kd.borrowedDays === 5, 'the borrowed days count for Kilgore, the district worked in');
+  ok(md.lent === 5 && md.days === 0, 'Midland shows the days its supervisor worked elsewhere');
+  ok((await U(ftsMa, '2026-10')).body.rows[0].byDistrict.Kilgore === 5, 'the supervisor\u2019s own row shows where the days were worked');
+  ok((await U(ftsMa)).body.districts.length === 0, 'supervisors do not get district totals');
+  const yr2 = (await managerK.get('/api/utilization/year?year=2026&today=2026-12-10')).body; ok(yr2.districts.length === 2 && yr2.districts.find(d => d.district === 'Kilgore').months['10'].borrowedDays === 5, 'year tally has district totals per month');
+  await admin.delete('/api/jobs/' + tjB.id).set(H);
   ok((await ftsAa.put(`/api/people/${ftsA.id}/days`).set(H).send({ today: '2026-12-10', changes: [{ date: freeDay.date, worked: true }] })).status === 403, 'supervisors cannot change days');
   ok((await dispatcher.put(`/api/people/${ftsA.id}/days`).set(H).send({ today: '2026-12-10', changes: [{ date: freeDay.date, worked: true }] })).status === 403, 'dispatchers cannot change days');
   ok((await managerK.get(`/api/people/${ftsM.id}/days`)).status === 404, 'managers cannot see other districts\u2019 supervisors');
@@ -257,7 +274,9 @@ const { createApp, migrate } = require('../server/app');
   ok((await ftsAa.put('/api/jobs/' + jA.id).set(H).send({ data: w.data, version: w.version })).status === 409, 'stale save is refused (version check)');
   w = await full(ftsAa, jA.id); r = await ftsAa.put('/api/jobs/' + jA.id).set(H).send({ data: w.data, version: w.version }); ok(r.status === 200, 'FTS edits own workbook');
   w = await full(managerK, jA.id); r = await managerK.put('/api/jobs/' + jA.id).set(H).send({ data: w.data, version: w.version, owner_id: ftsB.id }); ok(r.status === 200 && r.body.owner_id === ftsB.id, 'manager reassigns tool hand within district');
-  w = await full(managerK, jA.id); r = await managerK.put('/api/jobs/' + jA.id).set(H).send({ data: w.data, version: w.version, owner_id: ftsM.id }); ok(r.status === 403, 'manager cannot assign to another district\'s FTS');
+  w = await full(managerK, jA.id); r = await managerK.put('/api/jobs/' + jA.id).set(H).send({ data: w.data, version: w.version, owner_id: ftsM.id }); ok(r.status === 200 && r.body.owner_id === ftsM.id && r.body.district === 'Kilgore', 'manager can borrow another district\'s FTS as lead (the workbook stays in Kilgore)');
+  w = await full(managerK, jA.id); r = await managerK.put('/api/jobs/' + jA.id).set(H).send({ data: w.data, version: w.version, owner_id: ftsB.id }); ok(r.status === 200 && r.body.owner_id === ftsB.id, 'and give it back');
+  w = await full(managerK, jA.id); ok((await managerK.put('/api/jobs/' + jA.id).set(H).send({ data: w.data, version: w.version, owner_id: mgrMuser.id })).status === 403, 'manager cannot make another district\'s manager the lead');
   ok((await ftsAa.get('/api/jobs/' + jA.id)).status === 404, 'after reassignment the original FTS no longer sees it');
   w = await full(admin, jM.id); r = await admin.put('/api/jobs/' + jM.id).set(H).send({ data: w.data, version: w.version }); ok(r.status === 200, 'admin edits any workbook');
 

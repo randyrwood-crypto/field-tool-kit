@@ -108,7 +108,18 @@ For every supervisor the viewer can see, the home page shows:
 - **Current job:** company, lease and well, job type, ticket, start date, day on the job and last report.
 - **Running total:** the job's total to date, from the daily cost estimates (or the ticket when there are no daily reports).
 
-Supervisors see their own row. District roles see their district. Admins see everyone.
+Supervisors see their own row. Dispatchers and sales see their district. **Managers and admins see every district**, but a manager corrects days only in their own district.
+
+**By district.** Supervisors are grouped under their home district. Each district has a total row:
+- **District utilization** = days worked on that district's workbooks, by anyone ÷ (the district's own hands × days).
+- **Borrowed hands:** when a supervisor works a job in another district, those days count for the district they worked in.
+  - They show under that district as *Borrowed from …*.
+  - Their own row says where the days were worked.
+  - Their home district shows the days worked elsewhere.
+  - Because of borrowed days, a district's utilization can pass 100%.
+- Managers can put a supervisor from another district on their workbook (as lead or crew) to borrow them.
+
+**District filter.** On the dashboard, everyone who can see more than one district (managers, billing, admins) gets a **District** filter. It filters both the workbooks and the FTS utilization (month view and year tally).
 
 **Past months and the year tally.** Utilization is kept for every month and can be pulled up at any time:
 - Pick a **Year**, then a **Month**, to see that month's days worked and utilization.

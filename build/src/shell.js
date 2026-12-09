@@ -27,7 +27,7 @@ const HttpApi = {
 
 /* ----- API: demo, kept in this browser, same rules as the server ----- */
 const DemoApi = (() => {
-  const KEY = 'ftk-demo-v9', SKEY = 'ftk-demo-session';
+  const KEY = 'ftk-demo-v10', SKEY = 'ftk-demo-session';
   const fail = (status, message) => { throw { status, message }; };
   const hash = async s => { try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('yj:' + s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (e) { return 'p:' + s; } };
   let st = null, uid = null;
@@ -51,7 +51,7 @@ const DemoApi = (() => {
     /* keep the demo's open jobs current, so utilization has something to show */
     const recent = (id, n) => { const j = st.jobs[id].data, t = new Date(), iso = k => { const x = new Date(t); x.setDate(t.getDate() - k); return x.toISOString().slice(0, 10); };
       j.gi.start = iso(n - 1); j.gi.end = ''; (j.daily.days || []).forEach((d, i) => { d.date = iso(Math.max(0, n - 1 - i)); }); (j.ft.lines || []).forEach(l => { l.start = j.gi.start; l.stop = iso(0); }); };
-    recent(a.id, Math.min(new Date().getDate(), 3)); recent(b.id, Math.min(new Date().getDate(), 2)); recent(c.id, Math.min(new Date().getDate(), 2));
+    recent(a.id, Math.min(new Date().getDate(), 3)); recent(b.id, Math.min(new Date().getDate(), 2)); recent(c.id, 1);
     const d = sampleJob(); delete d.sample; Object.assign(d.gi, { customer: 'Cypress Creek Resources (sample)', lease: 'Bell Ranch', well: '1H', ticket: '25-1177', start: '2025-11-18', end: '2025-11-20', daySup: 'J. Wells' }); put(d, 5, 'East Texas');
     st.jobs[d.id].status = 'submitted'; st.jobs[d.id].status_log = [{ action: 'finalize', status: 'submitted', by: 5, at: new Date(Date.now() - 36e5).toISOString(), note: '' }];
     const e = sampleJob(); delete e.sample; Object.assign(e.gi, { customer: 'Pinewood Energy Partners', lease: 'Smith Lease', well: '1H', ticket: '25-1102', start: '2025-10-06', end: '2025-10-09', daySup: 'C. Ortiz' }); put(e, 6, 'East Texas');
@@ -63,6 +63,7 @@ const DemoApi = (() => {
       st.jobs[x.id].status = 'invoiced'; st.jobs[x.id].status_log = [{ action: 'finalize', status: 'submitted', by: owner, at: end + 'T20:00:00Z', note: '' }, { action: 'approve', status: 'billing', by: dist === 'East Texas' ? 2 : 7, at: end + 'T22:00:00Z', note: '' }, { action: 'invoice', status: 'invoiced', by: 9, at: end + 'T23:00:00Z', note: '' }];
       return x.id; });
     Object.values(st.jobs).forEach(r => credit(r, r.data));
+    { const w = st.jobs[b.id].work || {}, d0 = Object.keys(w).sort()[0]; if (d0 && d0 < today()) { w[d0] = [...w[d0], 8]; st.jobs[b.id].crew = [8]; } }   // B. Carter, borrowed from West Texas for a day: it counts for East Texas
     demoSeedOps(st, { east: a.id, west: c.id, billing: e.id, invoiced: inv });
     persist();
   }
@@ -197,11 +198,11 @@ async function openJob(id, keepView) {
 function newJob() {
   if (!PERMS.canCreateJob(ME)) return toast('Your account cannot create workbooks.');
   const dlg = $('#dlg'), dists = (SETTINGS.districts || []).map(d => d.name);
-  const ftsList = USERS.filter(u => u.id === ME.id || (u.role === 'fts' && (ME.role === 'admin' || PERMS.same(u.district, ME.district))));
+  const ftsList = USERS.filter(u => u.id === ME.id || (u.role === 'fts' && (ME.role === 'admin' || ME.role === 'manager' || PERMS.same(u.district, ME.district)))).sort((a, b) => (PERMS.same(a.district, ME.district) ? 0 : 1) - (PERMS.same(b.district, ME.district) ? 0 : 1) || a.name.localeCompare(b.name));
   dlg.innerHTML = `<h2 style="margin-top:0">New workbook</h2>
-    ${ME.role !== 'fts' ? `<div class="row" style="margin-bottom:10px"><div class="fld"><label for="nj-owner">Tool hand</label><select id="nj-owner">${ftsList.map(u => `<option value="${u.id}"${u.id === ME.id ? ' selected' : ''}>${H(u.name)} · ${H(roleName(u.role))}</option>`).join('')}</select></div>
+    ${ME.role !== 'fts' ? `<div class="row" style="margin-bottom:10px"><div class="fld"><label for="nj-owner">Tool hand</label><select id="nj-owner">${ftsList.map(u => `<option value="${u.id}"${u.id === ME.id ? ' selected' : ''}>${H(u.name)} · ${H(roleName(u.role))}${borrowTag(u, ME.district)}</option>`).join('')}</select></div>
       ${ME.role === 'admin' ? `<div class="fld"><label for="nj-dist">District</label><select id="nj-dist">${dists.map(d => `<option${PERMS.same(d, ME.district) ? ' selected' : ''}>${H(d)}</option>`).join('')}</select></div>` : ''}</div>` : ''}
-    ${ftsList.length > 1 || ME.role === 'fts' ? `<details class="njcrew"><summary>Add other supervisors (shift work)</summary><div class="crewlist">${USERS.filter(u => ['fts', 'manager'].includes(u.role) && !(ME.role === 'fts' && u.id === ME.id) && (ME.role === 'admin' || PERMS.same(u.district, ME.district))).map(u => `<label class="crewpick"><input type="checkbox" class="nj-crew" value="${u.id}"> ${H(u.name)}<small>${H(roleName(u.role))}</small></label>`).join('')}</div><p class="small muted" style="margin:6px 0 0">The lead tool hand is left off automatically. You can change this later in job setup.</p></details>` : ''}
+    ${ftsList.length > 1 || ME.role === 'fts' ? `<details class="njcrew"><summary>Add other supervisors (shift work)</summary><div class="crewlist">${USERS.filter(u => ['fts', 'manager'].includes(u.role) && !(ME.role === 'fts' && u.id === ME.id) && (ME.role === 'admin' || PERMS.same(u.district, ME.district) || (ME.role === 'manager' && u.role === 'fts'))).sort((a, b) => (PERMS.same(a.district, ME.district) ? 0 : 1) - (PERMS.same(b.district, ME.district) ? 0 : 1) || a.name.localeCompare(b.name)).map(u => `<label class="crewpick"><input type="checkbox" class="nj-crew" value="${u.id}"> ${H(u.name)}<small>${H(roleName(u.role))}${borrowTag(u, ME.district)}</small></label>`).join('')}</div><p class="small muted" style="margin:6px 0 0">The lead tool hand is left off automatically. You can change this later in job setup.</p></details>` : ''}
     <p class="muted" style="margin:0 0 8px">Job type — switches on its usual forms; change them later in job setup.</p>
     <div class="chips" style="flex-direction:column">${Object.keys(PRESETS).map(p => `<button type="button" class="chip" data-np="${H(p)}" style="min-height:52px">${H(p)}<small>${PRESETS[p].map(k => MODS.find(m => m.k === k).n).join(' · ')}</small></button>`).join('')}</div>
     <div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-close>Cancel</button></div>`;
@@ -241,7 +242,7 @@ function jobsScreen(archive) {
   const list = visibleJobs(archive), pool = JOBS.filter(j => !!j.archived === archive), uniq = (a, f) => [...new Set(a.map(f).filter(Boolean))].sort((x, y) => x.localeCompare(y));
   const total = list.reduce((s, j) => s + (j.amount || 0), 0), month = today().slice(0, 7);
   const fts = [...new Map(JOBS.flatMap(j => [[String(j.owner_id), j.owner_name], ...(j.crew || []).map((id, i) => [String(id), (j.crew_names || [])[i] || ''])]).filter(x => x[1])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  const districtLocked = ME.role !== 'admin';
+  const districtLocked = !PERMS.COMPANY_WIDE.includes(ME.role) && ME.role !== 'manager';   // managers see every district's FTS utilization
   const opt = (v, l, cur) => `<option value="${H(v)}"${String(cur) === String(v) ? ' selected' : ''}>${H(l)}</option>`;
   const grp = (arr, f) => { const m = new Map(); arr.forEach(x => { const k = f(x) || '—'; if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])); };
   const sumAmt = a => money(a.reduce((s, j) => s + (j.amount || 0), 0));
@@ -257,7 +258,7 @@ function jobsScreen(archive) {
     <div class="tiles"><div class="tile"><span>Workbooks</span><b>${list.length}</b></div><div class="tile"><span>Started this month</span><b>${list.filter(j => (j.start_date || '').startsWith(month)).length}</b></div><div class="tile"><span>Customers</span><b>${uniq(list, j => j.customer).length}</b></div><div class="tile k"><span>Ticket value</span><b>${money(total)}</b></div></div></div>
   <div class="panel filters">
     ${ME.role === 'fts' ? '' : `<div class="fld"><label for="df-fts">FTS name</label><select id="df-fts" data-df="fts">${opt('', 'All tool hands', DF.fts)}${fts.map(([id, n]) => opt(id, n, DF.fts)).join('')}</select></div>`}
-    <div class="fld"><label for="df-district">District</label><select id="df-district" data-df="district"${districtLocked ? ' disabled' : ''}>${districtLocked ? opt(ME.district, ME.district, ME.district) : opt('', 'All districts', DF.district) + uniq(JOBS, j => j.district).map(d => opt(d, d, DF.district)).join('')}</select></div>
+    <div class="fld"><label for="df-district">District</label><select id="df-district" data-df="district"${districtLocked ? ' disabled' : ''}>${districtLocked ? opt(ME.district, ME.district, ME.district) : opt('', 'All districts', DF.district) + uniq([...JOBS, ...(SETTINGS.districts || []).map(d => ({ district: d.name }))], j => j.district).map(d => opt(d, d, DF.district)).join('')}</select>${districtLocked ? '' : '<span class="small muted">Filters workbooks and FTS</span>'}</div>
     ${archive ? (() => { const years = uniq(pool, j => jobDay(j).slice(0, 4)).reverse(), months = DF.year ? uniq(pool.filter(j => jobDay(j).startsWith(DF.year)), j => jobDay(j).slice(5, 7)) : [];
       return `<div class="fld"><label for="df-year">Year</label><select id="df-year" data-df="year">${opt('', 'All years', DF.year)}${years.map(y => opt(y, y, DF.year)).join('')}</select></div>
     <div class="fld"><label for="df-month">Month</label><select id="df-month" data-df="month"${DF.year ? '' : ' disabled title="Pick a year first"'}>${opt('', DF.year ? 'All months' : 'Pick a year first', DF.month)}${months.map(m => opt(m, MONTHS[+m - 1], DF.month)).join('')}</select></div>`; })() : ''}
@@ -274,7 +275,7 @@ SCR.dash = () => jobsScreen(false);
 SCR.archive = () => jobsScreen(true);
 SCR.team = () => {
   const roles = PERMS.manageableRoles(ME), dists = (SETTINGS.districts || []).map(d => d.name), admin = ME.role === 'admin';
-  const byD = {}; USERS.forEach(u => (byD[u.district || 'All districts'] = byD[u.district || 'All districts'] || []).push(u));
+  const byD = {}; USERS.filter(u => admin || ME.role === 'billing' || PERMS.same(u.district, ME.district) || u.id === ME.id).forEach(u => (byD[u.district || 'All districts'] = byD[u.district || 'All districts'] || []).push(u));
   return `<div class="head"><div><h1>Team</h1><p>${admin ? 'Every account, district and company setting.' : `Accounts in the ${H(ME.district)} district. You can add and remove ${roles.map(r => roleName(r) + 's').join(' and ')}.`}</p></div></div>
   ${admin && !dists.length ? `<div class="banner"><b>Add a district first</b> (bottom of this page) — every account except admin belongs to one.</div>` : ''}
   ${roles.length ? `<div class="panel"><h3 style="margin-top:0">Add an account</h3><form id="adduser" class="row">
@@ -353,10 +354,10 @@ function applyRO() {
 /* assignment panel at the top of job setup */
 function assignPanel() {
   const dists = (SETTINGS.districts || []).map(d => d.name), live = RO && META && META.can_reassign, canReassign = (!RO && (ME.role === 'admin' || ME.role === 'manager')) || live;
-  const owners = USERS.filter(u => u.id === ME.id || (u.role === 'fts' && (ME.role === 'admin' || PERMS.same(u.district, ME.district))));
+  const owners = USERS.filter(u => u.id === ME.id || (u.role === 'fts' && (ME.role === 'admin' || ME.role === 'manager' || PERMS.same(u.district, ME.district)))).sort((a, b) => (PERMS.same(a.district, J.gi.district) ? 0 : 1) - (PERMS.same(b.district, J.gi.district) ? 0 : 1) || a.name.localeCompare(b.name));
   if (META && !owners.some(u => u.id === META.owner_id)) owners.unshift({ id: META.owner_id, name: META.owner_name, role: 'fts' });
   return `<div class="panel row assign"><div class="fld"><label for="as-dist">District</label><select id="as-dist" data-sh-assign="district"${ME.role === 'admin' && !RO ? '' : ' disabled'}>${(dists.some(d => PERMS.same(d, J.gi.district)) ? dists : [J.gi.district, ...dists]).filter(Boolean).map(d => `<option${PERMS.same(d, J.gi.district) ? ' selected' : ''}>${H(d)}</option>`).join('')}</select></div>
-    <div class="fld"><label for="as-owner">Lead tool hand</label><select id="as-owner" data-sh-assign="owner"${live ? ' data-keep data-live="1"' : ''}${canReassign ? '' : ' disabled'}>${owners.map(u => `<option value="${u.id}"${u.id === META?.owner_id ? ' selected' : ''}>${H(u.name)}</option>`).join('')}</select></div>
+    <div class="fld"><label for="as-owner">Lead tool hand</label><select id="as-owner" data-sh-assign="owner"${live ? ' data-keep data-live="1"' : ''}${canReassign ? '' : ' disabled'}>${owners.map(u => `<option value="${u.id}"${u.id === META?.owner_id ? ' selected' : ''}>${H(u.name)}${borrowTag(u, J.gi.district)}</option>`).join('')}</select></div>
     <div class="small muted" style="align-self:center">Last saved ${META ? H(new Date(META.updated_at).toLocaleString()) + ' by ' + H(META.updated_by_name || '—') : ''}</div>
     ${workLine()}${crewBox()}${live ? '<p class="small muted" style="flex-basis:100%;margin:4px 0 0">Changes to the lead and crew here save immediately — the workbook itself stays as it is.</p>' : ''}</div>`;
 }
@@ -467,11 +468,11 @@ function workLine() {
 function crewBox() {
   if (!META) return '';
   const crew = META.crew || [], live = RO && META.can_reassign, can = (!RO && META.can_set_crew) || live;
-  const pool = USERS.filter(u => ['fts', 'manager'].includes(u.role) && u.id !== META.owner_id && (ME.role === 'admin' || PERMS.same(u.district, J.gi.district)));
+  const pool = USERS.filter(u => ['fts', 'manager'].includes(u.role) && u.id !== META.owner_id && (ME.role === 'admin' || PERMS.same(u.district, J.gi.district) || (ME.role === 'manager' && u.role === 'fts')));
   crew.forEach(id => { if (!pool.some(u => u.id === id)) pool.push({ id, name: (META.crew_names || [])[(META.crew || []).indexOf(id)] || 'Removed account', role: 'fts' }); });
   const names = crew.map(id => (pool.find(u => u.id === id) || {}).name).filter(Boolean);
   return `<div class="crew"><div class="crewhead"><b>Crew on this workbook</b><span class="small muted">${can ? 'Everyone ticked can open, edit and keep it offline — for shift work, relief hands and night supervisors.' : 'Set by the lead supervisor, a manager or an admin.'}</span></div>
-    ${can ? (pool.length ? `<div class="crewlist">${pool.sort((x, y) => x.name.localeCompare(y.name)).map(u => `<label class="crewpick"><input type="checkbox" data-crew="${u.id}"${live ? ' data-keep data-live="1"' : ''}${crew.includes(u.id) ? ' checked' : ''}> ${H(u.name)}<small>${H(roleName(u.role))}</small></label>`).join('')}</div>` : '<span class="small muted">No other supervisors in this district yet.</span>')
+    ${can ? (pool.length ? `<div class="crewlist">${pool.sort((x, y) => (PERMS.same(x.district, J.gi.district) ? 0 : 1) - (PERMS.same(y.district, J.gi.district) ? 0 : 1) || x.name.localeCompare(y.name)).map(u => `<label class="crewpick"><input type="checkbox" data-crew="${u.id}"${live ? ' data-keep data-live="1"' : ''}${crew.includes(u.id) ? ' checked' : ''}> ${H(u.name)}<small>${H(roleName(u.role))}${borrowTag(u, J.gi.district)}</small></label>`).join('')}</div>` : '<span class="small muted">No other supervisors in this district yet.</span>')
       : `<div class="small">${names.length ? H(names.join(', ')) : '<span class="muted">Only the lead tool hand.</span>'}</div>`}</div>`;
 }
 

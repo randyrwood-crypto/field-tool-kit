@@ -221,6 +221,7 @@ td>.tag:first-child{margin-left:0}.colist{display:flex;flex-wrap:wrap;gap:6px;ma
 .dcell b{font-size:13px}.dcell span{font-size:11px;line-height:1.2;color:#334155;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dcell small{font-size:10px;color:#9a3412;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dcell.on{background:#dbeafe;border-color:#93c5fd}.dcell.fix{box-shadow:inset 0 0 0 2px #f97316}.dcell.pend{outline:2px dashed #f97316;outline-offset:1px}.dcell:disabled{background:#f8fafc;color:#94a3b8;cursor:default}
 .dcell:not(:disabled):hover{border-color:#2563EB}#dlg:has(.dgrid){width:min(760px,96vw)}
+.utab tr.dsum td,.ytab tr.dsum td{background:#f1f5f9;border-top:2px solid #cbd5e1}.utab tr.borrowed td{background:#fffbeb}.ubar.over i{background:#16a34a}.over-t{color:#15803d!important;font-weight:600}
 .util{margin-bottom:16px}.utilhead{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px}.utilhead h2{margin:0;font-size:20px}.utab td{vertical-align:top}.utab{min-width:760px;table-layout:fixed}.utab th:nth-child(1){width:15%}.utab th:nth-child(2){width:10%}.utab th:nth-child(3){width:10%}.utab th:nth-child(4){width:17%}.utab th:nth-child(6){width:13%}.upct b{min-width:40px;text-align:right}.jtags{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px;align-items:center}.upct{display:flex;align-items:center;gap:8px;min-width:120px}
 .ubar{flex:1;height:8px;border-radius:4px;background:#e2e8f0;overflow:hidden;min-width:60px}.ubar i{display:block;height:100%;background:#2563EB}
 .tab .cnt{font-size:11px;opacity:.75}.fileadd{align-items:flex-end;margin-bottom:12px}.ok{color:#15803d;font-weight:600}.show-sm{display:none}@media(max-width:700px){.show-sm{display:block}}
@@ -285,7 +286,7 @@ fieldset.pick{border:1px solid var(--line);border-radius:8px;margin:0 0 10px;pad
   /* who may be set as the tool hand / district of a workbook */
   function canAssign(u, ownerUser, district) {
     if (u.role === 'admin') return true;
-    if (u.role === 'manager') return same(district, u.district) && (!ownerUser || same(ownerUser.district, u.district));
+    if (u.role === 'manager') return same(district, u.district) && (!ownerUser || same(ownerUser.district, u.district) || ownerUser.role === 'fts');   // a supervisor from another district can be borrowed
     if (u.role === 'fts') return String(ownerUser?.id) === String(u.id) && same(district, u.district);
     return false;
   }
@@ -316,7 +317,7 @@ fieldset.pick{border:1px solid var(--line);border-radius:8px;margin:0 0 10px;pad
   }
   function canBeOnCrew(u, member, district) {
     if (!member || !['fts', 'manager'].includes(member.role)) return false;
-    return u.role === 'admin' || same(member.district, district);
+    return u.role === 'admin' || same(member.district, district) || (u.role === 'manager' && member.role === 'fts' && same(district, u.district));   // managers borrow supervisors from other districts
   }
 
   /* Accounts */
@@ -328,7 +329,7 @@ fieldset.pick{border:1px solid var(--line);border-radius:8px;margin:0 0 10px;pad
     if (!manageableRoles(u).includes(target.role)) return false;
     return u.role === 'admin' || same(target.district, u.district);
   }
-  const canSeeUser = (u, target) => !!u && (u.role === 'admin' || u.role === 'billing' || String(u.id) === String(target.id) || same(target.district, u.district));
+  const canSeeUser = (u, target) => !!u && (u.role === 'admin' || u.role === 'billing' || String(u.id) === String(target.id) || same(target.district, u.district) || (u.role === 'manager' && target.role === 'fts'));   // managers see every supervisor, to borrow one
 
   /* Tool inventory: serialized tools in a register, checked out to one workbook at a time */
   const TOOL_STATUS = { available: 'Available', on_job: 'On job', inspection: 'Inspection', repair: 'Repair', sold: 'Sold', lost: 'Lost in hole', retired: 'Retired' };
@@ -505,20 +506,35 @@ function utilization(people, jobs, todayIso, adjusts) {
   const y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7)), inMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return people.map(p => {
     const mine = jobs.filter(j => String(j.owner_id) === String(p.id) || (j.crew || []).map(String).includes(String(p.id)));
-    const adj = (adjusts || {})[p.id] || {}, days = workedDays(personJobDays(p, jobs, month, todayIso), adj, month, todayIso);
+    const adj = (adjusts || {})[p.id] || {}, jd = personJobDays(p, jobs, month, todayIso), days = workedDays(jd, adj, month, todayIso);
+    const home = p.district || '', byDistrict = {};                 // each day counts for the district of the workbook it was worked on
+    days.forEach(d => { const j = (jd[d] || []).map(id => jobs.find(x => x.id === id)).find(Boolean), dist = j ? (j.district || (j.data && j.data.gi && j.data.gi.district) || home) : home; byDistrict[dist] = (byDistrict[dist] || 0) + 1; });
     const adjusted = Object.keys(adj).filter(d => d.startsWith(month) && d <= todayIso).length;
     const open = mine.filter(j => ['active', 'returned'].includes(j.status || 'active')).sort((a, b) => String(b.data.gi.start || '').localeCompare(String(a.data.gi.start || '')));
     const c = open[0], g = c ? c.data.gi || {} : null, cd = c ? jobDates(c.data, todayIso) : [];
-    return { id: p.id, name: p.name, district: p.district || '', adjusted, daysWorked: days.size, daysElapsed: elapsed, daysInMonth: inMonth, pct: elapsed ? Math.round(days.size / elapsed * 100) : 0,
+    return { id: p.id, name: p.name, district: p.district || '', byDistrict, adjusted, daysWorked: days.size, daysElapsed: elapsed, daysInMonth: inMonth, pct: elapsed ? Math.round(days.size / elapsed * 100) : 0,
       status: c ? 'in' : 'available', openJobs: open.length,
       current: c ? { id: c.id, customer: g.customer || '', lease: g.lease || '', well: g.well || '', jobType: g.jobType || '', ticket: g.ticket || '', start: g.start || '', dayOnJob: cd.length,
         lastReport: cd.length ? cd[cd.length - 1] : '', total: jobRunningTotal(c.data), lead: String(c.owner_id) === String(p.id) } : null };
   });
 }
 
+/* district utilization: days worked on that district's workbooks (by anyone, including hands from other districts)
+   ÷ (the district's own hands × days). Borrowed hands can push it past 100%. */
+function districtUtil(rows) {
+  const ds = [...new Set(rows.flatMap(r => [r.district || '', ...Object.keys(r.byDistrict || {})]))].sort((a, b) => a.localeCompare(b));
+  return ds.map(d => {
+    const own = rows.filter(r => (r.district || '') === d), elapsed = rows.length ? rows[0].daysElapsed : 0;
+    const days = rows.reduce((a, r) => a + ((r.byDistrict || {})[d] || 0), 0);
+    const borrowed = rows.filter(r => (r.district || '') !== d && (r.byDistrict || {})[d]).map(r => ({ id: r.id, name: r.name, home: r.district || '', days: r.byDistrict[d] }));
+    const lent = own.reduce((a, r) => a + Object.entries(r.byDistrict || {}).filter(([k]) => k !== d).reduce((x, [, n]) => x + n, 0), 0);
+    const cap = own.length * elapsed;
+    return { district: d, hands: own.length, days, capacity: cap, pct: cap ? Math.round(days / cap * 100) : null, borrowed, borrowedDays: borrowed.reduce((a, b) => a + b.days, 0), lent };
+  });
+}
 const riskOf = s => { const l = num(s.l), e = num(s.e), c = num(s.c); return l && e && c ? l * e * c : null; };
 
-if (typeof module !== 'undefined') module.exports = { utilization, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
+if (typeof module !== 'undefined') module.exports = { utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
 
 </script>
 <script>
@@ -1006,7 +1022,7 @@ const HttpApi = {
 
 /* ----- API: demo, kept in this browser, same rules as the server ----- */
 const DemoApi = (() => {
-  const KEY = 'ftk-demo-v9', SKEY = 'ftk-demo-session';
+  const KEY = 'ftk-demo-v10', SKEY = 'ftk-demo-session';
   const fail = (status, message) => { throw { status, message }; };
   const hash = async s => { try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('yj:' + s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (e) { return 'p:' + s; } };
   let st = null, uid = null;
@@ -1030,7 +1046,7 @@ const DemoApi = (() => {
     /* keep the demo's open jobs current, so utilization has something to show */
     const recent = (id, n) => { const j = st.jobs[id].data, t = new Date(), iso = k => { const x = new Date(t); x.setDate(t.getDate() - k); return x.toISOString().slice(0, 10); };
       j.gi.start = iso(n - 1); j.gi.end = ''; (j.daily.days || []).forEach((d, i) => { d.date = iso(Math.max(0, n - 1 - i)); }); (j.ft.lines || []).forEach(l => { l.start = j.gi.start; l.stop = iso(0); }); };
-    recent(a.id, Math.min(new Date().getDate(), 3)); recent(b.id, Math.min(new Date().getDate(), 2)); recent(c.id, Math.min(new Date().getDate(), 2));
+    recent(a.id, Math.min(new Date().getDate(), 3)); recent(b.id, Math.min(new Date().getDate(), 2)); recent(c.id, 1);
     const d = sampleJob(); delete d.sample; Object.assign(d.gi, { customer: 'Cypress Creek Resources (sample)', lease: 'Bell Ranch', well: '1H', ticket: '25-1177', start: '2025-11-18', end: '2025-11-20', daySup: 'J. Wells' }); put(d, 5, 'East Texas');
     st.jobs[d.id].status = 'submitted'; st.jobs[d.id].status_log = [{ action: 'finalize', status: 'submitted', by: 5, at: new Date(Date.now() - 36e5).toISOString(), note: '' }];
     const e = sampleJob(); delete e.sample; Object.assign(e.gi, { customer: 'Pinewood Energy Partners', lease: 'Smith Lease', well: '1H', ticket: '25-1102', start: '2025-10-06', end: '2025-10-09', daySup: 'C. Ortiz' }); put(e, 6, 'East Texas');
@@ -1042,6 +1058,7 @@ const DemoApi = (() => {
       st.jobs[x.id].status = 'invoiced'; st.jobs[x.id].status_log = [{ action: 'finalize', status: 'submitted', by: owner, at: end + 'T20:00:00Z', note: '' }, { action: 'approve', status: 'billing', by: dist === 'East Texas' ? 2 : 7, at: end + 'T22:00:00Z', note: '' }, { action: 'invoice', status: 'invoiced', by: 9, at: end + 'T23:00:00Z', note: '' }];
       return x.id; });
     Object.values(st.jobs).forEach(r => credit(r, r.data));
+    { const w = st.jobs[b.id].work || {}, d0 = Object.keys(w).sort()[0]; if (d0 && d0 < today()) { w[d0] = [...w[d0], 8]; st.jobs[b.id].crew = [8]; } }   // B. Carter, borrowed from West Texas for a day: it counts for East Texas
     demoSeedOps(st, { east: a.id, west: c.id, billing: e.id, invoiced: inv });
     persist();
   }
@@ -1176,11 +1193,11 @@ async function openJob(id, keepView) {
 function newJob() {
   if (!PERMS.canCreateJob(ME)) return toast('Your account cannot create workbooks.');
   const dlg = $('#dlg'), dists = (SETTINGS.districts || []).map(d => d.name);
-  const ftsList = USERS.filter(u => u.id === ME.id || (u.role === 'fts' && (ME.role === 'admin' || PERMS.same(u.district, ME.district))));
+  const ftsList = USERS.filter(u => u.id === ME.id || (u.role === 'fts' && (ME.role === 'admin' || ME.role === 'manager' || PERMS.same(u.district, ME.district)))).sort((a, b) => (PERMS.same(a.district, ME.district) ? 0 : 1) - (PERMS.same(b.district, ME.district) ? 0 : 1) || a.name.localeCompare(b.name));
   dlg.innerHTML = `<h2 style="margin-top:0">New workbook</h2>
-    ${ME.role !== 'fts' ? `<div class="row" style="margin-bottom:10px"><div class="fld"><label for="nj-owner">Tool hand</label><select id="nj-owner">${ftsList.map(u => `<option value="${u.id}"${u.id === ME.id ? ' selected' : ''}>${H(u.name)} · ${H(roleName(u.role))}</option>`).join('')}</select></div>
+    ${ME.role !== 'fts' ? `<div class="row" style="margin-bottom:10px"><div class="fld"><label for="nj-owner">Tool hand</label><select id="nj-owner">${ftsList.map(u => `<option value="${u.id}"${u.id === ME.id ? ' selected' : ''}>${H(u.name)} · ${H(roleName(u.role))}${borrowTag(u, ME.district)}</option>`).join('')}</select></div>
       ${ME.role === 'admin' ? `<div class="fld"><label for="nj-dist">District</label><select id="nj-dist">${dists.map(d => `<option${PERMS.same(d, ME.district) ? ' selected' : ''}>${H(d)}</option>`).join('')}</select></div>` : ''}</div>` : ''}
-    ${ftsList.length > 1 || ME.role === 'fts' ? `<details class="njcrew"><summary>Add other supervisors (shift work)</summary><div class="crewlist">${USERS.filter(u => ['fts', 'manager'].includes(u.role) && !(ME.role === 'fts' && u.id === ME.id) && (ME.role === 'admin' || PERMS.same(u.district, ME.district))).map(u => `<label class="crewpick"><input type="checkbox" class="nj-crew" value="${u.id}"> ${H(u.name)}<small>${H(roleName(u.role))}</small></label>`).join('')}</div><p class="small muted" style="margin:6px 0 0">The lead tool hand is left off automatically. You can change this later in job setup.</p></details>` : ''}
+    ${ftsList.length > 1 || ME.role === 'fts' ? `<details class="njcrew"><summary>Add other supervisors (shift work)</summary><div class="crewlist">${USERS.filter(u => ['fts', 'manager'].includes(u.role) && !(ME.role === 'fts' && u.id === ME.id) && (ME.role === 'admin' || PERMS.same(u.district, ME.district) || (ME.role === 'manager' && u.role === 'fts'))).sort((a, b) => (PERMS.same(a.district, ME.district) ? 0 : 1) - (PERMS.same(b.district, ME.district) ? 0 : 1) || a.name.localeCompare(b.name)).map(u => `<label class="crewpick"><input type="checkbox" class="nj-crew" value="${u.id}"> ${H(u.name)}<small>${H(roleName(u.role))}${borrowTag(u, ME.district)}</small></label>`).join('')}</div><p class="small muted" style="margin:6px 0 0">The lead tool hand is left off automatically. You can change this later in job setup.</p></details>` : ''}
     <p class="muted" style="margin:0 0 8px">Job type — switches on its usual forms; change them later in job setup.</p>
     <div class="chips" style="flex-direction:column">${Object.keys(PRESETS).map(p => `<button type="button" class="chip" data-np="${H(p)}" style="min-height:52px">${H(p)}<small>${PRESETS[p].map(k => MODS.find(m => m.k === k).n).join(' · ')}</small></button>`).join('')}</div>
     <div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-close>Cancel</button></div>`;
@@ -1220,7 +1237,7 @@ function jobsScreen(archive) {
   const list = visibleJobs(archive), pool = JOBS.filter(j => !!j.archived === archive), uniq = (a, f) => [...new Set(a.map(f).filter(Boolean))].sort((x, y) => x.localeCompare(y));
   const total = list.reduce((s, j) => s + (j.amount || 0), 0), month = today().slice(0, 7);
   const fts = [...new Map(JOBS.flatMap(j => [[String(j.owner_id), j.owner_name], ...(j.crew || []).map((id, i) => [String(id), (j.crew_names || [])[i] || ''])]).filter(x => x[1])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  const districtLocked = ME.role !== 'admin';
+  const districtLocked = !PERMS.COMPANY_WIDE.includes(ME.role) && ME.role !== 'manager';   // managers see every district's FTS utilization
   const opt = (v, l, cur) => `<option value="${H(v)}"${String(cur) === String(v) ? ' selected' : ''}>${H(l)}</option>`;
   const grp = (arr, f) => { const m = new Map(); arr.forEach(x => { const k = f(x) || '—'; if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])); };
   const sumAmt = a => money(a.reduce((s, j) => s + (j.amount || 0), 0));
@@ -1236,7 +1253,7 @@ function jobsScreen(archive) {
     <div class="tiles"><div class="tile"><span>Workbooks</span><b>${list.length}</b></div><div class="tile"><span>Started this month</span><b>${list.filter(j => (j.start_date || '').startsWith(month)).length}</b></div><div class="tile"><span>Customers</span><b>${uniq(list, j => j.customer).length}</b></div><div class="tile k"><span>Ticket value</span><b>${money(total)}</b></div></div></div>
   <div class="panel filters">
     ${ME.role === 'fts' ? '' : `<div class="fld"><label for="df-fts">FTS name</label><select id="df-fts" data-df="fts">${opt('', 'All tool hands', DF.fts)}${fts.map(([id, n]) => opt(id, n, DF.fts)).join('')}</select></div>`}
-    <div class="fld"><label for="df-district">District</label><select id="df-district" data-df="district"${districtLocked ? ' disabled' : ''}>${districtLocked ? opt(ME.district, ME.district, ME.district) : opt('', 'All districts', DF.district) + uniq(JOBS, j => j.district).map(d => opt(d, d, DF.district)).join('')}</select></div>
+    <div class="fld"><label for="df-district">District</label><select id="df-district" data-df="district"${districtLocked ? ' disabled' : ''}>${districtLocked ? opt(ME.district, ME.district, ME.district) : opt('', 'All districts', DF.district) + uniq([...JOBS, ...(SETTINGS.districts || []).map(d => ({ district: d.name }))], j => j.district).map(d => opt(d, d, DF.district)).join('')}</select>${districtLocked ? '' : '<span class="small muted">Filters workbooks and FTS</span>'}</div>
     ${archive ? (() => { const years = uniq(pool, j => jobDay(j).slice(0, 4)).reverse(), months = DF.year ? uniq(pool.filter(j => jobDay(j).startsWith(DF.year)), j => jobDay(j).slice(5, 7)) : [];
       return `<div class="fld"><label for="df-year">Year</label><select id="df-year" data-df="year">${opt('', 'All years', DF.year)}${years.map(y => opt(y, y, DF.year)).join('')}</select></div>
     <div class="fld"><label for="df-month">Month</label><select id="df-month" data-df="month"${DF.year ? '' : ' disabled title="Pick a year first"'}>${opt('', DF.year ? 'All months' : 'Pick a year first', DF.month)}${months.map(m => opt(m, MONTHS[+m - 1], DF.month)).join('')}</select></div>`; })() : ''}
@@ -1253,7 +1270,7 @@ SCR.dash = () => jobsScreen(false);
 SCR.archive = () => jobsScreen(true);
 SCR.team = () => {
   const roles = PERMS.manageableRoles(ME), dists = (SETTINGS.districts || []).map(d => d.name), admin = ME.role === 'admin';
-  const byD = {}; USERS.forEach(u => (byD[u.district || 'All districts'] = byD[u.district || 'All districts'] || []).push(u));
+  const byD = {}; USERS.filter(u => admin || ME.role === 'billing' || PERMS.same(u.district, ME.district) || u.id === ME.id).forEach(u => (byD[u.district || 'All districts'] = byD[u.district || 'All districts'] || []).push(u));
   return `<div class="head"><div><h1>Team</h1><p>${admin ? 'Every account, district and company setting.' : `Accounts in the ${H(ME.district)} district. You can add and remove ${roles.map(r => roleName(r) + 's').join(' and ')}.`}</p></div></div>
   ${admin && !dists.length ? `<div class="banner"><b>Add a district first</b> (bottom of this page) — every account except admin belongs to one.</div>` : ''}
   ${roles.length ? `<div class="panel"><h3 style="margin-top:0">Add an account</h3><form id="adduser" class="row">
@@ -1332,10 +1349,10 @@ function applyRO() {
 /* assignment panel at the top of job setup */
 function assignPanel() {
   const dists = (SETTINGS.districts || []).map(d => d.name), live = RO && META && META.can_reassign, canReassign = (!RO && (ME.role === 'admin' || ME.role === 'manager')) || live;
-  const owners = USERS.filter(u => u.id === ME.id || (u.role === 'fts' && (ME.role === 'admin' || PERMS.same(u.district, ME.district))));
+  const owners = USERS.filter(u => u.id === ME.id || (u.role === 'fts' && (ME.role === 'admin' || ME.role === 'manager' || PERMS.same(u.district, ME.district)))).sort((a, b) => (PERMS.same(a.district, J.gi.district) ? 0 : 1) - (PERMS.same(b.district, J.gi.district) ? 0 : 1) || a.name.localeCompare(b.name));
   if (META && !owners.some(u => u.id === META.owner_id)) owners.unshift({ id: META.owner_id, name: META.owner_name, role: 'fts' });
   return `<div class="panel row assign"><div class="fld"><label for="as-dist">District</label><select id="as-dist" data-sh-assign="district"${ME.role === 'admin' && !RO ? '' : ' disabled'}>${(dists.some(d => PERMS.same(d, J.gi.district)) ? dists : [J.gi.district, ...dists]).filter(Boolean).map(d => `<option${PERMS.same(d, J.gi.district) ? ' selected' : ''}>${H(d)}</option>`).join('')}</select></div>
-    <div class="fld"><label for="as-owner">Lead tool hand</label><select id="as-owner" data-sh-assign="owner"${live ? ' data-keep data-live="1"' : ''}${canReassign ? '' : ' disabled'}>${owners.map(u => `<option value="${u.id}"${u.id === META?.owner_id ? ' selected' : ''}>${H(u.name)}</option>`).join('')}</select></div>
+    <div class="fld"><label for="as-owner">Lead tool hand</label><select id="as-owner" data-sh-assign="owner"${live ? ' data-keep data-live="1"' : ''}${canReassign ? '' : ' disabled'}>${owners.map(u => `<option value="${u.id}"${u.id === META?.owner_id ? ' selected' : ''}>${H(u.name)}${borrowTag(u, J.gi.district)}</option>`).join('')}</select></div>
     <div class="small muted" style="align-self:center">Last saved ${META ? H(new Date(META.updated_at).toLocaleString()) + ' by ' + H(META.updated_by_name || '—') : ''}</div>
     ${workLine()}${crewBox()}${live ? '<p class="small muted" style="flex-basis:100%;margin:4px 0 0">Changes to the lead and crew here save immediately — the workbook itself stays as it is.</p>' : ''}</div>`;
 }
@@ -1446,11 +1463,11 @@ function workLine() {
 function crewBox() {
   if (!META) return '';
   const crew = META.crew || [], live = RO && META.can_reassign, can = (!RO && META.can_set_crew) || live;
-  const pool = USERS.filter(u => ['fts', 'manager'].includes(u.role) && u.id !== META.owner_id && (ME.role === 'admin' || PERMS.same(u.district, J.gi.district)));
+  const pool = USERS.filter(u => ['fts', 'manager'].includes(u.role) && u.id !== META.owner_id && (ME.role === 'admin' || PERMS.same(u.district, J.gi.district) || (ME.role === 'manager' && u.role === 'fts')));
   crew.forEach(id => { if (!pool.some(u => u.id === id)) pool.push({ id, name: (META.crew_names || [])[(META.crew || []).indexOf(id)] || 'Removed account', role: 'fts' }); });
   const names = crew.map(id => (pool.find(u => u.id === id) || {}).name).filter(Boolean);
   return `<div class="crew"><div class="crewhead"><b>Crew on this workbook</b><span class="small muted">${can ? 'Everyone ticked can open, edit and keep it offline — for shift work, relief hands and night supervisors.' : 'Set by the lead supervisor, a manager or an admin.'}</span></div>
-    ${can ? (pool.length ? `<div class="crewlist">${pool.sort((x, y) => x.name.localeCompare(y.name)).map(u => `<label class="crewpick"><input type="checkbox" data-crew="${u.id}"${live ? ' data-keep data-live="1"' : ''}${crew.includes(u.id) ? ' checked' : ''}> ${H(u.name)}<small>${H(roleName(u.role))}</small></label>`).join('')}</div>` : '<span class="small muted">No other supervisors in this district yet.</span>')
+    ${can ? (pool.length ? `<div class="crewlist">${pool.sort((x, y) => (PERMS.same(x.district, J.gi.district) ? 0 : 1) - (PERMS.same(y.district, J.gi.district) ? 0 : 1) || x.name.localeCompare(y.name)).map(u => `<label class="crewpick"><input type="checkbox" data-crew="${u.id}"${live ? ' data-keep data-live="1"' : ''}${crew.includes(u.id) ? ' checked' : ''}> ${H(u.name)}<small>${H(roleName(u.role))}${borrowTag(u, J.gi.district)}</small></label>`).join('')}</div>` : '<span class="small muted">No other supervisors in this district yet.</span>')
       : `<div class="small">${names.length ? H(names.join(', ')) : '<span class="muted">Only the lead tool hand.</span>'}</div>`}</div>`;
 }
 
@@ -1978,37 +1995,48 @@ async function utilLoad() {
   } catch (e) { toast(e.message); }
   if (SCREEN === 'dash') render();
 }
+const borrowTag = (u, district) => u && u.role === 'fts' && u.district && district && !PERMS.same(u.district, district) ? ` · from ${H(u.district)}` : '';
 function utilPanel2() {
   const cur = today().slice(0, 7), year = UF.year || (UF.month || cur).slice(0, 4);
   if (!UYEARS && API.utilYear) { UYEARS = [cur.slice(0, 4)]; API.utilYear(cur.slice(0, 4), today()).then(r => { UYEARS = r.years; if (SCREEN === 'dash') render(); }).catch(() => { }); }
   const years = UYEARS || [cur.slice(0, 4)], lastM = year === cur.slice(0, 4) ? Number(cur.slice(5, 7)) : 12;
   const opt = (v, l, c) => `<option value="${H(v)}"${v === c ? ' selected' : ''}>${H(l)}</option>`;
+  const fd = DF.district ? ` · ${H(DF.district)}` : '';
   const ctl = `<div class="uctl" role="group" aria-label="Utilization period">
     <button type="button" class="btn sm${UF.view === 'month' ? ' pri' : ''}" data-sh="op" data-op="uview" data-v="month">Month</button><button type="button" class="btn sm${UF.view === 'year' ? ' pri' : ''}" data-sh="op" data-op="uview" data-v="year">Year tally</button>
     <select id="uf-year" aria-label="Year">${years.map(y => opt(y, y, year)).join('')}</select>
     ${UF.view === 'month' ? `<select id="uf-month" aria-label="Month">${Array.from({ length: lastM }, (_, i) => { const m = `${year}-${String(i + 1).padStart(2, '0')}`; return opt(m, MONTHS[i] + (m === cur ? ' (this month)' : ''), UF.month || cur); }).reverse().join('')}</select>` : ''}</div>`;
-  if (UF.view === 'year') return `<section class="panel util" aria-labelledby="util-h"><div class="utilhead"><h2 id="util-h">FTS utilization — ${H(year)}</h2>${ctl}</div>${utilYearTable(year)}</section>`;
+  if (UF.view === 'year') return `<section class="panel util" aria-labelledby="util-h"><div class="utilhead"><h2 id="util-h">FTS utilization — ${H(year)}${fd}</h2>${ctl}</div>${utilYearTable(year)}</section>`;
   if (!UTIL || !UTIL.rows) return '';
   if (!UTIL.rows.length) return ME.role === 'fts' ? '' : `<section class="panel util"><div class="utilhead"><h2 id="util-h">FTS utilization</h2>${ctl}</div><p class="muted">No supervisors yet.</p></section>`;
-  const r = UTIL.rows, past = !!UTIL.past, edit = r.some(x => x.can_edit);
-  const inN = r.filter(x => x.status === 'in').length, avg = Math.round(r.reduce((a, x) => a + x.pct, 0) / r.length);
-  const bar = p => `<span class="ubar" aria-hidden="true"><i style="width:${Math.min(100, p)}%"></i></span>`;
-  const days = x => `${x.daysWorked} <span class="small muted">/ ${x.daysElapsed}</span>${x.adjusted ? `<div class="small muted" title="Days a manager added or took off">${x.adjusted} corrected</div>` : ''}${x.can_edit ? `<div><button type="button" class="linkbtn small" data-sh="op" data-op="udays" data-id="${x.id}">Edit days</button></div>` : ''}`;
-  return `<section class="panel util" aria-labelledby="util-h"><div class="utilhead"><h2 id="util-h">FTS utilization — ${H(monName(UTIL.today.slice(0, 7)))}</h2>${ctl}<span class="small muted" style="flex-basis:100%">${ME.role === 'fts' || past ? '' : `${inN} of ${r.length} on a job · `}${ME.role === 'fts' ? '' : `average ${avg}% · `}days worked ÷ ${r[0].daysElapsed} days ${past ? 'in the month' : 'so far this month'}${edit ? ' · managers can correct days with Edit days' : ''}${UTIL.cached ? ' · offline copy' : ''}</span></div>
-  <div class="scroll"><table class="grid dash utab${past ? ' past' : ''}"><thead><tr><th>Supervisor</th>${past ? '' : '<th>Status</th>'}<th class="n">Days worked</th><th>Utilization</th>${past ? '' : '<th>Current job</th><th class="n">Job total to date</th>'}</tr></thead><tbody>
-  ${r.map(x => `<tr><td><b>${H(x.name)}</b>${ME.role === 'admin' ? `<div class="small muted">${H(x.district)}</div>` : ''}</td>
-    ${past ? '' : `<td>${x.status === 'in' ? '<span class="tag st-in">In</span>' : '<span class="tag st-av">Available</span>'}</td>`}
+  const past = !!UTIL.past, inDist = d => !DF.district || PERMS.same(d, DF.district);
+  const all = UTIL.rows, dists = (UTIL.districts || []).filter(d => inDist(d.district)), r = all.filter(x => inDist(x.district));
+  const edit = r.some(x => x.can_edit), inN = r.filter(x => x.status === 'in').length, avg = r.length ? Math.round(r.reduce((a, x) => a + x.pct, 0) / r.length) : 0;
+  const bar = p => `<span class="ubar${p > 100 ? ' over' : ''}" aria-hidden="true"><i style="width:${Math.min(100, p || 0)}%"></i></span>`;
+  const elsewhere = x => { const o = Object.entries(x.byDistrict || {}).filter(([d]) => !PERMS.same(d, x.district)); return o.length ? `<div class="small muted">Worked in ${o.map(([d, n]) => `${H(d)} ${n}`).join(', ')}</div>` : ''; };
+  const days = x => `${x.daysWorked} <span class="small muted">/ ${x.daysElapsed}</span>${elsewhere(x)}${x.adjusted ? `<div class="small muted" title="Days a manager added or took off">${x.adjusted} corrected</div>` : ''}${x.can_edit ? `<div><button type="button" class="linkbtn small" data-sh="op" data-op="udays" data-id="${x.id}">Edit days</button></div>` : ''}`;
+  const cols = past ? 3 : 6;
+  const handRow = x => `<tr><td><b>${H(x.name)}</b></td>${past ? '' : `<td>${x.status === 'in' ? '<span class="tag st-in">In</span>' : '<span class="tag st-av">Available</span>'}</td>`}
     <td class="n">${days(x)}</td><td><div class="upct">${bar(x.pct)}<b>${x.pct}%</b></div></td>
     ${past ? '' : `<td>${x.current ? `<button type="button" class="linkbtn" data-sh="open" data-id="${H(x.current.id)}">${H(x.current.customer || 'No customer yet')}</button> · ${H([x.current.lease, x.current.well].filter(Boolean).join(' ') || 'no lease')}<div class="small muted">${H(x.current.jobType || 'Job')}${x.current.ticket ? ' · ticket ' + H(x.current.ticket) : ''} · started ${H(usDate(x.current.start) || '—')} · day ${x.current.dayOnJob}${x.current.lastReport ? ' · last report ' + H(usDate(x.current.lastReport)) : ''}${x.current.lead ? '' : ' · on crew'}${x.openJobs > 1 ? ` · +${x.openJobs - 1} more open` : ''}</div>` : '<span class="muted">Not assigned to a job</span>'}</td>
-    <td class="n">${x.current ? money(x.current.total) : ''}</td>`}</tr>`).join('')}</tbody></table></div></section>`;
+    <td class="n">${x.current ? money(x.current.total) : ''}</td>`}</tr>`;
+  const distHead = d => `<tr class="dsum"><td colspan="${past ? 1 : 2}"><b>${H(d.district || 'No district')}</b><div class="small muted">${d.hands} hand${d.hands === 1 ? '' : 's'}${d.borrowedDays ? ` · ${d.borrowedDays} day${d.borrowedDays === 1 ? '' : 's'} by borrowed hands` : ''}${d.lent ? ` · ${d.lent} day${d.lent === 1 ? '' : 's'} worked in other districts` : ''}</div></td>
+    <td class="n"><b>${d.days}</b> <span class="small muted">/ ${d.capacity}</span></td><td><div class="upct">${bar(d.pct)}<b>${d.pct == null ? '—' : d.pct + '%'}</b></div></td>${past ? '' : '<td colspan="2" class="small muted">District total — includes borrowed hands</td>'}</tr>`;
+  const borrowedRow = (b, d) => `<tr class="borrowed"><td><b>${H(b.name)}</b><div class="small muted">Borrowed from ${H(b.home)}</div></td>${past ? '' : '<td></td>'}<td class="n">${b.days} <span class="small muted">here</span></td><td class="small muted">Counted in ${H(d.district)}</td>${past ? '' : '<td></td><td></td>'}</tr>`;
+  const groups = ME.role === 'fts' ? r.map(handRow).join('') : dists.map(d => distHead(d) + r.filter(x => PERMS.same(x.district, d.district)).map(handRow).join('') + d.borrowed.map(b => borrowedRow(b, d)).join('')).join('')
+    + r.filter(x => !dists.some(d => PERMS.same(d.district, x.district))).map(handRow).join('');
+  return `<section class="panel util" aria-labelledby="util-h"><div class="utilhead"><h2 id="util-h">FTS utilization — ${H(monName(UTIL.today.slice(0, 7)))}${fd}</h2>${ctl}<span class="small muted" style="flex-basis:100%">${ME.role === 'fts' || past ? '' : `${inN} of ${r.length} on a job · `}${ME.role === 'fts' ? '' : `average ${avg}% per hand · `}days worked ÷ ${all[0].daysElapsed} days ${past ? 'in the month' : 'so far this month'}${ME.role === 'fts' ? '' : ' · a borrowed hand\'s days count for the district they worked in, so a district can pass 100%'}${edit ? ' · managers can correct days with Edit days' : ''}${UTIL.cached ? ' · offline copy' : ''}</span></div>
+  ${r.length || dists.length ? `<div class="scroll"><table class="grid dash utab${past ? ' past' : ''}"><thead><tr><th>Supervisor</th>${past ? '' : '<th>Status</th>'}<th class="n">Days worked</th><th>Utilization</th>${past ? '' : '<th>Current job</th><th class="n">Job total to date</th>'}</tr></thead><tbody>${groups}</tbody></table></div>` : '<p class="muted">No supervisors in this district.</p>'}</section>`;
 }
 function utilYearTable(year) {
   if (!UTILY || UTILY.year !== year) { setTimeout(utilLoad, 0); return '<p class="muted">Loading…</p>'; }
-  if (!UTILY.rows.length) return '<p class="muted">No supervisors yet.</p>';
-  const ms = UTILY.months, tot = m => UTILY.rows.reduce((a, x) => a + x.months[m].days, 0);
-  return `<p class="small muted" style="margin-top:0">Days worked each month (utilization % underneath). Totals are year to date. Click a month to open it.</p><div class="scroll"><table class="grid dash ytab"><thead><tr><th>Supervisor</th>${ms.map(m => `<th class="n"><button type="button" class="linkbtn" data-sh="op" data-op="umonth" data-m="${year}-${m}">${MON3[+m - 1]}</button></th>`).join('')}<th class="n">Total</th><th class="n">Util.</th></tr></thead><tbody>
-    ${UTILY.rows.map(x => `<tr><td><b>${H(x.name)}</b>${ME.role === 'admin' ? `<div class="small muted">${H(x.district)}</div>` : ''}</td>${ms.map(m => { const c = x.months[m]; return `<td class="n">${c.days}<div class="small muted">${c.pct}%</div></td>`; }).join('')}<td class="n"><b>${x.days}</b><div class="small muted">of ${x.elapsed}</div></td><td class="n"><b>${x.pct}%</b></td></tr>`).join('')}</tbody>
-    ${UTILY.rows.length > 1 ? `<tfoot><tr><td><b>All supervisors</b></td>${ms.map(m => `<td class="n"><b>${tot(m)}</b></td>`).join('')}<td class="n"><b>${UTILY.rows.reduce((a, x) => a + x.days, 0)}</b></td><td></td></tr></tfoot>` : ''}</table></div>`;
+  const inDist = d => !DF.district || PERMS.same(d, DF.district), rows = UTILY.rows.filter(x => inDist(x.district)), dists = (UTILY.districts || []).filter(d => inDist(d.district));
+  if (!rows.length && !dists.length) return '<p class="muted">No supervisors here.</p>';
+  const ms = UTILY.months;
+  const hand = x => `<tr><td><b>${H(x.name)}</b></td>${ms.map(m => { const c = x.months[m]; return `<td class="n">${c.days}<div class="small muted">${c.pct}%</div></td>`; }).join('')}<td class="n"><b>${x.days}</b><div class="small muted">of ${x.elapsed}</div></td><td class="n"><b>${x.pct}%</b></td></tr>`;
+  const dsum = d => `<tr class="dsum"><td><b>${H(d.district || 'No district')}</b><div class="small muted">district total</div></td>${ms.map(m => { const c = d.months[m] || { days: 0, pct: null }; return `<td class="n"><b>${c.days}</b><div class="small muted${c.pct > 100 ? ' over-t' : ''}">${c.pct == null ? '—' : c.pct + '%'}</div>${c.borrowedDays ? `<div class="small muted" title="Days by hands borrowed from other districts">+${c.borrowedDays} borrowed</div>` : ''}</td>`; }).join('')}<td class="n"><b>${d.days}</b><div class="small muted">of ${d.capacity}</div></td><td class="n"><b>${d.pct == null ? '—' : d.pct + '%'}</b></td></tr>`;
+  const body = ME.role === 'fts' ? rows.map(hand).join('') : dists.map(d => dsum(d) + rows.filter(x => PERMS.same(x.district, d.district)).map(hand).join('')).join('') + rows.filter(x => !dists.some(d => PERMS.same(d.district, x.district))).map(hand).join('');
+  return `<p class="small muted" style="margin-top:0">Days worked each month (utilization % underneath), year to date. District rows count every day worked on that district's workbooks, including hands borrowed from other districts, so they can pass 100%. Click a month to open it.</p><div class="scroll"><table class="grid dash ytab"><thead><tr><th>Supervisor</th>${ms.map(m => `<th class="n"><button type="button" class="linkbtn" data-sh="op" data-op="umonth" data-m="${year}-${m}">${MON3[+m - 1]}</button></th>`).join('')}<th class="n">Total</th><th class="n">Util.</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
 /* correcting one supervisor's days: click a day to switch it between worked and not worked */
@@ -2060,7 +2088,9 @@ document.addEventListener('change', e => {
 /* demo: the same, kept in this browser */
 function demoUtilOps(S, need, persist, fail) {
   const st = () => { const s = S(); s.workAdj = s.workAdj || {}; return s; };
-  const people = u => st().users.filter(p => p.active && p.role === 'fts' && (u.role === 'admin' || (u.role === 'fts' ? p.id === u.id : PERMS.same(p.district, u.district))));
+  const allFts = () => st().users.filter(p => p.active && p.role === 'fts'), sees = (u, p) => ['admin', 'manager'].includes(u.role) || (u.role === 'fts' ? p.id === u.id : PERMS.same(p.district, u.district));
+  const seesD = (u, d) => ['admin', 'manager'].includes(u.role) || (u.role !== 'fts' && PERMS.same(d, u.district));
+  const people = u => allFts().filter(p => sees(u, p));
   const jobs = () => Object.values(st().jobs).map(r => ({ ...r, crew: r.crew || [] }));
   const mEnd = m => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).toISOString().slice(0, 10);
   const adjOf = (ids, prefix) => { const o = {}; ids.forEach(id => { const a = st().workAdj[id] || {}; Object.keys(a).filter(d => d.startsWith(prefix)).forEach(d => { (o[id] = o[id] || {})[d] = a[d]; }); }); return o; };
@@ -2070,13 +2100,15 @@ function demoUtilOps(S, need, persist, fail) {
     const n = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate();
     return { person: { id: p.id, name: p.name, district: p.district }, month, today: now, worked: worked.size, days: Array.from({ length: n }, (_, i) => { const d = `${month}-${String(i + 1).padStart(2, '0')}`; return { date: d, future: d > last, jobs: (jd[d] || []).map(id => lab[id]).filter(Boolean), adj: adj[d] || null, worked: worked.has(d) }; }) }; };
   return {
-    async utilization(now, month) { const u = need(), m = month && month < now.slice(0, 7) ? month : now.slice(0, 7), t = m === now.slice(0, 7) ? now : mEnd(m), ps = people(u);
-      return { today: t, month: m, past: m !== now.slice(0, 7), rows: utilization(ps, jobs(), t, adjOf(ps.map(p => p.id), m)).map(r => ({ ...r, can_edit: PERMS.canEditUtil(u, ps.find(p => p.id === r.id)) })) }; },
-    async utilYear(year, now) { const u = need(), ps = people(u), js = jobs(), y = String(year) <= now.slice(0, 4) ? String(year) : now.slice(0, 4), adj = adjOf(ps.map(p => p.id), y);
-      const last = y < now.slice(0, 4) ? 12 : +now.slice(5, 7), ms = Array.from({ length: last }, (_, i) => `${y}-${String(i + 1).padStart(2, '0')}`), per = ms.map(m => utilization(ps, js, m === now.slice(0, 7) ? now : mEnd(m), adj));
+    async utilization(now, month) { const u = need(), m = month && month < now.slice(0, 7) ? month : now.slice(0, 7), t = m === now.slice(0, 7) ? now : mEnd(m), all = allFts(), rows = utilization(all, jobs(), t, adjOf(all.map(p => p.id), m));
+      return { today: t, month: m, past: m !== now.slice(0, 7), districts: districtUtil(rows).filter(d => seesD(u, d.district)), rows: rows.filter(r => sees(u, r)).map(r => ({ ...r, can_edit: PERMS.canEditUtil(u, all.find(p => p.id === r.id)) })) }; },
+    async utilYear(year, now) { const u = need(), all = allFts(), ps = people(u), js = jobs(), y = String(year) <= now.slice(0, 4) ? String(year) : now.slice(0, 4), adj = adjOf(all.map(p => p.id), y);
+      const last = y < now.slice(0, 4) ? 12 : +now.slice(5, 7), ms = Array.from({ length: last }, (_, i) => `${y}-${String(i + 1).padStart(2, '0')}`), perAll = ms.map(m => utilization(all, js, m === now.slice(0, 7) ? now : mEnd(m), adj)), per = perAll.map(rs => ps.map(p => rs.find(r => r.id === p.id)));
+      const dm = {}; perAll.forEach((rs, k) => districtUtil(rs).filter(d => seesD(u, d.district)).forEach(d => { const o = dm[d.district] = dm[d.district] || { district: d.district, months: {}, days: 0, capacity: 0 }; o.months[ms[k].slice(5)] = { days: d.days, capacity: d.capacity, pct: d.pct, hands: d.hands, borrowedDays: d.borrowedDays }; o.days += d.days; o.capacity += d.capacity; }));
+      const districts = Object.values(dm).sort((a, b) => a.district.localeCompare(b.district)).map(d => ({ ...d, pct: d.capacity ? Math.round(d.days / d.capacity * 100) : null }));
       let first = now.slice(0, 4); js.forEach(j => Object.keys(j.work || {}).forEach(d => { if (d.slice(0, 4) < first) first = d.slice(0, 4); }));
       const years = []; for (let k = +now.slice(0, 4); k >= +first; k--) years.push(String(k));
-      return { year: y, years, months: ms.map(m => m.slice(5)), rows: ps.map((p, i) => { const o = {}; let d = 0, e = 0; ms.forEach((m, k) => { const r = per[k][i]; o[m.slice(5)] = { days: r.daysWorked, elapsed: r.daysElapsed, pct: r.pct }; d += r.daysWorked; e += r.daysElapsed; }); return { id: p.id, name: p.name, district: p.district || '', months: o, days: d, elapsed: e, pct: e ? Math.round(d / e * 100) : 0 }; }) }; },
+      return { year: y, years, months: ms.map(m => m.slice(5)), districts, rows: ps.map((p, i) => { const o = {}; let d = 0, e = 0; ms.forEach((m, k) => { const r = per[k][i]; o[m.slice(5)] = { days: r.daysWorked, elapsed: r.daysElapsed, pct: r.pct }; d += r.daysWorked; e += r.daysElapsed; }); return { id: p.id, name: p.name, district: p.district || '', months: o, days: d, elapsed: e, pct: e ? Math.round(d / e * 100) : 0 }; }) }; },
     async personDays(uid, month, now) { const u = need(), p = person(u, uid), m = /^\d{4}-\d{2}$/.test(month || '') && month <= now.slice(0, 7) ? month : now.slice(0, 7); return { ...grid(p, m, now), can_edit: PERMS.canEditUtil(u, p) }; },
     async savePersonDays(uid, b) { const u = need(), p = person(u, uid), now = b.today || today(); if (!PERMS.canEditUtil(u, p)) fail(403, 'Only this district’s manager or an admin can change days worked.');
       const a = st().workAdj[p.id] = st().workAdj[p.id] || {};

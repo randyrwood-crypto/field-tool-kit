@@ -161,17 +161,32 @@ function utilization(people, jobs, todayIso, adjusts) {
   const y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7)), inMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return people.map(p => {
     const mine = jobs.filter(j => String(j.owner_id) === String(p.id) || (j.crew || []).map(String).includes(String(p.id)));
-    const adj = (adjusts || {})[p.id] || {}, days = workedDays(personJobDays(p, jobs, month, todayIso), adj, month, todayIso);
+    const adj = (adjusts || {})[p.id] || {}, jd = personJobDays(p, jobs, month, todayIso), days = workedDays(jd, adj, month, todayIso);
+    const home = p.district || '', byDistrict = {};                 // each day counts for the district of the workbook it was worked on
+    days.forEach(d => { const j = (jd[d] || []).map(id => jobs.find(x => x.id === id)).find(Boolean), dist = j ? (j.district || (j.data && j.data.gi && j.data.gi.district) || home) : home; byDistrict[dist] = (byDistrict[dist] || 0) + 1; });
     const adjusted = Object.keys(adj).filter(d => d.startsWith(month) && d <= todayIso).length;
     const open = mine.filter(j => ['active', 'returned'].includes(j.status || 'active')).sort((a, b) => String(b.data.gi.start || '').localeCompare(String(a.data.gi.start || '')));
     const c = open[0], g = c ? c.data.gi || {} : null, cd = c ? jobDates(c.data, todayIso) : [];
-    return { id: p.id, name: p.name, district: p.district || '', adjusted, daysWorked: days.size, daysElapsed: elapsed, daysInMonth: inMonth, pct: elapsed ? Math.round(days.size / elapsed * 100) : 0,
+    return { id: p.id, name: p.name, district: p.district || '', byDistrict, adjusted, daysWorked: days.size, daysElapsed: elapsed, daysInMonth: inMonth, pct: elapsed ? Math.round(days.size / elapsed * 100) : 0,
       status: c ? 'in' : 'available', openJobs: open.length,
       current: c ? { id: c.id, customer: g.customer || '', lease: g.lease || '', well: g.well || '', jobType: g.jobType || '', ticket: g.ticket || '', start: g.start || '', dayOnJob: cd.length,
         lastReport: cd.length ? cd[cd.length - 1] : '', total: jobRunningTotal(c.data), lead: String(c.owner_id) === String(p.id) } : null };
   });
 }
 
+/* district utilization: days worked on that district's workbooks (by anyone, including hands from other districts)
+   ÷ (the district's own hands × days). Borrowed hands can push it past 100%. */
+function districtUtil(rows) {
+  const ds = [...new Set(rows.flatMap(r => [r.district || '', ...Object.keys(r.byDistrict || {})]))].sort((a, b) => a.localeCompare(b));
+  return ds.map(d => {
+    const own = rows.filter(r => (r.district || '') === d), elapsed = rows.length ? rows[0].daysElapsed : 0;
+    const days = rows.reduce((a, r) => a + ((r.byDistrict || {})[d] || 0), 0);
+    const borrowed = rows.filter(r => (r.district || '') !== d && (r.byDistrict || {})[d]).map(r => ({ id: r.id, name: r.name, home: r.district || '', days: r.byDistrict[d] }));
+    const lent = own.reduce((a, r) => a + Object.entries(r.byDistrict || {}).filter(([k]) => k !== d).reduce((x, [, n]) => x + n, 0), 0);
+    const cap = own.length * elapsed;
+    return { district: d, hands: own.length, days, capacity: cap, pct: cap ? Math.round(days / cap * 100) : null, borrowed, borrowedDays: borrowed.reduce((a, b) => a + b.days, 0), lent };
+  });
+}
 const riskOf = s => { const l = num(s.l), e = num(s.e), c = num(s.c); return l && e && c ? l * e * c : null; };
 
-if (typeof module !== 'undefined') module.exports = { utilization, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
+if (typeof module !== 'undefined') module.exports = { utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };

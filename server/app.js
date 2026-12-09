@@ -552,30 +552,35 @@ function createApp(pool, opts = {}) {
   }));
 
   /* FTS utilization for the home page */
-  const utilPeople = async u => (await q(`SELECT id, name, district, role FROM users WHERE active = true AND role = 'fts' ORDER BY name`)).rows
-    .filter(p => u.role === 'admin' || (u.role === 'fts' ? p.id === u.id : P.same(p.district, u.district)));
-  const allJobsForUtil = async () => (await q(`SELECT id, owner_id, crew, status, data, work FROM jobs`)).rows.map(r => ({ ...r, crew: crewOf(r), work: objCol(r.work) }));
+  const allFts = async () => (await q(`SELECT id, name, district, role FROM users WHERE active = true AND role = 'fts' ORDER BY name`)).rows;
+  const seesUtil = (u, p) => ['admin', 'manager'].includes(u.role) || (u.role === 'fts' ? p.id === u.id : P.same(p.district, u.district));   // managers see every district's supervisors
+  const seesDistrict = (u, d) => ['admin', 'manager'].includes(u.role) || (u.role !== 'fts' && P.same(d, u.district));
+  const utilPeople = async u => (await allFts()).filter(p => seesUtil(u, p));
+  const allJobsForUtil = async () => (await q(`SELECT id, owner_id, crew, status, district, data, work FROM jobs`)).rows.map(r => ({ ...r, crew: crewOf(r), work: objCol(r.work) }));
   const monthEnd = m => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).toISOString().slice(0, 10);
   const todayQ = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : new Date().toISOString().slice(0, 10);
   /* utilization for this month, or any past month (?month=YYYY-MM): always worked out from the workbooks and corrections, so it can be pulled up at any time */
   app.get('/api/utilization', auth, wrap(async (req, res) => {
     const u = req.user, now = todayQ(req.query.today), month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) && String(req.query.month) < now.slice(0, 7) ? String(req.query.month) : now.slice(0, 7);
-    const today = month === now.slice(0, 7) ? now : monthEnd(month), people = await utilPeople(u), jobs = await allJobsForUtil();
-    const adj = await adjustsFor(people.map(p => p.id), month);
-    res.json({ today, month, past: month !== now.slice(0, 7), rows: C.utilization(people, jobs, today, adj).map(r => ({ ...r, can_edit: P.canEditUtil(u, people.find(p => p.id === r.id)) })) });
+    const today = month === now.slice(0, 7) ? now : monthEnd(month), all = await allFts(), jobs = await allJobsForUtil();
+    const adj = await adjustsFor(all.map(p => p.id), month), rows = C.utilization(all, jobs, today, adj);   // everyone, so borrowed hands count for the district they worked in
+    res.json({ today, month, past: month !== now.slice(0, 7), districts: C.districtUtil(rows).filter(d => seesDistrict(u, d.district)),
+      rows: rows.filter(r => seesUtil(u, r)).map(r => ({ ...r, can_edit: P.canEditUtil(u, all.find(p => p.id === r.id)) })) });
   }));
   /* the running tally: days worked by each supervisor, month by month, for a year */
   app.get('/api/utilization/year', auth, wrap(async (req, res) => {
     const u = req.user, now = todayQ(req.query.today), year = /^\d{4}$/.test(String(req.query.year || '')) && String(req.query.year) <= now.slice(0, 4) ? String(req.query.year) : now.slice(0, 4);
-    const people = await utilPeople(u), jobs = await allJobsForUtil(), adj = await adjustsFor(people.map(p => p.id), year);
+    const all = await allFts(), people = all.filter(p => seesUtil(u, p)), jobs = await allJobsForUtil(), adj = await adjustsFor(all.map(p => p.id), year);
     const last = year < now.slice(0, 4) ? 12 : Number(now.slice(5, 7)), months = Array.from({ length: last }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
-    const per = months.map(m => C.utilization(people, jobs, m === now.slice(0, 7) ? now : monthEnd(m), adj));
+    const perAll = months.map(m => C.utilization(all, jobs, m === now.slice(0, 7) ? now : monthEnd(m), adj)), per = perAll.map(rs => people.map(p => rs.find(r => r.id === p.id)));
+    const dmap = {}; perAll.forEach((rs, k) => C.districtUtil(rs).filter(d => seesDistrict(u, d.district)).forEach(d => { const o = dmap[d.district] = dmap[d.district] || { district: d.district, months: {}, days: 0, capacity: 0 }; o.months[months[k].slice(5)] = { days: d.days, capacity: d.capacity, pct: d.pct, hands: d.hands, borrowedDays: d.borrowedDays }; o.days += d.days; o.capacity += d.capacity; }));
+    const districts = Object.values(dmap).sort((a, b) => a.district.localeCompare(b.district)).map(d => ({ ...d, pct: d.capacity ? Math.round(d.days / d.capacity * 100) : null }));
     const rows = people.map((p, i) => { const ms = {}; let days = 0, el = 0; months.forEach((m, k) => { const r = per[k][i]; ms[m.slice(5)] = { days: r.daysWorked, elapsed: r.daysElapsed, pct: r.pct }; days += r.daysWorked; el += r.daysElapsed; });
       return { id: p.id, name: p.name, district: p.district || '', months: ms, days, elapsed: el, pct: el ? Math.round(days / el * 100) : 0 }; });
     let first = now.slice(0, 4);
     jobs.forEach(j => Object.keys(j.work || {}).forEach(d => { if (/^\d{4}/.test(d) && d.slice(0, 4) < first) first = d.slice(0, 4); }));
     const years = []; for (let y = Number(now.slice(0, 4)); y >= Number(first); y--) years.push(String(y));
-    res.json({ year, years, months: months.map(m => m.slice(5)), rows });
+    res.json({ year, years, months: months.map(m => m.slice(5)), rows, districts });
   }));
   const adjustsFor = async (ids, month) => {
     const out = {}; if (!ids.length) return out;
