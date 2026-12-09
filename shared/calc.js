@@ -140,19 +140,32 @@ function creditWork(work, dates, people) {
   return out;
 }
 const hasWork = j => j && j.work && typeof j.work === 'object' && Object.keys(j.work).length > 0;
-function utilization(people, jobs, todayIso) {
+/* the days a person worked in a month, from their workbooks: { date: [job ids] } */
+function personJobDays(p, jobs, month, todayIso) {
+  const out = {}, add = (d, j) => { if (d.startsWith(month) && d <= todayIso) (out[d] = out[d] || []).includes(j.id) || out[d].push(j.id); };
+  jobs.forEach(j => {                                              // days stay with the people who were on the job that day
+    const mine = String(j.owner_id) === String(p.id) || (j.crew || []).map(String).includes(String(p.id));
+    if (hasWork(j)) Object.entries(j.work).forEach(([d, ids]) => { if (ids.map(String).includes(String(p.id))) add(d, j); });
+    else if (mine) jobDates(j.data, todayIso).forEach(d => add(d, j));
+  });
+  return out;
+}
+/* a manager's corrections win over the workbooks: adj = { date: { worked: true|false } } */
+function workedDays(jobDays, adj, month, todayIso) {
+  const days = new Set(Object.keys(jobDays));
+  Object.entries(adj || {}).forEach(([d, a]) => { if (!d.startsWith(month) || d > todayIso) return; if (a && a.worked) days.add(d); else days.delete(d); });
+  return days;
+}
+function utilization(people, jobs, todayIso, adjusts) {
   const month = todayIso.slice(0, 7), elapsed = Number(todayIso.slice(8, 10));
   const y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7)), inMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return people.map(p => {
     const mine = jobs.filter(j => String(j.owner_id) === String(p.id) || (j.crew || []).map(String).includes(String(p.id)));
-    const days = new Set();
-    jobs.forEach(j => {                                            // days stay with the people who were on the job that day
-      if (hasWork(j)) Object.entries(j.work).forEach(([d, ids]) => { if (d.startsWith(month) && d <= todayIso && ids.map(String).includes(String(p.id))) days.add(d); });
-      else if (mine.includes(j)) jobDates(j.data, todayIso).forEach(d => { if (d.startsWith(month)) days.add(d); });
-    });
+    const adj = (adjusts || {})[p.id] || {}, days = workedDays(personJobDays(p, jobs, month, todayIso), adj, month, todayIso);
+    const adjusted = Object.keys(adj).filter(d => d.startsWith(month) && d <= todayIso).length;
     const open = mine.filter(j => ['active', 'returned'].includes(j.status || 'active')).sort((a, b) => String(b.data.gi.start || '').localeCompare(String(a.data.gi.start || '')));
     const c = open[0], g = c ? c.data.gi || {} : null, cd = c ? jobDates(c.data, todayIso) : [];
-    return { id: p.id, name: p.name, district: p.district || '', daysWorked: days.size, daysElapsed: elapsed, daysInMonth: inMonth, pct: elapsed ? Math.round(days.size / elapsed * 100) : 0,
+    return { id: p.id, name: p.name, district: p.district || '', adjusted, daysWorked: days.size, daysElapsed: elapsed, daysInMonth: inMonth, pct: elapsed ? Math.round(days.size / elapsed * 100) : 0,
       status: c ? 'in' : 'available', openJobs: open.length,
       current: c ? { id: c.id, customer: g.customer || '', lease: g.lease || '', well: g.well || '', jobType: g.jobType || '', ticket: g.ticket || '', start: g.start || '', dayOnJob: cd.length,
         lastReport: cd.length ? cd[cd.length - 1] : '', total: jobRunningTotal(c.data), lead: String(c.owner_id) === String(p.id) } : null };
@@ -161,4 +174,4 @@ function utilization(people, jobs, todayIso) {
 
 const riskOf = s => { const l = num(s.l), e = num(s.e), c = num(s.c); return l && e && c ? l * e * c : null; };
 
-if (typeof module !== 'undefined') module.exports = { utilization, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
+if (typeof module !== 'undefined') module.exports = { utilization, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };

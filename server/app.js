@@ -41,6 +41,8 @@ const SCHEMA = [
      created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
   `CREATE TABLE IF NOT EXISTS tool_events (
      id SERIAL PRIMARY KEY, tool_id INTEGER NOT NULL, job_id TEXT, action TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), by_user INTEGER, note TEXT NOT NULL DEFAULT '')`,
+  `CREATE TABLE IF NOT EXISTS work_adjust (
+     user_id INTEGER NOT NULL, day TEXT NOT NULL, worked BOOLEAN NOT NULL, note TEXT NOT NULL DEFAULT '', by_user INTEGER, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (user_id, day))`,
   `CREATE TABLE IF NOT EXISTS attachments (
      id SERIAL PRIMARY KEY, job_id TEXT NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'application/octet-stream', size INTEGER NOT NULL DEFAULT 0,
      data BYTEA NOT NULL, note TEXT NOT NULL DEFAULT '', uploaded_by INTEGER, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`
@@ -550,12 +552,70 @@ function createApp(pool, opts = {}) {
   }));
 
   /* FTS utilization for the home page */
+  const utilPeople = async u => (await q(`SELECT id, name, district, role FROM users WHERE active = true AND role = 'fts' ORDER BY name`)).rows
+    .filter(p => u.role === 'admin' || (u.role === 'fts' ? p.id === u.id : P.same(p.district, u.district)));
+  const allJobsForUtil = async () => (await q(`SELECT id, owner_id, crew, status, data, work FROM jobs`)).rows.map(r => ({ ...r, crew: crewOf(r), work: objCol(r.work) }));
+  const monthEnd = m => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).toISOString().slice(0, 10);
+  const todayQ = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : new Date().toISOString().slice(0, 10);
+  /* utilization for this month, or any past month (?month=YYYY-MM): always worked out from the workbooks and corrections, so it can be pulled up at any time */
   app.get('/api/utilization', auth, wrap(async (req, res) => {
-    const u = req.user, today = String(req.query.today || '').match(/^\d{4}-\d{2}-\d{2}$/) ? String(req.query.today) : new Date().toISOString().slice(0, 10);
-    const people = (await q(`SELECT id, name, district, role FROM users WHERE active = true AND role = 'fts' ORDER BY name`)).rows
-      .filter(p => u.role === 'admin' || (u.role === 'fts' ? p.id === u.id : P.same(p.district, u.district)));
+    const u = req.user, now = todayQ(req.query.today), month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) && String(req.query.month) < now.slice(0, 7) ? String(req.query.month) : now.slice(0, 7);
+    const today = month === now.slice(0, 7) ? now : monthEnd(month), people = await utilPeople(u), jobs = await allJobsForUtil();
+    const adj = await adjustsFor(people.map(p => p.id), month);
+    res.json({ today, month, past: month !== now.slice(0, 7), rows: C.utilization(people, jobs, today, adj).map(r => ({ ...r, can_edit: P.canEditUtil(u, people.find(p => p.id === r.id)) })) });
+  }));
+  /* the running tally: days worked by each supervisor, month by month, for a year */
+  app.get('/api/utilization/year', auth, wrap(async (req, res) => {
+    const u = req.user, now = todayQ(req.query.today), year = /^\d{4}$/.test(String(req.query.year || '')) && String(req.query.year) <= now.slice(0, 4) ? String(req.query.year) : now.slice(0, 4);
+    const people = await utilPeople(u), jobs = await allJobsForUtil(), adj = await adjustsFor(people.map(p => p.id), year);
+    const last = year < now.slice(0, 4) ? 12 : Number(now.slice(5, 7)), months = Array.from({ length: last }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
+    const per = months.map(m => C.utilization(people, jobs, m === now.slice(0, 7) ? now : monthEnd(m), adj));
+    const rows = people.map((p, i) => { const ms = {}; let days = 0, el = 0; months.forEach((m, k) => { const r = per[k][i]; ms[m.slice(5)] = { days: r.daysWorked, elapsed: r.daysElapsed, pct: r.pct }; days += r.daysWorked; el += r.daysElapsed; });
+      return { id: p.id, name: p.name, district: p.district || '', months: ms, days, elapsed: el, pct: el ? Math.round(days / el * 100) : 0 }; });
+    let first = now.slice(0, 4);
+    jobs.forEach(j => Object.keys(j.work || {}).forEach(d => { if (/^\d{4}/.test(d) && d.slice(0, 4) < first) first = d.slice(0, 4); }));
+    const years = []; for (let y = Number(now.slice(0, 4)); y >= Number(first); y--) years.push(String(y));
+    res.json({ year, years, months: months.map(m => m.slice(5)), rows });
+  }));
+  const adjustsFor = async (ids, month) => {
+    const out = {}; if (!ids.length) return out;
+    (await q(`SELECT a.user_id, a.day, a.worked, a.note, a.at, u.name AS by_name FROM work_adjust a LEFT JOIN users u ON u.id = a.by_user WHERE a.day LIKE $1`, [month + '%'])).rows
+      .filter(r => ids.includes(r.user_id)).forEach(r => { (out[r.user_id] = out[r.user_id] || {})[r.day] = { worked: !!r.worked, note: r.note, by_name: r.by_name || '', at: r.at }; });
+    return out;
+  };
+  /* one supervisor's month, day by day: which workbooks credit each day, and any manager correction */
+  const personFor = async (req, res) => {
+    const p = (await q(`SELECT id, name, district, role FROM users WHERE id = $1 AND active = true`, [Number(req.params.uid) || 0])).rows[0];
+    const u = req.user;
+    if (!p || p.role !== 'fts' || !(u.role === 'admin' || (u.role === 'fts' ? p.id === u.id : P.same(p.district, u.district)))) { err(res, 404, 'Supervisor not found.'); return null; }
+    return p;
+  };
+  const monthOf = (v, today) => /^\d{4}-\d{2}$/.test(String(v || '')) && String(v) <= today.slice(0, 7) ? String(v) : today.slice(0, 7);
+  const dayGrid = async (p, month, today) => {
     const jobs = (await q(`SELECT id, owner_id, crew, status, data, work FROM jobs`)).rows.map(r => ({ ...r, crew: crewOf(r), work: objCol(r.work) }));
-    res.json({ today, rows: C.utilization(people, jobs, today) });
+    const last = month < today.slice(0, 7) ? new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).toISOString().slice(0, 10) : today;
+    const jd = C.personJobDays(p, jobs, month, last), adj = (await adjustsFor([p.id], month))[p.id] || {}, worked = C.workedDays(jd, adj, month, last);
+    const label = Object.fromEntries(jobs.map(j => { const s = C.jobSummary(j.data); return [j.id, { id: j.id, ticket: s.ticket, customer: s.customer, well: s.well }]; }));
+    const n = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate();
+    const days = Array.from({ length: n }, (_, i) => { const d = `${month}-${String(i + 1).padStart(2, '0')}`; return { date: d, future: d > last, jobs: (jd[d] || []).map(id => label[id]).filter(Boolean), adj: adj[d] || null, worked: worked.has(d) }; });
+    return { person: { id: p.id, name: p.name, district: p.district }, month, today, days, worked: worked.size };
+  };
+  app.get('/api/people/:uid/days', auth, wrap(async (req, res) => {
+    const p = await personFor(req, res); if (!p) return;
+    const today = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.today || '')) ? String(req.query.today) : new Date().toISOString().slice(0, 10);
+    res.json({ ...(await dayGrid(p, monthOf(req.query.month, today), today)), can_edit: P.canEditUtil(req.user, p) });
+  }));
+  app.put('/api/people/:uid/days', auth, wrap(async (req, res) => {
+    const p = await personFor(req, res); if (!p) return;
+    if (!P.canEditUtil(req.user, p)) return err(res, 403, 'Only this district\u2019s manager or an admin can change days worked.');
+    const today = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.today || '')) ? String(req.body.today) : new Date().toISOString().slice(0, 10);
+    const changes = Array.isArray(req.body.changes) ? req.body.changes.slice(0, 62) : [];
+    for (const c of changes) {
+      const d = String(c.date || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > today) return err(res, 400, 'Days worked can only be changed for days up to today.');
+      await q(`DELETE FROM work_adjust WHERE user_id = $1 AND day = $2`, [p.id, d]);
+      if (c.worked === true || c.worked === false) await q(`INSERT INTO work_adjust (user_id, day, worked, note, by_user) VALUES ($1, $2, $3, $4, $5)`, [p.id, d, c.worked, String(c.note || '').trim().slice(0, 200), req.user.id]);
+    }
+    res.json({ ...(await dayGrid(p, monthOf(req.body.month, today), today)), can_edit: true });
   }));
 
   app.use('/api', (req, res) => err(res, 404, 'Not found.'));

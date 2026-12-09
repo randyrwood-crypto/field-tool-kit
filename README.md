@@ -110,6 +110,17 @@ For every supervisor the viewer can see, the home page shows:
 
 Supervisors see their own row. District roles see their district. Admins see everyone.
 
+**Past months and the year tally.** Utilization is kept for every month and can be pulled up at any time:
+- Pick a **Year**, then a **Month**, to see that month's days worked and utilization.
+- **Year tally** shows each supervisor's days worked month by month for the year, with year-to-date totals. Click a month to open it.
+- It is always worked out from the workbooks and corrections, so a late daily report or a correction updates the history too.
+
+**Correcting days worked.** A district's manager (or an admin) clicks **Edit days** on a supervisor's row.
+- A calendar shows the month, with the days credited from workbooks marked by ticket.
+- Click a day to switch it between worked and not worked, for example yard work, training or a day reported in error. Pick a reason and save.
+- Corrected days are outlined. Click one again to go back to what the workbooks say. Future days can't be changed.
+- Corrections change utilization only. They don't change the workbooks or the tickets.
+
 ## Saving
 
 Every change saves automatically. **Save now** (or Ctrl+S) forces a save at any time:

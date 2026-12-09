@@ -138,6 +138,7 @@ const DemoApi = (() => {
     async deleteFile(id, fid) { const u = need(), r = st.jobs[id], l = (st.files || {})[id] || [], f = l.find(x => x.id === Number(fid)); if (!r || !f) fail(404, 'File not found.'); if (!PERMS.canRemoveFile(u, r, f)) fail(403, 'Only the person who added it, a manager or an admin can remove this file.'); l.splice(l.indexOf(f), 1); persist(); return { ok: true }; },
     async utilization(today) { const u = need(); const people = st.users.filter(p => p.active && p.role === 'fts' && (u.role === 'admin' || (u.role === 'fts' ? p.id === u.id : PERMS.same(p.district, u.district)))); return { today, rows: utilization(people, Object.values(st.jobs).map(r => ({ ...r, crew: r.crew || [] })), today) }; },
     ...demoOps(() => st, need, persist, names, out, fail, clone),
+    ...demoUtilOps(() => st, need, persist, fail),
     state: () => ({ online: true, pending: 0, decisions: 0 }), sync() { }, async syncNow() { return { online: true, pending: 0 }; },
     reset() { try { localStorage.removeItem(KEY); sessionStorage.removeItem(SKEY); } catch (e) { } st = null; uid = null; }
   };
@@ -178,7 +179,7 @@ window.addEventListener('beforeunload', e => { if (dirty.size || writing) { flus
 function signedOut(msg) { if (API.state && API.state().pending) msg = (msg ? msg + ' ' : '') + 'Work saved on this device uploads after you sign in.'; if (SETTINGS && SETTINGS.company) BRAND = { ...BRAND, name: SETTINGS.company.name, logo: SETTINGS.company.logo || '' }; ME = null; J = null; META = null; SCREEN = 'login'; dirty.clear(); status(''); render(); if (msg) toast(msg); }
 async function go(screen) {
   if (SCREEN === 'job' && dirty.size) await flush();
-  if (screen === 'dash' || screen === 'team' || screen === 'archive') { try { [JOBS, USERS, UTIL] = await Promise.all([API.listJobs(), API.listUsers(), screen === 'dash' && API.utilization ? API.utilization(today()).catch(() => null) : Promise.resolve(UTIL)]); } catch (e) { if (e.status === 401) return signedOut('Your session ended — please sign in again.'); toast(e.message); } }
+  if (screen === 'dash' || screen === 'team' || screen === 'archive') { try { [JOBS, USERS, UTIL] = await Promise.all([API.listJobs(), API.listUsers(), screen === 'dash' && API.utilization ? API.utilization(today(), UF.month).catch(() => null) : Promise.resolve(UTIL)]); } catch (e) { if (e.status === 401) return signedOut('Your session ended — please sign in again.'); toast(e.message); } }
   if (screen === 'tools' || screen === 'billing') { try { await opsLoad(screen); } catch (e) { if (e.status === 401) return signedOut('Your session ended — please sign in again.'); toast(e.message); return; } }
   SCREEN = screen; if (screen !== 'job') { J = null; META = null; }
   render(); window.scrollTo({ top: 0 });
@@ -455,21 +456,7 @@ function noticesPanel() {
   if (mine.length) h += `<p class="small muted" style="margin:0 0 14px">${mine.length} of your workbooks ${mine.length === 1 ? 'is' : 'are'} finalized and waiting for a manager's approval.</p>`;
   return h;
 }
-function utilPanel() {
-  if (!UTIL || !UTIL.rows || !UTIL.rows.length) return '';
-  const r = UTIL.rows, mon = new Date(UTIL.today + 'T12:00:00').toLocaleDateString([], { month: 'long', year: 'numeric' });
-  const inN = r.filter(x => x.status === 'in').length, avg = Math.round(r.reduce((a, x) => a + x.pct, 0) / r.length);
-  const bar = p => `<span class="ubar" aria-hidden="true"><i style="width:${Math.min(100, p)}%"></i></span>`;
-  return `<section class="panel util" aria-labelledby="util-h"><div class="utilhead"><h2 id="util-h">FTS utilization — ${H(mon)}</h2><span class="small muted">${ME.role === 'fts' ? '' : `${inN} of ${r.length} on a job · average ${avg}% · `}days worked ÷ ${r[0].daysElapsed} days so far this month${UTIL.cached ? ' · offline copy' : ''}</span></div>
-  <div class="scroll"><table class="grid dash utab"><thead><tr><th>Supervisor</th><th>Status</th><th class="n">Days worked</th><th>Utilization</th><th>Current job</th><th class="n">Job total to date</th></tr></thead><tbody>
-  ${r.map(x => `<tr><td><b>${H(x.name)}</b>${ME.role === 'admin' ? `<div class="small muted">${H(x.district)}</div>` : ''}</td>
-    <td>${x.status === 'in' ? '<span class="tag st-in">In</span>' : '<span class="tag st-av">Available</span>'}</td>
-    <td class="n">${x.daysWorked} <span class="small muted">/ ${x.daysElapsed}</span></td>
-    <td><div class="upct">${bar(x.pct)}<b>${x.pct}%</b></div></td>
-    <td>${x.current ? `<button type="button" class="linkbtn" data-sh="open" data-id="${H(x.current.id)}">${H(x.current.customer || 'No customer yet')}</button> · ${H([x.current.lease, x.current.well].filter(Boolean).join(' ') || 'no lease')}<div class="small muted">${H(x.current.jobType || 'Job')}${x.current.ticket ? ' · ticket ' + H(x.current.ticket) : ''} · started ${H(usDate(x.current.start) || '—')} · day ${x.current.dayOnJob}${x.current.lastReport ? ' · last report ' + H(usDate(x.current.lastReport)) : ''}${x.current.lead ? '' : ' · on crew'}${x.openJobs > 1 ? ` · +${x.openJobs - 1} more open` : ''}</div>` : '<span class="muted">Not assigned to a job</span>'}</td>
-    <td class="n">${x.current ? money(x.current.total) : ''}</td></tr>`).join('')}</tbody></table></div></section>`;
-}
-
+function utilPanel() { return utilPanel2(); }
 function workLine() {
   const w = (META && META.work_summary) || [];
   if (!w.length) return '';
