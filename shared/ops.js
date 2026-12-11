@@ -78,5 +78,32 @@
     for (const { inv, job } of list) for (const l of inv.lines) rows.push([inv.number, inv.customer, inv.date, inv.due, inv.terms, inv.memo, inv.po, l.item, l.desc, l.qty, l.rate.toFixed(2), Number(l.amount).toFixed(2), l.taxable ? 'Y' : 'N', l.taxable ? inv.taxRate : '', l.service, l.account, job.district || '', (job.data && job.data.gi && job.data.gi.ticket) || ''].map(q).join(','));
     return rows.join('\r\n') + '\r\n';
   }
-  return { PB_TYPES, findItem, itemForTool, daysBetween, toolStints, toolCharges, draftInvoice, dueDate, invoiceTotals, cleanInvoice, invoiceCsv };
+  const r2 = v => Math.round((Number(v) || 0) * 100) / 100;
+  /* ---------- revenue turned in: a workbook counts in the month its crew finalized (turned in) it ---------- */
+  const TURNED_IN = ['submitted', 'billing', 'invoiced', 'approved'];
+  const turnedInAt = job => {                       // latest finalize, while the workbook is still turned in (sent back = not turned in)
+    if (!TURNED_IN.includes(job.status)) return null;
+    const log = Array.isArray(job.status_log) ? job.status_log : [];
+    for (let i = log.length - 1; i >= 0; i--) if (log[i] && log[i].action === 'finalize') return String(log[i].at || '').slice(0, 10);
+    return null;
+  };
+  const amt = j => Number(j.amount) || 0, inv = j => j.invoice && j.invoice.number ? (invoiceTotals(j.invoice).total || 0) : 0;
+  /* jobs: [{ id, district, status, status_log, amount, invoice }] → per district, for one month (prefix YYYY-MM) */
+  function revenueMonth(jobs, month) {
+    const by = {};
+    jobs.forEach(j => { const d = turnedInAt(j); if (!d || !d.startsWith(month)) return;
+      const o = by[j.district || ''] = by[j.district || ''] || { district: j.district || '', count: 0, amount: 0, invoiced: 0, invoicedCount: 0 };
+      o.count++; o.amount += amt(j); if (j.status === 'invoiced') { o.invoicedCount++; o.invoiced += inv(j); } });
+    const districts = Object.values(by).map(o => ({ ...o, amount: r2(o.amount), invoiced: r2(o.invoiced) })).sort((a, b) => a.district.localeCompare(b.district));
+    return { month, districts, total: r2(districts.reduce((a, d) => a + d.amount, 0)), count: districts.reduce((a, d) => a + d.count, 0) };
+  }
+  function revenueYear(jobs, year, lastMonth) {
+    const months = Array.from({ length: lastMonth }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`), by = {};
+    months.forEach(m => revenueMonth(jobs, m).districts.forEach(d => { const o = by[d.district] = by[d.district] || { district: d.district, months: {}, count: 0, amount: 0 }; o.months[m.slice(5)] = { count: d.count, amount: d.amount }; o.count += d.count; o.amount = r2(o.amount + d.amount); }));
+    const districts = Object.values(by).sort((a, b) => a.district.localeCompare(b.district));
+    const totals = {}; months.forEach(m => { const k = m.slice(5); totals[k] = r2(districts.reduce((a, d) => a + ((d.months[k] || {}).amount || 0), 0)); });
+    return { year: String(year), months: months.map(m => m.slice(5)), districts, totals, total: r2(districts.reduce((a, d) => a + d.amount, 0)) };
+  }
+  return {
+    turnedInAt, revenueMonth, revenueYear, PB_TYPES, findItem, itemForTool, daysBetween, toolStints, toolCharges, draftInvoice, dueDate, invoiceTotals, cleanInvoice, invoiceCsv };
 });

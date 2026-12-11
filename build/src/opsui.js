@@ -382,7 +382,7 @@ function utilPanel2() {
     <td class="n">${days(x)}</td><td><div class="upct">${bar(x.pct)}<b>${x.pct}%</b></div></td>
     ${past ? '' : `<td>${x.current ? `<button type="button" class="linkbtn" data-sh="open" data-id="${H(x.current.id)}">${H(x.current.customer || 'No customer yet')}</button> · ${H([x.current.lease, x.current.well].filter(Boolean).join(' ') || 'no lease')}<div class="small muted">${H(x.current.jobType || 'Job')}${x.current.ticket ? ' · ticket ' + H(x.current.ticket) : ''} · started ${H(usDate(x.current.start) || '—')} · day ${x.current.dayOnJob}${x.current.lastReport ? ' · last report ' + H(usDate(x.current.lastReport)) : ''}${x.current.lead ? '' : ' · on crew'}${x.openJobs > 1 ? ` · +${x.openJobs - 1} more open` : ''}</div>` : '<span class="muted">Not assigned to a job</span>'}</td>
     <td class="n">${x.current ? money(x.current.total) : ''}</td>`}</tr>`;
-  const distHead = d => `<tr class="dsum"><td colspan="${past ? 1 : 2}"><b>${H(d.district || 'No district')}</b><div class="small muted">${d.hands} hand${d.hands === 1 ? '' : 's'}${d.borrowedDays ? ` · ${d.borrowedDays} day${d.borrowedDays === 1 ? '' : 's'} by borrowed hands` : ''}${d.lent ? ` · ${d.lent} day${d.lent === 1 ? '' : 's'} worked in other districts` : ''}</div></td>
+  const distHead = d => `<tr class="dsum"><td colspan="${past ? 1 : 2}"><b>${H(d.district || 'No district')}</b><div class="small muted">${d.hands} hand${d.hands === 1 ? '' : 's'}${d.borrowedDays ? ` · ${d.borrowedDays} day${d.borrowedDays === 1 ? '' : 's'} by borrowed hands` : ''}${d.lent ? ` · ${d.lent} day${d.lent === 1 ? '' : 's'} worked in other districts` : ''}</div>${d.revMonth != null ? `<div class="small revline">Revenue: <b>${money(d.revMonth)}</b> ${past ? 'in ' + H(MONTHS[+UTIL.month.slice(5) - 1]) : 'this month'} · <b>${money(d.revYtd)}</b> year to date</div>` : ''}</td>
     <td class="n"><b>${d.days}</b> <span class="small muted">/ ${d.capacity}</span></td><td><div class="upct">${bar(d.pct)}<b>${d.pct == null ? '—' : d.pct + '%'}</b></div></td>${past ? '' : '<td colspan="2" class="small muted">District total — includes borrowed hands</td>'}</tr>`;
   const borrowedRow = (b, d) => `<tr class="borrowed"><td><b>${H(b.name)}</b><div class="small muted">Borrowed from ${H(b.home)}</div></td>${past ? '' : '<td></td>'}<td class="n">${b.days} <span class="small muted">here</span></td><td class="small muted">Counted in ${H(d.district)}</td>${past ? '' : '<td></td><td></td>'}</tr>`;
   const groups = ME.role === 'fts' ? r.map(handRow).join('') : dists.map(d => distHead(d) + r.filter(x => PERMS.same(x.district, d.district)).map(handRow).join('') + d.borrowed.map(b => borrowedRow(b, d)).join('')).join('')
@@ -397,7 +397,8 @@ function utilYearTable(year) {
   const ms = UTILY.months;
   const hand = x => `<tr><td><b>${H(x.name)}</b></td>${ms.map(m => { const c = x.months[m]; return `<td class="n">${c.days}<div class="small muted">${c.pct}%</div></td>`; }).join('')}<td class="n"><b>${x.days}</b><div class="small muted">of ${x.elapsed}</div></td><td class="n"><b>${x.pct}%</b></td></tr>`;
   const dsum = d => `<tr class="dsum"><td><b>${H(d.district || 'No district')}</b><div class="small muted">district total</div></td>${ms.map(m => { const c = d.months[m] || { days: 0, pct: null }; return `<td class="n"><b>${c.days}</b><div class="small muted${c.pct > 100 ? ' over-t' : ''}">${c.pct == null ? '—' : c.pct + '%'}</div>${c.borrowedDays ? `<div class="small muted" title="Days by hands borrowed from other districts">+${c.borrowedDays} borrowed</div>` : ''}</td>`; }).join('')}<td class="n"><b>${d.days}</b><div class="small muted">of ${d.capacity}</div></td><td class="n"><b>${d.pct == null ? '—' : d.pct + '%'}</b></td></tr>`;
-  const body = ME.role === 'fts' ? rows.map(hand).join('') : dists.map(d => dsum(d) + rows.filter(x => PERMS.same(x.district, d.district)).map(hand).join('')).join('') + rows.filter(x => !dists.some(d => PERMS.same(d.district, x.district))).map(hand).join('');
+  const drev = d => d.revMonths ? `<tr class="drev"><td><span class="small"><b>Revenue</b> turned in</span></td>${ms.map(m => `<td class="n small">${d.revMonths[m] ? money(d.revMonths[m]) : '<span class="muted">—</span>'}</td>`).join('')}<td class="n small"><b>${money(d.revYtd)}</b></td><td class="small muted">YTD</td></tr>` : '';
+  const body = ME.role === 'fts' ? rows.map(hand).join('') : dists.map(d => dsum(d) + drev(d) + rows.filter(x => PERMS.same(x.district, d.district)).map(hand).join('')).join('') + rows.filter(x => !dists.some(d => PERMS.same(d.district, x.district))).map(hand).join('');
   return `<p class="small muted" style="margin-top:0">Days worked each month (utilization % underneath), year to date. District rows count every day worked on that district's workbooks, including hands borrowed from other districts, so they can pass 100%. Click a month to open it.</p><div class="scroll"><table class="grid dash ytab"><thead><tr><th>Supervisor</th>${ms.map(m => `<th class="n"><button type="button" class="linkbtn" data-sh="op" data-op="umonth" data-m="${year}-${m}">${MON3[+m - 1]}</button></th>`).join('')}<th class="n">Total</th><th class="n">Util.</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
@@ -454,6 +455,7 @@ function demoUtilOps(S, need, persist, fail) {
   const seesD = (u, d) => ['admin', 'manager'].includes(u.role) || (u.role !== 'fts' && PERMS.same(d, u.district));
   const people = u => allFts().filter(p => sees(u, p));
   const jobs = () => Object.values(st().jobs).map(r => ({ ...r, crew: r.crew || [] }));
+  const revRows = () => Object.values(st().jobs).map(r => ({ id: r.id, district: r.district, status: r.status || 'active', status_log: r.status_log || [], amount: jobSummary(r.data).amount, invoice: r.invoice || {} }));
   const mEnd = m => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).toISOString().slice(0, 10);
   const adjOf = (ids, prefix) => { const o = {}; ids.forEach(id => { const a = st().workAdj[id] || {}; Object.keys(a).filter(d => d.startsWith(prefix)).forEach(d => { (o[id] = o[id] || {})[d] = a[d]; }); }); return o; };
   const person = (u, uid) => { const p = people(u).find(x => x.id === Number(uid)); if (!p) fail(404, 'Supervisor not found.'); return p; };
@@ -463,11 +465,13 @@ function demoUtilOps(S, need, persist, fail) {
     return { person: { id: p.id, name: p.name, district: p.district }, month, today: now, worked: worked.size, days: Array.from({ length: n }, (_, i) => { const d = `${month}-${String(i + 1).padStart(2, '0')}`; return { date: d, future: d > last, jobs: (jd[d] || []).map(id => lab[id]).filter(Boolean), adj: adj[d] || null, worked: worked.has(d) }; }) }; };
   return {
     async utilization(now, month) { const u = need(), m = month && month < now.slice(0, 7) ? month : now.slice(0, 7), t = m === now.slice(0, 7) ? now : mEnd(m), all = allFts(), rows = utilization(all, jobs(), t, adjOf(all.map(p => p.id), m));
-      return { today: t, month: m, past: m !== now.slice(0, 7), districts: districtUtil(rows).filter(d => seesD(u, d.district)), rows: rows.filter(r => sees(u, r)).map(r => ({ ...r, can_edit: PERMS.canEditUtil(u, all.find(p => p.id === r.id)) })) }; },
+      const ry = OPS.revenueYear(revRows(), m.slice(0, 4), +m.slice(5, 7)), revOf = d => { const x = ry.districts.find(r => r.district === d); return x ? { revMonth: (x.months[m.slice(5)] || {}).amount || 0, revYtd: x.amount } : { revMonth: 0, revYtd: 0 }; };
+      return { today: t, month: m, past: m !== now.slice(0, 7), districts: districtUtil(rows).filter(d => seesD(u, d.district)).map(d => ({ ...d, ...revOf(d.district) })), rows: rows.filter(r => sees(u, r)).map(r => ({ ...r, can_edit: PERMS.canEditUtil(u, all.find(p => p.id === r.id)) })) }; },
     async utilYear(year, now) { const u = need(), all = allFts(), ps = people(u), js = jobs(), y = String(year) <= now.slice(0, 4) ? String(year) : now.slice(0, 4), adj = adjOf(all.map(p => p.id), y);
       const last = y < now.slice(0, 4) ? 12 : +now.slice(5, 7), ms = Array.from({ length: last }, (_, i) => `${y}-${String(i + 1).padStart(2, '0')}`), perAll = ms.map(m => utilization(all, js, m === now.slice(0, 7) ? now : mEnd(m), adj)), per = perAll.map(rs => ps.map(p => rs.find(r => r.id === p.id)));
       const dm = {}; perAll.forEach((rs, k) => districtUtil(rs).filter(d => seesD(u, d.district)).forEach(d => { const o = dm[d.district] = dm[d.district] || { district: d.district, months: {}, days: 0, capacity: 0 }; o.months[ms[k].slice(5)] = { days: d.days, capacity: d.capacity, pct: d.pct, hands: d.hands, borrowedDays: d.borrowedDays }; o.days += d.days; o.capacity += d.capacity; }));
-      const districts = Object.values(dm).sort((a, b) => a.district.localeCompare(b.district)).map(d => ({ ...d, pct: d.capacity ? Math.round(d.days / d.capacity * 100) : null }));
+      const ry = OPS.revenueYear(revRows(), y, last);
+      const districts = Object.values(dm).sort((a, b) => a.district.localeCompare(b.district)).map(d => { const x = ry.districts.find(r => r.district === d.district) || { months: {}, amount: 0 }; return { ...d, pct: d.capacity ? Math.round(d.days / d.capacity * 100) : null, revMonths: Object.fromEntries(ms.map(k => [k.slice(5), (x.months[k.slice(5)] || {}).amount || 0])), revYtd: x.amount }; });
       let first = now.slice(0, 4); js.forEach(j => Object.keys(j.work || {}).forEach(d => { if (d.slice(0, 4) < first) first = d.slice(0, 4); }));
       const years = []; for (let k = +now.slice(0, 4); k >= +first; k--) years.push(String(k));
       return { year: y, years, months: ms.map(m => m.slice(5)), districts, rows: ps.map((p, i) => { const o = {}; let d = 0, e = 0; ms.forEach((m, k) => { const r = per[k][i]; o[m.slice(5)] = { days: r.daysWorked, elapsed: r.daysElapsed, pct: r.pct }; d += r.daysWorked; e += r.daysElapsed; }); return { id: p.id, name: p.name, district: p.district || '', months: o, days: d, elapsed: e, pct: e ? Math.round(d / e * 100) : 0 }; }) }; },
@@ -483,3 +487,132 @@ if (MODE === 'server') Object.assign(OfflineApi, {
   personDays: (uid, month, now) => OfflineApi.net('GET', `/api/people/${uid}/days?month=${month}&today=${now}`),
   savePersonDays: (uid, b) => OfflineApi.net('PUT', `/api/people/${uid}/days`, b)
 });
+
+/* ================= revenue turned in, per district: live this month, recallable as a report ================= */
+const RF = { view: 'month', month: '', year: '' };
+let REV = null, REVY = null, REVLOAD = false;
+async function revLoad() {
+  if (REVLOAD) return; REVLOAD = true;
+  try { if (RF.view === 'year') REVY = await API.revenueYear(RF.year || today().slice(0, 4), today()); else REV = await API.revenue(RF.month, today()); }
+  catch (e) { if (e.status !== 403) toast(e.message); REV = REV || { districts: [], hidden: true }; }
+  REVLOAD = false; if (SCREEN === 'dash') render();
+}
+function revenuePanel() {
+  if (!ME || ME.role === 'fts' || !API.revenue) return '';
+  const cur = today().slice(0, 7);
+  if (RF.view === 'month' && (!REV || REV.month !== (RF.month || cur))) { if (!REVLOAD) setTimeout(revLoad, 0); if (!REV) return ''; }
+  if (REV && REV.hidden) return '';
+  const year = RF.year || (RF.month || cur).slice(0, 4), years = (REVY && REVY.years) || UYEARS || [cur.slice(0, 4)], lastM = year === cur.slice(0, 4) ? +cur.slice(5, 7) : 12;
+  const opt = (v, l, c) => `<option value="${H(v)}"${v === c ? ' selected' : ''}>${H(l)}</option>`, inDist = d => !DF.district || PERMS.same(d, DF.district);
+  const ctl = `<div class="uctl" role="group" aria-label="Revenue period"><button type="button" class="btn sm${RF.view === 'month' ? ' pri' : ''}" data-sh="op" data-op="rview" data-v="month">Month</button><button type="button" class="btn sm${RF.view === 'year' ? ' pri' : ''}" data-sh="op" data-op="rview" data-v="year">Year report</button>
+    <select id="rf-year" aria-label="Year">${years.map(y => opt(y, y, year)).join('')}</select>
+    ${RF.view === 'month' ? `<select id="rf-month" aria-label="Month">${Array.from({ length: lastM }, (_, i) => { const m = `${year}-${String(i + 1).padStart(2, '0')}`; return opt(m, MONTHS[i] + (m === cur ? ' (this month)' : ''), RF.month || cur); }).reverse().join('')}</select>` : `<button type="button" class="btn sm" data-sh="op" data-op="rcsv">Download CSV</button>`}</div>`;
+  const fd = DF.district ? ` · ${H(DF.district)}` : '';
+  if (RF.view === 'year') {
+    if (!REVY || REVY.year !== year) { if (!REVLOAD) setTimeout(revLoad, 0); return `<section class="panel rev"><div class="utilhead"><h2>Revenue turned in — ${H(year)}${fd}</h2>${ctl}</div><p class="muted">Loading…</p></section>`; }
+    const ds = REVY.districts.filter(d => inDist(d.district)), ms = REVY.months, mt = k => ds.reduce((a, d) => a + ((d.months[k] || {}).amount || 0), 0);
+    return `<section class="panel rev" aria-labelledby="rev-h"><div class="utilhead"><h2 id="rev-h">Revenue turned in — ${H(year)}${fd}</h2>${ctl}</div>
+      ${ds.length ? `<div class="scroll"><table class="grid dash ytab rtab"><thead><tr><th>District</th>${ms.map(m => `<th class="n"><button type="button" class="linkbtn" data-sh="op" data-op="rmonth" data-m="${year}-${m}">${MON3[+m - 1]}</button></th>`).join('')}<th class="n">Year to date</th></tr></thead><tbody>
+        ${ds.map(d => `<tr><td><b>${H(d.district || 'No district')}</b><div class="small muted">${d.count} workbook${d.count === 1 ? '' : 's'}</div></td>${ms.map(m => { const c = d.months[m] || { amount: 0, count: 0 }; return `<td class="n">${c.amount ? money(c.amount) : '<span class="muted">—</span>'}${c.count ? `<div class="small muted">${c.count}</div>` : ''}</td>`; }).join('')}<td class="n"><b>${money(d.amount)}</b></td></tr>`).join('')}</tbody>
+        ${ds.length > 1 ? `<tfoot><tr><td><b>All districts</b></td>${ms.map(m => `<td class="n"><b>${mt(m) ? money(mt(m)) : '—'}</b></td>`).join('')}<td class="n"><b>${money(ds.reduce((a, d) => a + d.amount, 0))}</b></td></tr></tfoot>` : ''}</table></div>` : '<p class="muted">Nothing turned in this year yet.</p>'}
+      <p class="small muted">A workbook counts in the month its crew finalized it, at its field ticket amount. Workbooks sent back drop out until they are finalized again. Click a month to see it.</p></section>`;
+  }
+  const ds = REV.districts.filter(d => inDist(d.district)), tot = ds.reduce((a, d) => a + d.amount, 0), cnt = ds.reduce((a, d) => a + d.count, 0);
+  return `<section class="panel rev" aria-labelledby="rev-h"><div class="utilhead"><h2 id="rev-h">Revenue turned in — ${H(monName(REV.month))}${fd}</h2>${ctl}<span class="small muted" style="flex-basis:100%">${REV.current ? 'Live — finalized workbooks at their field ticket amount. Starts over on the 1st; past months stay here under Month and Year report.' : 'Finalized workbooks at their field ticket amount.'}</span></div>
+    <div class="revgrid">${ds.map(d => `<div class="revcard"><span>${H(d.district || 'No district')}</span><b>${money(d.amount)}</b><small>${d.count} workbook${d.count === 1 ? '' : 's'} turned in${d.invoicedCount ? ` · ${money(d.invoiced)} invoiced` : ''}</small></div>`).join('')}
+      ${ds.length > 1 ? `<div class="revcard tot"><span>All districts</span><b>${money(tot)}</b><small>${cnt} workbook${cnt === 1 ? '' : 's'}</small></div>` : ''}</div></section>`;
+}
+function revCsv() {
+  const ds = REVY.districts.filter(d => !DF.district || PERMS.same(d.district, DF.district)), ms = REVY.months, q = v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+  const rows = [['District', ...ms.map(m => `${MON3[+m - 1]} ${REVY.year}`), 'Year to date'], ...ds.map(d => [d.district, ...ms.map(m => ((d.months[m] || {}).amount || 0).toFixed(2)), d.amount.toFixed(2)])];
+  if (ds.length > 1) rows.push(['All districts', ...ms.map(m => ds.reduce((a, d) => a + ((d.months[m] || {}).amount || 0), 0).toFixed(2)), ds.reduce((a, d) => a + d.amount, 0).toFixed(2)]);
+  return rows.map(r => r.map(q).join(',')).join('\r\n');
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-sh="op"]'); if (!b) return;
+  if (b.dataset.op === 'rview') { RF.view = b.dataset.v; if (RF.view === 'year') RF.year = (RF.month || today()).slice(0, 4); render(); revLoad(); }
+  if (b.dataset.op === 'rmonth') { RF.view = 'month'; RF.month = b.dataset.m === today().slice(0, 7) ? '' : b.dataset.m; render(); revLoad(); }
+  if (b.dataset.op === 'rcsv') { try { await save(`Revenue turned in ${REVY.year}${DF.district ? ' ' + DF.district : ''}.csv`, new TextEncoder().encode(revCsv())); } catch (x) { toast(x.message); } }
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'rf-year') { const y = e.target.value; RF.year = y; if (RF.view === 'month') RF.month = y === today().slice(0, 4) ? '' : `${y}-12`; revLoad(); }
+  if (e.target.id === 'rf-month') { RF.month = e.target.value === today().slice(0, 7) ? '' : e.target.value; revLoad(); }
+});
+
+/* ================= alerts: no activity on an open workbook for 24 hours (in the app, and as push notifications) ================= */
+let ALERTS = { unread: 0, items: [] }, ALERT_TIMER = null, ALERT_SEEN = new Set(), ALERT_FIRST = true;
+const staleTag = j => { if (!['active', 'returned'].includes(j.status) || j.archived || !j.last_open_at) return ''; const h = Math.floor((Date.now() - new Date(j.last_open_at).getTime()) / 3600e3); return h >= 24 ? `<span class="tag warn" title="Nobody on the crew has opened it since ${H(new Date(j.last_open_at).toLocaleString())}">No activity ${h >= 48 ? Math.floor(h / 24) + ' days' : h + ' h'}</span>` : ''; };
+function alertsBtn() { return ALERTS.unread ? ` <button type="button" class="btn sm warnbtn" data-sh="op" data-op="alerts" aria-label="${ALERTS.unread} unread alerts">Alerts <span class="badge">${ALERTS.unread}</span></button>` : ''; }
+async function alertsPoll() {
+  if (!ME || !API.notifications) return;
+  try { ALERTS = await API.notifications(); } catch (e) { return; }
+  const fresh = ALERTS.items.filter(n => !n.read_at && !ALERT_SEEN.has(n.id));
+  fresh.forEach(n => ALERT_SEEN.add(n.id));
+  if (!ALERT_FIRST && fresh.length && 'Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') {   // a tab or the desktop app left open still gets a system notification
+    fresh.slice(0, 3).forEach(n => { try { const x = new Notification(n.title, { body: n.body, tag: 'ftk-' + n.id, icon: 'icons/icon-192.png' }); x.onclick = () => { window.focus(); if (n.job_id) openJob(n.job_id); }; } catch (err) { } });
+  }
+  ALERT_FIRST = false;
+  if (['dash', 'job'].includes(SCREEN) && !document.querySelector('#dlg[open]') && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) { if (SCREEN === 'dash') render(); else { const ub = document.querySelector('#userbar'); if (ub && typeof userbar === 'function') userbar(); } }
+}
+function alertsStart() { clearInterval(ALERT_TIMER); ALERT_FIRST = true; alertsPoll(); ALERT_TIMER = setInterval(alertsPoll, 5 * 60e3); }
+const pushSupported = () => MODE === 'server' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+function alertsPanel() {
+  if (!ME) return '';
+  const un = ALERTS.items.filter(n => !n.read_at), perm = 'Notification' in window ? Notification.permission : 'unsupported';
+  const offer = pushSupported() && perm === 'default' ? `<button type="button" class="btn sm" data-sh="op" data-op="pushon">Turn on notifications on this device</button>` : '';
+  if (!un.length) return offer && (ME.role === 'fts' || ['dispatcher', 'manager'].includes(ME.role)) ? `<section class="panel alerts quiet"><div class="row" style="align-items:center"><span class="small">Get a notification on this phone or computer when a supervisor has not opened an open workbook for 24 hours.</span>${offer}</div></section>` : '';
+  return `<section class="panel alerts" id="alerts" aria-labelledby="al-h"><div class="utilhead"><h2 id="al-h">Alerts <span class="count">${un.length}</span></h2><div class="uctl">${offer}<button type="button" class="btn sm ghost" data-sh="op" data-op="alread">Mark all read</button></div></div>
+    <ul class="plist">${un.slice(0, 8).map(n => `<li><b>${H(n.title)}</b> — ${H(n.body)}<br><span class="small muted">${H(new Date(n.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</span>
+      ${n.job_id ? ` <button type="button" class="btn sm" data-sh="op" data-op="alopen" data-id="${H(n.job_id)}" data-n="${n.id}">Open workbook</button>` : ''} <button type="button" class="btn sm ghost" data-sh="op" data-op="alone" data-n="${n.id}">Dismiss</button></li>`).join('')}</ul>
+    ${un.length > 8 ? `<p class="small muted">+${un.length - 8} more</p>` : ''}</section>`;
+}
+async function pushOn() {
+  try {
+    const perm = await Notification.requestPermission(); if (perm !== 'granted') return toast('Notifications were not allowed. You can allow them in the browser’s site settings.');
+    const { key } = await API.pushKey(); if (!key) return toast('Notifications are on for this browser while the app is open.');
+    const reg = await navigator.serviceWorker.ready, b64 = key.replace(/-/g, '+').replace(/_/g, '/'), raw = atob(b64 + '='.repeat((4 - b64.length % 4) % 4));
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, c => c.charCodeAt(0)) });
+    await API.pushSubscribe(sub.toJSON()); await API.pushTest().catch(() => { }); toast('Notifications are on for this device'); render();
+  } catch (e) { toast('Could not turn on notifications here (' + (e.message || 'not supported') + '). On iPhone, add the app to the Home Screen first.'); }
+}
+function openFromHash() { const m = /^#job=(.+)$/.exec(location.hash || ''); if (m && ME) { history.replaceState(null, '', location.pathname); openJob(decodeURIComponent(m[1])); } }
+window.addEventListener('hashchange', openFromHash);
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'open') { const u = new URL(e.data.url); if (u.hash) { location.hash = u.hash; openFromHash(); } } });
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-sh="op"]'); if (!b) return;
+  const op = b.dataset.op;
+  if (op === 'alerts') { if (SCREEN !== 'dash') await go('dash'); document.getElementById('alerts')?.scrollIntoView({ behavior: 'smooth' }); }
+  if (op === 'pushon') pushOn();
+  if (op === 'alread') { try { await API.notificationsRead(); } catch (x) { } alertsPoll(); }
+  if (op === 'alone' || op === 'alopen') { try { await API.notificationsRead([+b.dataset.n]); } catch (x) { } if (op === 'alopen') openJob(b.dataset.id); else alertsPoll(); }
+});
+if (MODE === 'server') Object.assign(OfflineApi, {
+  revenue: (month, now) => OfflineApi.net('GET', `/api/revenue?today=${now}${month ? '&month=' + month : ''}`),
+  revenueYear: (year, now) => OfflineApi.net('GET', `/api/revenue/year?year=${year}&today=${now}`),
+  notifications: () => OfflineApi.net('GET', '/api/notifications'),
+  notificationsRead: ids => OfflineApi.net('POST', '/api/notifications/read', ids ? { ids } : {}),
+  pushKey: () => OfflineApi.net('GET', '/api/push/key'), pushSubscribe: subscription => OfflineApi.net('POST', '/api/push/subscribe', { subscription }), pushTest: () => OfflineApi.net('POST', '/api/push/test', {})
+});
+
+/* demo: the same, worked out in this browser */
+function demoRevOps(S, need, fail) {
+  const rows = () => Object.values(S().jobs).map(r => ({ id: r.id, district: r.district, status: r.status || 'active', status_log: r.status_log || [], amount: jobSummary(r.data).amount, invoice: r.invoice || {} }));
+  const sees = (u, d) => ['admin', 'billing', 'manager'].includes(u.role) || PERMS.same(d, u.district);
+  const ST = 24 * 3600e3;
+  return {
+    async revenue(month, now) { const u = need(); if (u.role === 'fts') fail(403, 'Revenue is for managers, dispatchers, sales, billing and admins.'); const m = month && month <= now.slice(0, 7) ? month : now.slice(0, 7), r = OPS.revenueMonth(rows(), m);
+      const ds = r.districts.filter(d => sees(u, d.district)); ['East Texas', 'West Texas'].filter(d => sees(u, d) && !ds.some(x => x.district === d)).forEach(d => ds.push({ district: d, count: 0, amount: 0, invoiced: 0, invoicedCount: 0 }));
+      ds.sort((a, b) => a.district.localeCompare(b.district)); return { month: m, today: now, current: m === now.slice(0, 7), districts: ds, total: ds.reduce((a, d) => a + d.amount, 0), count: ds.reduce((a, d) => a + d.count, 0) }; },
+    async revenueYear(year, now) { const u = need(); if (u.role === 'fts') fail(403, 'Revenue is for managers, dispatchers, sales, billing and admins.'); const y = String(year) <= now.slice(0, 4) ? String(year) : now.slice(0, 4), js = rows(), r = OPS.revenueYear(js, y, y < now.slice(0, 4) ? 12 : +now.slice(5, 7));
+      let first = now.slice(0, 4); js.forEach(j => { const d = OPS.turnedInAt(j); if (d && d.slice(0, 4) < first) first = d.slice(0, 4); }); const years = []; for (let k = +now.slice(0, 4); k >= +first; k--) years.push(String(k));
+      const ds = r.districts.filter(d => sees(u, d.district)); return { ...r, years, districts: ds, total: ds.reduce((a, d) => a + d.amount, 0) }; },
+    async notifications() { const u = need(), s = S(), read = s.readNotes = s.readNotes || {}, items = [];
+      Object.values(s.jobs).forEach(r => { if (!['active', 'returned'].includes(r.status || 'active') || r.archived) return; const last = new Date(r.last_open_at || r.updated_at).getTime(); if (Date.now() - last < ST) return;
+        const mine = PERMS.onCrew(u, r) || (['dispatcher', 'manager'].includes(u.role) && PERMS.same(r.district, u.district)); if (!mine) return;
+        const sm = jobSummary(r.data), h = Math.floor((Date.now() - last) / 3600e3), lead = s.users.find(x => x.id === r.owner_id), id = Math.abs([...r.id].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7));
+        items.push({ id, job_id: r.id, kind: 'stale', title: `No activity for ${h >= 48 ? Math.floor(h / 24) + ' days' : h + ' hours'}`, body: `${[sm.ticket && 'Ticket ' + sm.ticket, sm.customer].filter(Boolean).join(' · ')} — ${lead ? lead.name : 'the supervisor'} has not opened it since ${new Date(last).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.`, created_at: new Date(last + ST).toISOString(), read_at: read[u.id + ':' + id] || null }); });
+      return { unread: items.filter(i => !i.read_at).length, items }; },
+    async notificationsRead(ids) { const u = need(), s = S(), read = s.readNotes = s.readNotes || {}; const all = ids || (await this.notifications()).items.map(i => i.id); all.forEach(id => { read[u.id + ':' + id] = new Date().toISOString(); }); return { ok: true }; },
+    async pushKey() { return { key: null }; }, async pushSubscribe() { return { ok: true }; }, async pushTest() { return { sent: 0 }; }
+  };
+}

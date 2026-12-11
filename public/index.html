@@ -215,13 +215,20 @@ td>.tag:first-child{margin-left:0}.colist{display:flex;flex-wrap:wrap;gap:6px;ma
 .notice{border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:0 0 14px;background:var(--card,#fff)}.notice h2{margin:0 0 8px;font-size:20px}.notice .count{font-size:14px;background:#1E293B;color:#fff;border-radius:10px;padding:1px 8px;vertical-align:middle}
 .nt-wait{border-color:#93c5fd;background:#f5f9ff}.nt-back{border-color:#f4c7c3;background:#fff7f6}.nlist{list-style:none;margin:0;padding:0}.nlist li{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}.nlist .acts{display:flex;gap:6px;flex-wrap:wrap}
 .uctl{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-left:auto}.uctl select{padding:4px 8px}
-.ytab{min-width:900px}.ytab td,.ytab th{padding:6px 6px}.ytab th .linkbtn{color:inherit}.ytab th.n{text-align:right}.ytab tfoot td{border-top:2px solid #cbd5e1}
+.ytab{min-width:900px}.ytab td,.ytab th{padding:6px 6px}.ytab th .linkbtn{color:inherit}.ytab th.n,.ytab td.n{text-align:right}.ytab tfoot td{border-top:2px solid #cbd5e1}
 .dgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:10px 0}.dh{font-size:12px;font-weight:600;color:#64748b;text-align:center}
 .dcell{min-height:58px;border:1px solid #e2e8f0;border-radius:6px;background:#fff;text-align:left;padding:4px 6px;font:inherit;cursor:pointer;display:flex;flex-direction:column;gap:1px;overflow:hidden}
 .dcell b{font-size:13px}.dcell span{font-size:11px;line-height:1.2;color:#334155;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dcell small{font-size:10px;color:#9a3412;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dcell.on{background:#dbeafe;border-color:#93c5fd}.dcell.fix{box-shadow:inset 0 0 0 2px #f97316}.dcell.pend{outline:2px dashed #f97316;outline-offset:1px}.dcell:disabled{background:#f8fafc;color:#94a3b8;cursor:default}
 .dcell:not(:disabled):hover{border-color:#2563EB}#dlg:has(.dgrid){width:min(760px,96vw)}
 .utab tr.dsum td,.ytab tr.dsum td{background:#f1f5f9;border-top:2px solid #cbd5e1}.utab tr.borrowed td{background:#fffbeb}.ubar.over i{background:#16a34a}.over-t{color:#15803d!important;font-weight:600}
+.revline{margin-top:3px;color:#14532d}.ytab tr.drev td{background:#f0fdf4;color:#14532d}
+.rev{margin-bottom:16px}.revgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin-top:8px}
+.revcard{background:#fff;border:1px solid #e2e8f0;border-top:3px solid #2563EB;border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.revcard span{font-size:13px;color:#475569;font-weight:600}.revcard b{font-size:24px;font-family:var(--hfont,inherit);letter-spacing:.2px}.revcard small{color:#64748b;font-size:12px}
+.revcard.tot{background:#0f172a;color:#fff;border-color:#0f172a}.revcard.tot span,.revcard.tot small{color:#cbd5e1}.rtab td.n{white-space:nowrap}
+.alerts{margin-bottom:16px;border-left:4px solid #f59e0b;background:#fffbeb}.alerts.quiet{border-left-color:#93c5fd;background:#f8fafc;padding:10px 14px}.alerts .plist li{margin-bottom:8px}
+.btn.warnbtn{background:#fef3c7;border-color:#f59e0b;color:#78350f}
 .util{margin-bottom:16px}.utilhead{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px}.utilhead h2{margin:0;font-size:20px}.utab td{vertical-align:top}.utab{min-width:760px;table-layout:fixed}.utab th:nth-child(1){width:15%}.utab th:nth-child(2){width:10%}.utab th:nth-child(3){width:10%}.utab th:nth-child(4){width:17%}.utab th:nth-child(6){width:13%}.upct b{min-width:40px;text-align:right}.jtags{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px;align-items:center}.upct{display:flex;align-items:center;gap:8px;min-width:120px}
 .ubar{flex:1;height:8px;border-radius:4px;background:#e2e8f0;overflow:hidden;min-width:60px}.ubar i{display:block;height:100%;background:#2563EB}
 .tab .cnt{font-size:11px;opacity:.75}.fileadd{align-items:flex-end;margin-bottom:12px}.ok{color:#15803d;font-weight:600}.show-sm{display:none}@media(max-width:700px){.show-sm{display:block}}
@@ -618,7 +625,34 @@ if (typeof module !== 'undefined') module.exports = { utilization, districtUtil,
     for (const { inv, job } of list) for (const l of inv.lines) rows.push([inv.number, inv.customer, inv.date, inv.due, inv.terms, inv.memo, inv.po, l.item, l.desc, l.qty, l.rate.toFixed(2), Number(l.amount).toFixed(2), l.taxable ? 'Y' : 'N', l.taxable ? inv.taxRate : '', l.service, l.account, job.district || '', (job.data && job.data.gi && job.data.gi.ticket) || ''].map(q).join(','));
     return rows.join('\r\n') + '\r\n';
   }
-  return { PB_TYPES, findItem, itemForTool, daysBetween, toolStints, toolCharges, draftInvoice, dueDate, invoiceTotals, cleanInvoice, invoiceCsv };
+  const r2 = v => Math.round((Number(v) || 0) * 100) / 100;
+  /* ---------- revenue turned in: a workbook counts in the month its crew finalized (turned in) it ---------- */
+  const TURNED_IN = ['submitted', 'billing', 'invoiced', 'approved'];
+  const turnedInAt = job => {                       // latest finalize, while the workbook is still turned in (sent back = not turned in)
+    if (!TURNED_IN.includes(job.status)) return null;
+    const log = Array.isArray(job.status_log) ? job.status_log : [];
+    for (let i = log.length - 1; i >= 0; i--) if (log[i] && log[i].action === 'finalize') return String(log[i].at || '').slice(0, 10);
+    return null;
+  };
+  const amt = j => Number(j.amount) || 0, inv = j => j.invoice && j.invoice.number ? (invoiceTotals(j.invoice).total || 0) : 0;
+  /* jobs: [{ id, district, status, status_log, amount, invoice }] → per district, for one month (prefix YYYY-MM) */
+  function revenueMonth(jobs, month) {
+    const by = {};
+    jobs.forEach(j => { const d = turnedInAt(j); if (!d || !d.startsWith(month)) return;
+      const o = by[j.district || ''] = by[j.district || ''] || { district: j.district || '', count: 0, amount: 0, invoiced: 0, invoicedCount: 0 };
+      o.count++; o.amount += amt(j); if (j.status === 'invoiced') { o.invoicedCount++; o.invoiced += inv(j); } });
+    const districts = Object.values(by).map(o => ({ ...o, amount: r2(o.amount), invoiced: r2(o.invoiced) })).sort((a, b) => a.district.localeCompare(b.district));
+    return { month, districts, total: r2(districts.reduce((a, d) => a + d.amount, 0)), count: districts.reduce((a, d) => a + d.count, 0) };
+  }
+  function revenueYear(jobs, year, lastMonth) {
+    const months = Array.from({ length: lastMonth }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`), by = {};
+    months.forEach(m => revenueMonth(jobs, m).districts.forEach(d => { const o = by[d.district] = by[d.district] || { district: d.district, months: {}, count: 0, amount: 0 }; o.months[m.slice(5)] = { count: d.count, amount: d.amount }; o.count += d.count; o.amount = r2(o.amount + d.amount); }));
+    const districts = Object.values(by).sort((a, b) => a.district.localeCompare(b.district));
+    const totals = {}; months.forEach(m => { const k = m.slice(5); totals[k] = r2(districts.reduce((a, d) => a + ((d.months[k] || {}).amount || 0), 0)); });
+    return { year: String(year), months: months.map(m => m.slice(5)), districts, totals, total: r2(districts.reduce((a, d) => a + d.amount, 0)) };
+  }
+  return {
+    turnedInAt, revenueMonth, revenueYear, PB_TYPES, findItem, itemForTool, daysBetween, toolStints, toolCharges, draftInvoice, dueDate, invoiceTotals, cleanInvoice, invoiceCsv };
 });
 
 </script>
@@ -1022,7 +1056,7 @@ const HttpApi = {
 
 /* ----- API: demo, kept in this browser, same rules as the server ----- */
 const DemoApi = (() => {
-  const KEY = 'ftk-demo-v10', SKEY = 'ftk-demo-session';
+  const KEY = 'ftk-demo-v11', SKEY = 'ftk-demo-session';
   const fail = (status, message) => { throw { status, message }; };
   const hash = async s => { try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('yj:' + s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (e) { return 'p:' + s; } };
   let st = null, uid = null;
@@ -1060,6 +1094,7 @@ const DemoApi = (() => {
     Object.values(st.jobs).forEach(r => credit(r, r.data));
     { const w = st.jobs[b.id].work || {}, d0 = Object.keys(w).sort()[0]; if (d0 && d0 < today()) { w[d0] = [...w[d0], 8]; st.jobs[b.id].crew = [8]; } }   // B. Carter, borrowed from West Texas for a day: it counts for East Texas
     demoSeedOps(st, { east: a.id, west: c.id, billing: e.id, invoiced: inv });
+    const ago = h => new Date(Date.now() - h * 3600e3).toISOString(); Object.values(st.jobs).forEach(r => { r.last_open_at = ago(2); }); st.jobs[c.id].last_open_at = ago(30);   // West Texas: nobody has opened 124601 for 30 hours
     persist();
   }
   const uid0 = () => 'j' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -1073,7 +1108,7 @@ const DemoApi = (() => {
   const pub = u => ({ id: u.id, username: u.username, name: u.name, role: u.role, district: u.district, must_change: !!u.must_change });
   const need = () => { const u = me(); if (!u) fail(401, 'Please sign in.'); return u; };
   const names = id => { const u = st.users.find(x => x.id === id); return u ? u.name + (u.active ? '' : ' (removed)') : 'Unassigned'; };
-  const out = (r, u) => { const s = jobSummary(r.data); r.crew = r.crew || []; return { id: r.id, owner_id: r.owner_id, owner_name: names(r.owner_id), crew: r.crew.slice(), crew_names: r.crew.map(names), can_set_crew: PERMS.canSetCrew(u, r), district: r.district, customer: s.customer, well: s.well, ticket: s.ticket, start_date: s.start, job_type: s.jobType, amount: s.amount, version: r.version, updated_at: r.updated_at, updated_by_name: names(r.updated_by), can_edit: PERMS.canEditJob(u, r), can_delete: PERMS.canDeleteJob(u, r), work_summary: workSum(r), status: r.status || 'active', status_log: (r.status_log || []).map(e => ({ ...e, by_name: names(e.by) })), file_count: ((st.files || {})[r.id] || []).length, can_finalize: PERMS.canFinalize(u, r), can_approve: PERMS.canApprove(u, r), can_reopen: PERMS.canReopen(u, r), can_reassign: PERMS.canReassign(u, r), can_attach: PERMS.canAttach(u, r), can_invoice: PERMS.canInvoice(u, r), can_move_tools: PERMS.canMoveTools(u, r), invoice_summary: demoInvSummary(r), archived: !!r.archived, can_archive: PERMS.canArchive(u, r) }; };
+  const out = (r, u) => { const s = jobSummary(r.data); r.crew = r.crew || []; return { id: r.id, owner_id: r.owner_id, owner_name: names(r.owner_id), crew: r.crew.slice(), crew_names: r.crew.map(names), can_set_crew: PERMS.canSetCrew(u, r), district: r.district, customer: s.customer, well: s.well, ticket: s.ticket, start_date: s.start, job_type: s.jobType, amount: s.amount, version: r.version, updated_at: r.updated_at, updated_by_name: names(r.updated_by), can_edit: PERMS.canEditJob(u, r), can_delete: PERMS.canDeleteJob(u, r), work_summary: workSum(r), status: r.status || 'active', status_log: (r.status_log || []).map(e => ({ ...e, by_name: names(e.by) })), file_count: ((st.files || {})[r.id] || []).length, can_finalize: PERMS.canFinalize(u, r), can_approve: PERMS.canApprove(u, r), can_reopen: PERMS.canReopen(u, r), can_reassign: PERMS.canReassign(u, r), can_attach: PERMS.canAttach(u, r), can_invoice: PERMS.canInvoice(u, r), can_move_tools: PERMS.canMoveTools(u, r), invoice_summary: demoInvSummary(r), archived: !!r.archived, can_archive: PERMS.canArchive(u, r), last_open_at: r.last_open_at || r.updated_at }; };
   const clone = x => JSON.parse(JSON.stringify(x));
   const credit = (r, data) => { const t = new Date(); t.setDate(t.getDate() + 1); r.work = creditWork(r.work || {}, jobDates(data, t.toISOString().slice(0, 10)), [r.owner_id, ...(r.crew || [])]); };
   const workSum = r => { const n = {}; Object.values(r.work || {}).forEach(ids => ids.forEach(id => { n[id] = (n[id] || 0) + 1; })); return Object.entries(n).map(([id, days]) => ({ id: Number(id), name: names(Number(id)), days })).sort((a, b) => b.days - a.days); };
@@ -1110,7 +1145,7 @@ const DemoApi = (() => {
     async deleteUser(id) { const u = need(), t = st.users.find(x => x.id === Number(id) && x.active); if (!t || !PERMS.canManageUser(u, t)) fail(403, 'You cannot change that account.'); t.active = false; t.username += '#removed-' + t.id; persist(); return { ok: true }; },
     async saveSettings(s) { const u = need(); if (!PERMS.canEditSettings(u)) fail(403, 'Only an admin can change settings.'); st.settings = clone(s); persist(); return clone(st.settings); },
     async listJobs() { const u = need(); return Object.values(st.jobs).filter(r => PERMS.canViewJob(u, r)).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map(r => out(r, u)); },
-    async getJob(id) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); return { ...out(r, u), data: clone(r.data) }; },
+    async getJob(id) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); if (PERMS.onCrew(u, r)) { r.last_open_at = new Date().toISOString(); persist(); } return { ...out(r, u), data: clone(r.data) }; },
     async createJob(b) { const u = need(); if (!PERMS.canCreateJob(u)) fail(403, 'Your account cannot create workbooks.'); const a = assign(u, b, null), data = clone(b.data); data.id = uid0(); data.gi.district = a.district;
       st.jobs[data.id] = { id: data.id, owner_id: a.ownerId, crew: a.crew, district: a.district, data, version: 1, updated_at: new Date().toISOString(), updated_by: u.id }; credit(st.jobs[data.id], data); persist(); return out(st.jobs[data.id], u); },
     async saveJob(id, b) { const u = need(), r = st.jobs[id]; if (!r || !PERMS.canViewJob(u, r)) fail(404, 'Workbook not found.'); if (!PERMS.canEditJob(u, r)) fail(403, 'You can view and print this workbook but not change it.');
@@ -1135,6 +1170,7 @@ const DemoApi = (() => {
     async utilization(today) { const u = need(); const people = st.users.filter(p => p.active && p.role === 'fts' && (u.role === 'admin' || (u.role === 'fts' ? p.id === u.id : PERMS.same(p.district, u.district)))); return { today, rows: utilization(people, Object.values(st.jobs).map(r => ({ ...r, crew: r.crew || [] })), today) }; },
     ...demoOps(() => st, need, persist, names, out, fail, clone),
     ...demoUtilOps(() => st, need, persist, fail),
+    ...demoRevOps(() => st, need, fail),
     state: () => ({ online: true, pending: 0, decisions: 0 }), sync() { }, async syncNow() { return { online: true, pending: 0 }; },
     reset() { try { localStorage.removeItem(KEY); sessionStorage.removeItem(SKEY); } catch (e) { } st = null; uid = null; }
   };
@@ -1241,7 +1277,7 @@ function jobsScreen(archive) {
   const opt = (v, l, cur) => `<option value="${H(v)}"${String(cur) === String(v) ? ' selected' : ''}>${H(l)}</option>`;
   const grp = (arr, f) => { const m = new Map(); arr.forEach(x => { const k = f(x) || '—'; if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])); };
   const sumAmt = a => money(a.reduce((s, j) => s + (j.amount || 0), 0));
-  const row = j => `<tr><td><button type="button" class="linkbtn" data-sh="open" data-id="${H(j.id)}">${H(j.ticket || 'No ticket #')}</button>${j.needsDecision ? ' <span class="tag warn">Needs a decision</span>' : j.pending ? ' <span class="tag up">Not uploaded yet</span>' : ''}${(j.crew || []).length ? `<div class="small muted">+ ${H((j.crew_names || []).join(', '))}</div>` : ''}<div class="jtags">${ME.role === 'fts' && j.owner_id !== ME.id ? '<span class="tag">On crew</span>' : ''}${statusTag(j.status)}${j.invoice_summary && j.invoice_summary.number ? `<span class="small muted">${H(j.invoice_summary.number)}</span>` : ''}${j.file_count ? `<span class="small muted" title="Attached files">${j.file_count} file${j.file_count > 1 ? 's' : ''}</span>` : ''}</div></td><td>${H(usDate(j.start_date))}</td><td class="hide-sm">${H(j.job_type || '')}</td><td class="n">${j.amount == null ? '' : money(j.amount)}</td>
+  const row = j => `<tr><td><button type="button" class="linkbtn" data-sh="open" data-id="${H(j.id)}">${H(j.ticket || 'No ticket #')}</button>${j.needsDecision ? ' <span class="tag warn">Needs a decision</span>' : j.pending ? ' <span class="tag up">Not uploaded yet</span>' : ''}${(j.crew || []).length ? `<div class="small muted">+ ${H((j.crew_names || []).join(', '))}</div>` : ''}<div class="jtags">${ME.role === 'fts' && j.owner_id !== ME.id ? '<span class="tag">On crew</span>' : ''}${statusTag(j.status)}${staleTag(j)}${j.invoice_summary && j.invoice_summary.number ? `<span class="small muted">${H(j.invoice_summary.number)}</span>` : ''}${j.file_count ? `<span class="small muted" title="Attached files">${j.file_count} file${j.file_count > 1 ? 's' : ''}</span>` : ''}</div></td><td>${H(usDate(j.start_date))}</td><td class="hide-sm">${H(j.job_type || '')}</td><td class="n">${j.amount == null ? '' : money(j.amount)}</td>
     <td class="small muted hide-sm">${H(new Date(j.updated_at).toLocaleDateString())} · ${H(j.updated_by_name || '')}</td>
     <td class="acts"><button type="button" class="btn sm" data-sh="open" data-id="${H(j.id)}">${j.can_edit ? 'Open' : 'View'}</button><button type="button" class="btn sm" data-sh="tpdf" data-id="${H(j.id)}" title="Field ticket PDF">Ticket PDF</button>${j.can_archive ? `<button type="button" class="btn sm ghost" data-sh="arch" data-id="${H(j.id)}" data-on="${j.archived ? '' : '1'}">${j.archived ? 'Back to dashboard' : 'Archive'}</button>` : ''}${j.can_delete ? `<button type="button" class="btn sm danger ghost" data-sh="del" data-id="${H(j.id)}" aria-label="Delete workbook ${H(j.ticket || '')}">Delete</button>` : ''}</td></tr>`;
   const tree = grp(list, j => j.district).map(([d, a]) => `<details open class="g g1"><summary><b>${H(d)}</b><span>${a.length} workbook${a.length > 1 ? 's' : ''} · ${sumAmt(a)}</span></summary>
@@ -1249,7 +1285,7 @@ function jobsScreen(archive) {
       ${grp(b, j => j.well).map(([w, cc]) => `<details open class="g g3"><summary><b>${H(w)}</b><span>${cc.length}</span></summary>
         ${grp(cc, j => j.owner_name).map(([o, dd]) => `<div class="g4"><div class="g4h">Lead tool hand: <b>${H(o)}</b></div><div class="scroll"><table class="grid dash jobs"><thead><tr><th>Ticket #</th><th>Start</th><th class="hide-sm">Job type</th><th class="n">Amount due</th><th class="hide-sm">Last saved</th><th></th></tr></thead><tbody>${dd.map(row).join('')}</tbody></table></div></div>`).join('')}
       </details>`).join('')}</details>`).join('')}</details>`).join('');
-  return `${archive ? '' : noticesPanel() + utilPanel()}<div class="head"><div><h1>${archive ? 'Archive' : 'Workbooks'}</h1><p>${H(ME.name)} · ${H(roleName(ME.role))}${ME.district && ME.role !== 'admin' ? ' · ' + H(ME.district) + ' district' : ''}${['dispatcher', 'sales'].includes(ME.role) ? ' · view and export' : ''}</p></div>
+  return `${archive ? '' : alertsPanel() + noticesPanel() + revenuePanel() + utilPanel()}<div class="head"><div><h1>${archive ? 'Archive' : 'Workbooks'}</h1><p>${H(ME.name)} · ${H(roleName(ME.role))}${ME.district && ME.role !== 'admin' ? ' · ' + H(ME.district) + ' district' : ''}${['dispatcher', 'sales'].includes(ME.role) ? ' · view and export' : ''}</p></div>
     <div class="tiles"><div class="tile"><span>Workbooks</span><b>${list.length}</b></div><div class="tile"><span>Started this month</span><b>${list.filter(j => (j.start_date || '').startsWith(month)).length}</b></div><div class="tile"><span>Customers</span><b>${uniq(list, j => j.customer).length}</b></div><div class="tile k"><span>Ticket value</span><b>${money(total)}</b></div></div></div>
   <div class="panel filters">
     ${ME.role === 'fts' ? '' : `<div class="fld"><label for="df-fts">FTS name</label><select id="df-fts" data-df="fts">${opt('', 'All tool hands', DF.fts)}${fts.map(([id, n]) => opt(id, n, DF.fts)).join('')}</select></div>`}
@@ -1312,7 +1348,7 @@ function userbar() {
   const el = $('#userbar'); if (MODE === 'server') syncChip(API.state());
   if (!ME) { el.innerHTML = ''; return; }
   const waitN = JOBS.filter(j => j.status === 'submitted' && j.can_approve).length, billN = PERMS.isBilling(ME) ? JOBS.filter(j => j.status === 'billing').length : 0;
-  el.innerHTML = `<button type="button" class="btn sm${SCREEN === 'dash' ? ' pri' : ''}" data-sh="go" data-to="dash">Dashboard${waitN ? ` <span class="badge" aria-label="${waitN} waiting for approval">${waitN}</span>` : ''}</button>
+  el.innerHTML = `<button type="button" class="btn sm${SCREEN === 'dash' ? ' pri' : ''}" data-sh="go" data-to="dash">Dashboard${waitN ? ` <span class="badge" aria-label="${waitN} waiting for approval">${waitN}</span>` : ''}</button>${alertsBtn()}
     <button type="button" class="btn sm${SCREEN === 'archive' ? ' pri' : ''}" data-sh="go" data-to="archive">Archive</button>
     <button type="button" class="btn sm${SCREEN === 'tools' ? ' pri' : ''}" data-sh="go" data-to="tools">Tools</button>
     ${PERMS.isBilling(ME) ? `<button type="button" class="btn sm${SCREEN === 'billing' ? ' pri' : ''}" data-sh="go" data-to="billing">Billing${billN ? ` <span class="badge" aria-label="${billN} waiting to invoice">${billN}</span>` : ''}</button>` : ''}
@@ -1522,13 +1558,13 @@ document.addEventListener('submit', async e => {
   const f = e.target; e.preventDefault();
   if (f.id === 'loginform') {
     const err = $('#lg-err'); err.textContent = '';
-    try { const r = await API.login($('#lg-u').value, $('#lg-p').value); ME = r.user; SETTINGS = r.settings; if (ME.must_change) { SCREEN = 'account'; render(); return; } go(ME.role === 'billing' ? 'billing' : 'dash'); }
+    try { const r = await API.login($('#lg-u').value, $('#lg-p').value); ME = r.user; SETTINGS = r.settings; if (ME.must_change) { SCREEN = 'account'; render(); return; } go(ME.role === 'billing' ? 'billing' : 'dash'); alertsStart(); }
     catch (x) { err.textContent = x.message; }
   }
   if (f.id === 'pwform') {
     const err = $('#pw-err'); err.textContent = '';
     if ($('#pw-new').value !== $('#pw-new2').value) { err.textContent = 'The new passwords do not match.'; return; }
-    try { const r = await API.changePassword($('#pw-cur').value, $('#pw-new').value); ME = r.user; toast('Password changed'); go(ME.role === 'billing' ? 'billing' : 'dash'); } catch (x) { err.textContent = x.message; }
+    try { const r = await API.changePassword($('#pw-cur').value, $('#pw-new').value); ME = r.user; toast('Password changed'); go(ME.role === 'billing' ? 'billing' : 'dash'); alertsStart(); } catch (x) { err.textContent = x.message; }
   }
   if (f.id === 'adduser') {
     try { const u = await API.addUser({ name: $('#au-name').value, username: $('#au-user').value, role: $('#au-role').value, district: $('#au-dist').value, password: $('#au-pw').value });
@@ -1572,7 +1608,7 @@ $('#importfile').addEventListener('change', async e => { const f = e.target.file
 async function boot() {
   status('');
   try { BRAND = await API.brand(); } catch (e) { }
-  try { const r = await API.me(); ME = r.user; SETTINGS = r.settings; if (r.offline) toast('Working offline — changes are saved on this device and upload when you are back online.'); if (ME.must_change && !r.offline) { SCREEN = 'account'; render(); return; } await go(ME.role === 'billing' && !r.offline ? 'billing' : 'dash'); }
+  try { const r = await API.me(); ME = r.user; SETTINGS = r.settings; if (r.offline) toast('Working offline — changes are saved on this device and upload when you are back online.'); if (ME.must_change && !r.offline) { SCREEN = 'account'; render(); return; } await go(ME.role === 'billing' && !r.offline ? 'billing' : 'dash'); openFromHash(); alertsStart(); }
   catch (e) { SCREEN = 'login'; render(); }
 }
 /* ----- installing as an app ----- */
@@ -2020,7 +2056,7 @@ function utilPanel2() {
     <td class="n">${days(x)}</td><td><div class="upct">${bar(x.pct)}<b>${x.pct}%</b></div></td>
     ${past ? '' : `<td>${x.current ? `<button type="button" class="linkbtn" data-sh="open" data-id="${H(x.current.id)}">${H(x.current.customer || 'No customer yet')}</button> · ${H([x.current.lease, x.current.well].filter(Boolean).join(' ') || 'no lease')}<div class="small muted">${H(x.current.jobType || 'Job')}${x.current.ticket ? ' · ticket ' + H(x.current.ticket) : ''} · started ${H(usDate(x.current.start) || '—')} · day ${x.current.dayOnJob}${x.current.lastReport ? ' · last report ' + H(usDate(x.current.lastReport)) : ''}${x.current.lead ? '' : ' · on crew'}${x.openJobs > 1 ? ` · +${x.openJobs - 1} more open` : ''}</div>` : '<span class="muted">Not assigned to a job</span>'}</td>
     <td class="n">${x.current ? money(x.current.total) : ''}</td>`}</tr>`;
-  const distHead = d => `<tr class="dsum"><td colspan="${past ? 1 : 2}"><b>${H(d.district || 'No district')}</b><div class="small muted">${d.hands} hand${d.hands === 1 ? '' : 's'}${d.borrowedDays ? ` · ${d.borrowedDays} day${d.borrowedDays === 1 ? '' : 's'} by borrowed hands` : ''}${d.lent ? ` · ${d.lent} day${d.lent === 1 ? '' : 's'} worked in other districts` : ''}</div></td>
+  const distHead = d => `<tr class="dsum"><td colspan="${past ? 1 : 2}"><b>${H(d.district || 'No district')}</b><div class="small muted">${d.hands} hand${d.hands === 1 ? '' : 's'}${d.borrowedDays ? ` · ${d.borrowedDays} day${d.borrowedDays === 1 ? '' : 's'} by borrowed hands` : ''}${d.lent ? ` · ${d.lent} day${d.lent === 1 ? '' : 's'} worked in other districts` : ''}</div>${d.revMonth != null ? `<div class="small revline">Revenue: <b>${money(d.revMonth)}</b> ${past ? 'in ' + H(MONTHS[+UTIL.month.slice(5) - 1]) : 'this month'} · <b>${money(d.revYtd)}</b> year to date</div>` : ''}</td>
     <td class="n"><b>${d.days}</b> <span class="small muted">/ ${d.capacity}</span></td><td><div class="upct">${bar(d.pct)}<b>${d.pct == null ? '—' : d.pct + '%'}</b></div></td>${past ? '' : '<td colspan="2" class="small muted">District total — includes borrowed hands</td>'}</tr>`;
   const borrowedRow = (b, d) => `<tr class="borrowed"><td><b>${H(b.name)}</b><div class="small muted">Borrowed from ${H(b.home)}</div></td>${past ? '' : '<td></td>'}<td class="n">${b.days} <span class="small muted">here</span></td><td class="small muted">Counted in ${H(d.district)}</td>${past ? '' : '<td></td><td></td>'}</tr>`;
   const groups = ME.role === 'fts' ? r.map(handRow).join('') : dists.map(d => distHead(d) + r.filter(x => PERMS.same(x.district, d.district)).map(handRow).join('') + d.borrowed.map(b => borrowedRow(b, d)).join('')).join('')
@@ -2035,7 +2071,8 @@ function utilYearTable(year) {
   const ms = UTILY.months;
   const hand = x => `<tr><td><b>${H(x.name)}</b></td>${ms.map(m => { const c = x.months[m]; return `<td class="n">${c.days}<div class="small muted">${c.pct}%</div></td>`; }).join('')}<td class="n"><b>${x.days}</b><div class="small muted">of ${x.elapsed}</div></td><td class="n"><b>${x.pct}%</b></td></tr>`;
   const dsum = d => `<tr class="dsum"><td><b>${H(d.district || 'No district')}</b><div class="small muted">district total</div></td>${ms.map(m => { const c = d.months[m] || { days: 0, pct: null }; return `<td class="n"><b>${c.days}</b><div class="small muted${c.pct > 100 ? ' over-t' : ''}">${c.pct == null ? '—' : c.pct + '%'}</div>${c.borrowedDays ? `<div class="small muted" title="Days by hands borrowed from other districts">+${c.borrowedDays} borrowed</div>` : ''}</td>`; }).join('')}<td class="n"><b>${d.days}</b><div class="small muted">of ${d.capacity}</div></td><td class="n"><b>${d.pct == null ? '—' : d.pct + '%'}</b></td></tr>`;
-  const body = ME.role === 'fts' ? rows.map(hand).join('') : dists.map(d => dsum(d) + rows.filter(x => PERMS.same(x.district, d.district)).map(hand).join('')).join('') + rows.filter(x => !dists.some(d => PERMS.same(d.district, x.district))).map(hand).join('');
+  const drev = d => d.revMonths ? `<tr class="drev"><td><span class="small"><b>Revenue</b> turned in</span></td>${ms.map(m => `<td class="n small">${d.revMonths[m] ? money(d.revMonths[m]) : '<span class="muted">—</span>'}</td>`).join('')}<td class="n small"><b>${money(d.revYtd)}</b></td><td class="small muted">YTD</td></tr>` : '';
+  const body = ME.role === 'fts' ? rows.map(hand).join('') : dists.map(d => dsum(d) + drev(d) + rows.filter(x => PERMS.same(x.district, d.district)).map(hand).join('')).join('') + rows.filter(x => !dists.some(d => PERMS.same(d.district, x.district))).map(hand).join('');
   return `<p class="small muted" style="margin-top:0">Days worked each month (utilization % underneath), year to date. District rows count every day worked on that district's workbooks, including hands borrowed from other districts, so they can pass 100%. Click a month to open it.</p><div class="scroll"><table class="grid dash ytab"><thead><tr><th>Supervisor</th>${ms.map(m => `<th class="n"><button type="button" class="linkbtn" data-sh="op" data-op="umonth" data-m="${year}-${m}">${MON3[+m - 1]}</button></th>`).join('')}<th class="n">Total</th><th class="n">Util.</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
@@ -2092,6 +2129,7 @@ function demoUtilOps(S, need, persist, fail) {
   const seesD = (u, d) => ['admin', 'manager'].includes(u.role) || (u.role !== 'fts' && PERMS.same(d, u.district));
   const people = u => allFts().filter(p => sees(u, p));
   const jobs = () => Object.values(st().jobs).map(r => ({ ...r, crew: r.crew || [] }));
+  const revRows = () => Object.values(st().jobs).map(r => ({ id: r.id, district: r.district, status: r.status || 'active', status_log: r.status_log || [], amount: jobSummary(r.data).amount, invoice: r.invoice || {} }));
   const mEnd = m => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).toISOString().slice(0, 10);
   const adjOf = (ids, prefix) => { const o = {}; ids.forEach(id => { const a = st().workAdj[id] || {}; Object.keys(a).filter(d => d.startsWith(prefix)).forEach(d => { (o[id] = o[id] || {})[d] = a[d]; }); }); return o; };
   const person = (u, uid) => { const p = people(u).find(x => x.id === Number(uid)); if (!p) fail(404, 'Supervisor not found.'); return p; };
@@ -2101,11 +2139,13 @@ function demoUtilOps(S, need, persist, fail) {
     return { person: { id: p.id, name: p.name, district: p.district }, month, today: now, worked: worked.size, days: Array.from({ length: n }, (_, i) => { const d = `${month}-${String(i + 1).padStart(2, '0')}`; return { date: d, future: d > last, jobs: (jd[d] || []).map(id => lab[id]).filter(Boolean), adj: adj[d] || null, worked: worked.has(d) }; }) }; };
   return {
     async utilization(now, month) { const u = need(), m = month && month < now.slice(0, 7) ? month : now.slice(0, 7), t = m === now.slice(0, 7) ? now : mEnd(m), all = allFts(), rows = utilization(all, jobs(), t, adjOf(all.map(p => p.id), m));
-      return { today: t, month: m, past: m !== now.slice(0, 7), districts: districtUtil(rows).filter(d => seesD(u, d.district)), rows: rows.filter(r => sees(u, r)).map(r => ({ ...r, can_edit: PERMS.canEditUtil(u, all.find(p => p.id === r.id)) })) }; },
+      const ry = OPS.revenueYear(revRows(), m.slice(0, 4), +m.slice(5, 7)), revOf = d => { const x = ry.districts.find(r => r.district === d); return x ? { revMonth: (x.months[m.slice(5)] || {}).amount || 0, revYtd: x.amount } : { revMonth: 0, revYtd: 0 }; };
+      return { today: t, month: m, past: m !== now.slice(0, 7), districts: districtUtil(rows).filter(d => seesD(u, d.district)).map(d => ({ ...d, ...revOf(d.district) })), rows: rows.filter(r => sees(u, r)).map(r => ({ ...r, can_edit: PERMS.canEditUtil(u, all.find(p => p.id === r.id)) })) }; },
     async utilYear(year, now) { const u = need(), all = allFts(), ps = people(u), js = jobs(), y = String(year) <= now.slice(0, 4) ? String(year) : now.slice(0, 4), adj = adjOf(all.map(p => p.id), y);
       const last = y < now.slice(0, 4) ? 12 : +now.slice(5, 7), ms = Array.from({ length: last }, (_, i) => `${y}-${String(i + 1).padStart(2, '0')}`), perAll = ms.map(m => utilization(all, js, m === now.slice(0, 7) ? now : mEnd(m), adj)), per = perAll.map(rs => ps.map(p => rs.find(r => r.id === p.id)));
       const dm = {}; perAll.forEach((rs, k) => districtUtil(rs).filter(d => seesD(u, d.district)).forEach(d => { const o = dm[d.district] = dm[d.district] || { district: d.district, months: {}, days: 0, capacity: 0 }; o.months[ms[k].slice(5)] = { days: d.days, capacity: d.capacity, pct: d.pct, hands: d.hands, borrowedDays: d.borrowedDays }; o.days += d.days; o.capacity += d.capacity; }));
-      const districts = Object.values(dm).sort((a, b) => a.district.localeCompare(b.district)).map(d => ({ ...d, pct: d.capacity ? Math.round(d.days / d.capacity * 100) : null }));
+      const ry = OPS.revenueYear(revRows(), y, last);
+      const districts = Object.values(dm).sort((a, b) => a.district.localeCompare(b.district)).map(d => { const x = ry.districts.find(r => r.district === d.district) || { months: {}, amount: 0 }; return { ...d, pct: d.capacity ? Math.round(d.days / d.capacity * 100) : null, revMonths: Object.fromEntries(ms.map(k => [k.slice(5), (x.months[k.slice(5)] || {}).amount || 0])), revYtd: x.amount }; });
       let first = now.slice(0, 4); js.forEach(j => Object.keys(j.work || {}).forEach(d => { if (d.slice(0, 4) < first) first = d.slice(0, 4); }));
       const years = []; for (let k = +now.slice(0, 4); k >= +first; k--) years.push(String(k));
       return { year: y, years, months: ms.map(m => m.slice(5)), districts, rows: ps.map((p, i) => { const o = {}; let d = 0, e = 0; ms.forEach((m, k) => { const r = per[k][i]; o[m.slice(5)] = { days: r.daysWorked, elapsed: r.daysElapsed, pct: r.pct }; d += r.daysWorked; e += r.daysElapsed; }); return { id: p.id, name: p.name, district: p.district || '', months: o, days: d, elapsed: e, pct: e ? Math.round(d / e * 100) : 0 }; }) }; },
@@ -2121,6 +2161,135 @@ if (MODE === 'server') Object.assign(OfflineApi, {
   personDays: (uid, month, now) => OfflineApi.net('GET', `/api/people/${uid}/days?month=${month}&today=${now}`),
   savePersonDays: (uid, b) => OfflineApi.net('PUT', `/api/people/${uid}/days`, b)
 });
+
+/* ================= revenue turned in, per district: live this month, recallable as a report ================= */
+const RF = { view: 'month', month: '', year: '' };
+let REV = null, REVY = null, REVLOAD = false;
+async function revLoad() {
+  if (REVLOAD) return; REVLOAD = true;
+  try { if (RF.view === 'year') REVY = await API.revenueYear(RF.year || today().slice(0, 4), today()); else REV = await API.revenue(RF.month, today()); }
+  catch (e) { if (e.status !== 403) toast(e.message); REV = REV || { districts: [], hidden: true }; }
+  REVLOAD = false; if (SCREEN === 'dash') render();
+}
+function revenuePanel() {
+  if (!ME || ME.role === 'fts' || !API.revenue) return '';
+  const cur = today().slice(0, 7);
+  if (RF.view === 'month' && (!REV || REV.month !== (RF.month || cur))) { if (!REVLOAD) setTimeout(revLoad, 0); if (!REV) return ''; }
+  if (REV && REV.hidden) return '';
+  const year = RF.year || (RF.month || cur).slice(0, 4), years = (REVY && REVY.years) || UYEARS || [cur.slice(0, 4)], lastM = year === cur.slice(0, 4) ? +cur.slice(5, 7) : 12;
+  const opt = (v, l, c) => `<option value="${H(v)}"${v === c ? ' selected' : ''}>${H(l)}</option>`, inDist = d => !DF.district || PERMS.same(d, DF.district);
+  const ctl = `<div class="uctl" role="group" aria-label="Revenue period"><button type="button" class="btn sm${RF.view === 'month' ? ' pri' : ''}" data-sh="op" data-op="rview" data-v="month">Month</button><button type="button" class="btn sm${RF.view === 'year' ? ' pri' : ''}" data-sh="op" data-op="rview" data-v="year">Year report</button>
+    <select id="rf-year" aria-label="Year">${years.map(y => opt(y, y, year)).join('')}</select>
+    ${RF.view === 'month' ? `<select id="rf-month" aria-label="Month">${Array.from({ length: lastM }, (_, i) => { const m = `${year}-${String(i + 1).padStart(2, '0')}`; return opt(m, MONTHS[i] + (m === cur ? ' (this month)' : ''), RF.month || cur); }).reverse().join('')}</select>` : `<button type="button" class="btn sm" data-sh="op" data-op="rcsv">Download CSV</button>`}</div>`;
+  const fd = DF.district ? ` · ${H(DF.district)}` : '';
+  if (RF.view === 'year') {
+    if (!REVY || REVY.year !== year) { if (!REVLOAD) setTimeout(revLoad, 0); return `<section class="panel rev"><div class="utilhead"><h2>Revenue turned in — ${H(year)}${fd}</h2>${ctl}</div><p class="muted">Loading…</p></section>`; }
+    const ds = REVY.districts.filter(d => inDist(d.district)), ms = REVY.months, mt = k => ds.reduce((a, d) => a + ((d.months[k] || {}).amount || 0), 0);
+    return `<section class="panel rev" aria-labelledby="rev-h"><div class="utilhead"><h2 id="rev-h">Revenue turned in — ${H(year)}${fd}</h2>${ctl}</div>
+      ${ds.length ? `<div class="scroll"><table class="grid dash ytab rtab"><thead><tr><th>District</th>${ms.map(m => `<th class="n"><button type="button" class="linkbtn" data-sh="op" data-op="rmonth" data-m="${year}-${m}">${MON3[+m - 1]}</button></th>`).join('')}<th class="n">Year to date</th></tr></thead><tbody>
+        ${ds.map(d => `<tr><td><b>${H(d.district || 'No district')}</b><div class="small muted">${d.count} workbook${d.count === 1 ? '' : 's'}</div></td>${ms.map(m => { const c = d.months[m] || { amount: 0, count: 0 }; return `<td class="n">${c.amount ? money(c.amount) : '<span class="muted">—</span>'}${c.count ? `<div class="small muted">${c.count}</div>` : ''}</td>`; }).join('')}<td class="n"><b>${money(d.amount)}</b></td></tr>`).join('')}</tbody>
+        ${ds.length > 1 ? `<tfoot><tr><td><b>All districts</b></td>${ms.map(m => `<td class="n"><b>${mt(m) ? money(mt(m)) : '—'}</b></td>`).join('')}<td class="n"><b>${money(ds.reduce((a, d) => a + d.amount, 0))}</b></td></tr></tfoot>` : ''}</table></div>` : '<p class="muted">Nothing turned in this year yet.</p>'}
+      <p class="small muted">A workbook counts in the month its crew finalized it, at its field ticket amount. Workbooks sent back drop out until they are finalized again. Click a month to see it.</p></section>`;
+  }
+  const ds = REV.districts.filter(d => inDist(d.district)), tot = ds.reduce((a, d) => a + d.amount, 0), cnt = ds.reduce((a, d) => a + d.count, 0);
+  return `<section class="panel rev" aria-labelledby="rev-h"><div class="utilhead"><h2 id="rev-h">Revenue turned in — ${H(monName(REV.month))}${fd}</h2>${ctl}<span class="small muted" style="flex-basis:100%">${REV.current ? 'Live — finalized workbooks at their field ticket amount. Starts over on the 1st; past months stay here under Month and Year report.' : 'Finalized workbooks at their field ticket amount.'}</span></div>
+    <div class="revgrid">${ds.map(d => `<div class="revcard"><span>${H(d.district || 'No district')}</span><b>${money(d.amount)}</b><small>${d.count} workbook${d.count === 1 ? '' : 's'} turned in${d.invoicedCount ? ` · ${money(d.invoiced)} invoiced` : ''}</small></div>`).join('')}
+      ${ds.length > 1 ? `<div class="revcard tot"><span>All districts</span><b>${money(tot)}</b><small>${cnt} workbook${cnt === 1 ? '' : 's'}</small></div>` : ''}</div></section>`;
+}
+function revCsv() {
+  const ds = REVY.districts.filter(d => !DF.district || PERMS.same(d.district, DF.district)), ms = REVY.months, q = v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+  const rows = [['District', ...ms.map(m => `${MON3[+m - 1]} ${REVY.year}`), 'Year to date'], ...ds.map(d => [d.district, ...ms.map(m => ((d.months[m] || {}).amount || 0).toFixed(2)), d.amount.toFixed(2)])];
+  if (ds.length > 1) rows.push(['All districts', ...ms.map(m => ds.reduce((a, d) => a + ((d.months[m] || {}).amount || 0), 0).toFixed(2)), ds.reduce((a, d) => a + d.amount, 0).toFixed(2)]);
+  return rows.map(r => r.map(q).join(',')).join('\r\n');
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-sh="op"]'); if (!b) return;
+  if (b.dataset.op === 'rview') { RF.view = b.dataset.v; if (RF.view === 'year') RF.year = (RF.month || today()).slice(0, 4); render(); revLoad(); }
+  if (b.dataset.op === 'rmonth') { RF.view = 'month'; RF.month = b.dataset.m === today().slice(0, 7) ? '' : b.dataset.m; render(); revLoad(); }
+  if (b.dataset.op === 'rcsv') { try { await save(`Revenue turned in ${REVY.year}${DF.district ? ' ' + DF.district : ''}.csv`, new TextEncoder().encode(revCsv())); } catch (x) { toast(x.message); } }
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'rf-year') { const y = e.target.value; RF.year = y; if (RF.view === 'month') RF.month = y === today().slice(0, 4) ? '' : `${y}-12`; revLoad(); }
+  if (e.target.id === 'rf-month') { RF.month = e.target.value === today().slice(0, 7) ? '' : e.target.value; revLoad(); }
+});
+
+/* ================= alerts: no activity on an open workbook for 24 hours (in the app, and as push notifications) ================= */
+let ALERTS = { unread: 0, items: [] }, ALERT_TIMER = null, ALERT_SEEN = new Set(), ALERT_FIRST = true;
+const staleTag = j => { if (!['active', 'returned'].includes(j.status) || j.archived || !j.last_open_at) return ''; const h = Math.floor((Date.now() - new Date(j.last_open_at).getTime()) / 3600e3); return h >= 24 ? `<span class="tag warn" title="Nobody on the crew has opened it since ${H(new Date(j.last_open_at).toLocaleString())}">No activity ${h >= 48 ? Math.floor(h / 24) + ' days' : h + ' h'}</span>` : ''; };
+function alertsBtn() { return ALERTS.unread ? ` <button type="button" class="btn sm warnbtn" data-sh="op" data-op="alerts" aria-label="${ALERTS.unread} unread alerts">Alerts <span class="badge">${ALERTS.unread}</span></button>` : ''; }
+async function alertsPoll() {
+  if (!ME || !API.notifications) return;
+  try { ALERTS = await API.notifications(); } catch (e) { return; }
+  const fresh = ALERTS.items.filter(n => !n.read_at && !ALERT_SEEN.has(n.id));
+  fresh.forEach(n => ALERT_SEEN.add(n.id));
+  if (!ALERT_FIRST && fresh.length && 'Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') {   // a tab or the desktop app left open still gets a system notification
+    fresh.slice(0, 3).forEach(n => { try { const x = new Notification(n.title, { body: n.body, tag: 'ftk-' + n.id, icon: 'icons/icon-192.png' }); x.onclick = () => { window.focus(); if (n.job_id) openJob(n.job_id); }; } catch (err) { } });
+  }
+  ALERT_FIRST = false;
+  if (['dash', 'job'].includes(SCREEN) && !document.querySelector('#dlg[open]') && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) { if (SCREEN === 'dash') render(); else { const ub = document.querySelector('#userbar'); if (ub && typeof userbar === 'function') userbar(); } }
+}
+function alertsStart() { clearInterval(ALERT_TIMER); ALERT_FIRST = true; alertsPoll(); ALERT_TIMER = setInterval(alertsPoll, 5 * 60e3); }
+const pushSupported = () => MODE === 'server' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+function alertsPanel() {
+  if (!ME) return '';
+  const un = ALERTS.items.filter(n => !n.read_at), perm = 'Notification' in window ? Notification.permission : 'unsupported';
+  const offer = pushSupported() && perm === 'default' ? `<button type="button" class="btn sm" data-sh="op" data-op="pushon">Turn on notifications on this device</button>` : '';
+  if (!un.length) return offer && (ME.role === 'fts' || ['dispatcher', 'manager'].includes(ME.role)) ? `<section class="panel alerts quiet"><div class="row" style="align-items:center"><span class="small">Get a notification on this phone or computer when a supervisor has not opened an open workbook for 24 hours.</span>${offer}</div></section>` : '';
+  return `<section class="panel alerts" id="alerts" aria-labelledby="al-h"><div class="utilhead"><h2 id="al-h">Alerts <span class="count">${un.length}</span></h2><div class="uctl">${offer}<button type="button" class="btn sm ghost" data-sh="op" data-op="alread">Mark all read</button></div></div>
+    <ul class="plist">${un.slice(0, 8).map(n => `<li><b>${H(n.title)}</b> — ${H(n.body)}<br><span class="small muted">${H(new Date(n.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</span>
+      ${n.job_id ? ` <button type="button" class="btn sm" data-sh="op" data-op="alopen" data-id="${H(n.job_id)}" data-n="${n.id}">Open workbook</button>` : ''} <button type="button" class="btn sm ghost" data-sh="op" data-op="alone" data-n="${n.id}">Dismiss</button></li>`).join('')}</ul>
+    ${un.length > 8 ? `<p class="small muted">+${un.length - 8} more</p>` : ''}</section>`;
+}
+async function pushOn() {
+  try {
+    const perm = await Notification.requestPermission(); if (perm !== 'granted') return toast('Notifications were not allowed. You can allow them in the browser’s site settings.');
+    const { key } = await API.pushKey(); if (!key) return toast('Notifications are on for this browser while the app is open.');
+    const reg = await navigator.serviceWorker.ready, b64 = key.replace(/-/g, '+').replace(/_/g, '/'), raw = atob(b64 + '='.repeat((4 - b64.length % 4) % 4));
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, c => c.charCodeAt(0)) });
+    await API.pushSubscribe(sub.toJSON()); await API.pushTest().catch(() => { }); toast('Notifications are on for this device'); render();
+  } catch (e) { toast('Could not turn on notifications here (' + (e.message || 'not supported') + '). On iPhone, add the app to the Home Screen first.'); }
+}
+function openFromHash() { const m = /^#job=(.+)$/.exec(location.hash || ''); if (m && ME) { history.replaceState(null, '', location.pathname); openJob(decodeURIComponent(m[1])); } }
+window.addEventListener('hashchange', openFromHash);
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'open') { const u = new URL(e.data.url); if (u.hash) { location.hash = u.hash; openFromHash(); } } });
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-sh="op"]'); if (!b) return;
+  const op = b.dataset.op;
+  if (op === 'alerts') { if (SCREEN !== 'dash') await go('dash'); document.getElementById('alerts')?.scrollIntoView({ behavior: 'smooth' }); }
+  if (op === 'pushon') pushOn();
+  if (op === 'alread') { try { await API.notificationsRead(); } catch (x) { } alertsPoll(); }
+  if (op === 'alone' || op === 'alopen') { try { await API.notificationsRead([+b.dataset.n]); } catch (x) { } if (op === 'alopen') openJob(b.dataset.id); else alertsPoll(); }
+});
+if (MODE === 'server') Object.assign(OfflineApi, {
+  revenue: (month, now) => OfflineApi.net('GET', `/api/revenue?today=${now}${month ? '&month=' + month : ''}`),
+  revenueYear: (year, now) => OfflineApi.net('GET', `/api/revenue/year?year=${year}&today=${now}`),
+  notifications: () => OfflineApi.net('GET', '/api/notifications'),
+  notificationsRead: ids => OfflineApi.net('POST', '/api/notifications/read', ids ? { ids } : {}),
+  pushKey: () => OfflineApi.net('GET', '/api/push/key'), pushSubscribe: subscription => OfflineApi.net('POST', '/api/push/subscribe', { subscription }), pushTest: () => OfflineApi.net('POST', '/api/push/test', {})
+});
+
+/* demo: the same, worked out in this browser */
+function demoRevOps(S, need, fail) {
+  const rows = () => Object.values(S().jobs).map(r => ({ id: r.id, district: r.district, status: r.status || 'active', status_log: r.status_log || [], amount: jobSummary(r.data).amount, invoice: r.invoice || {} }));
+  const sees = (u, d) => ['admin', 'billing', 'manager'].includes(u.role) || PERMS.same(d, u.district);
+  const ST = 24 * 3600e3;
+  return {
+    async revenue(month, now) { const u = need(); if (u.role === 'fts') fail(403, 'Revenue is for managers, dispatchers, sales, billing and admins.'); const m = month && month <= now.slice(0, 7) ? month : now.slice(0, 7), r = OPS.revenueMonth(rows(), m);
+      const ds = r.districts.filter(d => sees(u, d.district)); ['East Texas', 'West Texas'].filter(d => sees(u, d) && !ds.some(x => x.district === d)).forEach(d => ds.push({ district: d, count: 0, amount: 0, invoiced: 0, invoicedCount: 0 }));
+      ds.sort((a, b) => a.district.localeCompare(b.district)); return { month: m, today: now, current: m === now.slice(0, 7), districts: ds, total: ds.reduce((a, d) => a + d.amount, 0), count: ds.reduce((a, d) => a + d.count, 0) }; },
+    async revenueYear(year, now) { const u = need(); if (u.role === 'fts') fail(403, 'Revenue is for managers, dispatchers, sales, billing and admins.'); const y = String(year) <= now.slice(0, 4) ? String(year) : now.slice(0, 4), js = rows(), r = OPS.revenueYear(js, y, y < now.slice(0, 4) ? 12 : +now.slice(5, 7));
+      let first = now.slice(0, 4); js.forEach(j => { const d = OPS.turnedInAt(j); if (d && d.slice(0, 4) < first) first = d.slice(0, 4); }); const years = []; for (let k = +now.slice(0, 4); k >= +first; k--) years.push(String(k));
+      const ds = r.districts.filter(d => sees(u, d.district)); return { ...r, years, districts: ds, total: ds.reduce((a, d) => a + d.amount, 0) }; },
+    async notifications() { const u = need(), s = S(), read = s.readNotes = s.readNotes || {}, items = [];
+      Object.values(s.jobs).forEach(r => { if (!['active', 'returned'].includes(r.status || 'active') || r.archived) return; const last = new Date(r.last_open_at || r.updated_at).getTime(); if (Date.now() - last < ST) return;
+        const mine = PERMS.onCrew(u, r) || (['dispatcher', 'manager'].includes(u.role) && PERMS.same(r.district, u.district)); if (!mine) return;
+        const sm = jobSummary(r.data), h = Math.floor((Date.now() - last) / 3600e3), lead = s.users.find(x => x.id === r.owner_id), id = Math.abs([...r.id].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7));
+        items.push({ id, job_id: r.id, kind: 'stale', title: `No activity for ${h >= 48 ? Math.floor(h / 24) + ' days' : h + ' hours'}`, body: `${[sm.ticket && 'Ticket ' + sm.ticket, sm.customer].filter(Boolean).join(' · ')} — ${lead ? lead.name : 'the supervisor'} has not opened it since ${new Date(last).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.`, created_at: new Date(last + ST).toISOString(), read_at: read[u.id + ':' + id] || null }); });
+      return { unread: items.filter(i => !i.read_at).length, items }; },
+    async notificationsRead(ids) { const u = need(), s = S(), read = s.readNotes = s.readNotes || {}; const all = ids || (await this.notifications()).items.map(i => i.id); all.forEach(id => { read[u.id + ':' + id] = new Date().toISOString(); }); return { ok: true }; },
+    async pushKey() { return { key: null }; }, async pushSubscribe() { return { ok: true }; }, async pushTest() { return { sent: 0 }; }
+  };
+}
 
 
 /* ---------- field helpers ---------- */

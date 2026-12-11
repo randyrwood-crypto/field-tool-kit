@@ -64,6 +64,27 @@ The site starts with one account: **Admin**. Its password is set privately in Re
 - **Old workbooks:** managers and admins can change the lead and crew on an archived workbook, or **Reopen** it until it is invoiced. After that only an admin can reopen it, which voids the invoice number.
 - **Offline:** a supervisor can finalize with no signal. It reaches the manager as soon as the device is back online.
 
+## Revenue turned in
+
+The dashboard keeps a **live tally of revenue turned in this month, per district**, with a company total. It starts over on the 1st.
+- A workbook counts in the month its crew **finalized** it, at its field ticket amount.
+- A workbook that is sent back drops out until it is finalized again.
+- **Month / Year report:** pull up any past month, or a year by district and month with totals. Click a month to open it. **Download CSV** exports the year report.
+- The utilization panel also shows each district's revenue for the month and year to date, under the district total (and a revenue row in the year tally).
+- Managers, billing and admins see every district; dispatchers and sales see their own. Supervisors don't see revenue.
+- The dashboard's **District** filter applies here too.
+
+## Alerts: no activity for 24 hours
+
+If nobody on a workbook's crew (lead or crew) has opened or saved an open workbook for **24 hours**, an alert goes to that crew and to the district's **dispatchers and managers**.
+- It repeats every 24 hours until someone opens it.
+- **In the app:** an **Alerts** button and panel on the dashboard, with **Open workbook** and **Dismiss**. Workbook rows show *No activity 30 h*.
+- **Push notifications:** **Turn on notifications on this device** subscribes that phone or computer.
+  - Works in Chrome, Edge and Firefox, on Android, and on iPhone once the app is added to the Home Screen.
+  - The desktop app shows a system notification while it is open.
+- **Timing:** opening counts when it reaches the server. A workbook used offline counts once it syncs.
+- **Free Render plan:** the server sleeps after about 15 minutes without visitors and checks for quiet workbooks only while awake. Alerts are dependable on a paid plan, or with an uptime monitor pinging the site.
+
 ## Billing
 
 - Approved workbooks arrive on the **Billing** page with a draft invoice copied from the field ticket, priced from the price book.

@@ -9,7 +9,7 @@ const { createApp, migrate } = require('../server/app');
   process.env.ADMIN_USERNAME = 'boss'; process.env.ADMIN_PASSWORD = 'admin-pass-1';
   const quiet = { log() {}, warn() {}, error: console.error };
   await migrate(pool, quiet);
-  const app = createApp(pool, { jwtSecret: 'x'.repeat(40), production: false, loginLimit: 1000, publicDir: __dirname, log: quiet });
+  const app = createApp(pool, { jwtSecret: 'x'.repeat(40), production: false, loginLimit: 1000, publicDir: __dirname, log: quiet, noTimers: true, noPush: true });
   let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; };
   const agent = () => request.agent(app);
   const H = { 'X-YJ': '1' };
@@ -209,6 +209,39 @@ const { createApp, migrate } = require('../server/app');
   ok((await ftsBa.post(`/api/jobs/${tj2.id}/tools/checkout`).set(H).send({ tool_ids: [jar.id] })).status === 403, 'no tool moves on a finalized workbook');
   ok((await admin.delete('/api/jobs/' + tj1.id).set(H)).status === 200 && (await admin.delete('/api/jobs/' + tj2.id).set(H)).status === 200, 'clean up tool and billing workbooks');
 
+  // revenue turned in, per district
+  const rev0 = (await managerK.get('/api/revenue')).body; const jR = (await ftsAa.post('/api/jobs').set(H).send(job('Revenue'))).body; await ftsAa.post(`/api/jobs/${jR.id}/status`).set(H).send({ action: 'finalize' });
+  r = await managerK.get('/api/revenue'); const kRev = r.body.districts.find(d => d.district === 'Kilgore');
+  ok(r.status === 200 && r.body.current && kRev && kRev.count === rev0.districts.find(d => d.district === 'Kilgore').count + 1 && kRev.amount === jR.amount, 'a finalized workbook counts as revenue turned in, this month, for its district');
+  ok(r.body.districts.some(d => d.district === 'Midland') && Math.abs(r.body.total - r.body.districts.reduce((a, d) => a + d.amount, 0)) < 0.01, 'every district listed, with a company total');
+  ok((await dispatcher.get('/api/revenue')).body.districts.every(d => d.district === 'Kilgore'), 'dispatchers see their own district');
+  ok((await ftsAa.get('/api/revenue')).status === 403, 'supervisors do not see revenue');
+  const mNow = new Date().toISOString().slice(0, 7), y = mNow.slice(0, 4);
+  r = await managerK.get('/api/revenue/year?year=' + y); ok(r.status === 200 && r.body.months.length === Number(mNow.slice(5)) && r.body.districts.find(d => d.district === 'Kilgore').months[mNow.slice(5)].amount === kRev.amount && r.body.years[0] === y, 'the year report has every month by district, recallable later');
+  const ud = (await managerK.get('/api/utilization')).body.districts.find(d => d.district === 'Kilgore'), yd = (await managerK.get('/api/utilization/year?year=' + y)).body.districts.find(d => d.district === 'Kilgore');
+  ok(ud.revMonth === kRev.amount && ud.revYtd >= kRev.amount && yd.revMonths[mNow.slice(5)] === kRev.amount && yd.revYtd === ud.revYtd, 'utilization shows each district\u2019s revenue for the month and year to date');
+  r = await managerK.get(`/api/revenue?month=${y - 1}-06`); ok(r.status === 200 && r.body.month === `${y - 1}-06` && !r.body.current && r.body.total === 0, 'a past month can be pulled up');
+  await managerK.post(`/api/jobs/${jR.id}/status`).set(H).send({ action: 'return', note: 'x' }); ok((await managerK.get('/api/revenue')).body.districts.find(d => d.district === 'Kilgore').count === kRev.count - 1, 'sent back = no longer turned in'); await admin.delete('/api/jobs/' + jR.id).set(H);
+
+  // alerts: a supervisor has not opened an open workbook for 24 hours
+  const jS2 = (await ftsAa.post('/api/jobs').set(H).send(job('Quiet one'))).body;
+  await pool.query(`UPDATE jobs SET last_open_at = now() - interval '30 hours', created_at = now() - interval '40 hours' WHERE id = $1`, [jS2.id]);
+  await pool.query(`UPDATE jobs SET last_open_at = now() WHERE id <> $1`, [jS2.id]);
+  let n = await app.locals.staleCheck(); ok(n === 1, 'one workbook has had no activity for 24 hours');
+  const notes = async a => (await a.get('/api/notifications')).body;
+  ok((await notes(ftsAa)).items.some(x => x.kind === 'stale' && x.job_id === jS2.id && /No activity for 30 hours/.test(x.title)), 'the supervisor is told');
+  ok((await notes(dispatcher)).items.some(x => x.job_id === jS2.id) && (await notes(managerK)).items.some(x => x.job_id === jS2.id), 'the district dispatcher and manager are told');
+  ok(!(await notes(mgrM)).items.some(x => x.job_id === jS2.id) && !(await notes(ftsBa)).items.some(x => x.job_id === jS2.id), 'other districts and other supervisors are not');
+  ok(await app.locals.staleCheck() === 0, 'no repeat alert straight away');
+  ok(await app.locals.staleCheck(new Date(Date.now() + 25 * 3600e3)) >= 1, 'it repeats after another 24 hours without activity');
+  await ftsAa.get('/api/jobs/' + jS2.id); ok(await app.locals.staleCheck() === 0, 'opening the workbook resets the clock');
+  r = await notes(ftsAa); ok(r.unread >= 1, 'alerts show as unread');
+  await ftsAa.post('/api/notifications/read').set(H).send({}); ok((await notes(ftsAa)).unread === 0, 'mark all read');
+  r = await ftsAa.get('/api/push/key'); ok(r.status === 200 && typeof r.body.key === 'string' && r.body.key.length > 40, 'push key available for this device to subscribe');
+  ok((await ftsAa.post('/api/push/subscribe').set(H).send({ subscription: { endpoint: 'http://x' } })).status === 400, 'bad push subscriptions are refused');
+  ok((await ftsAa.post('/api/push/subscribe').set(H).send({ subscription: { endpoint: 'https://push.example.com/abc', keys: { p256dh: 'k', auth: 'a' } } })).body.ok, 'a device subscribes for push');
+  await admin.delete('/api/jobs/' + jS2.id).set(H);
+
   // utilization
   r = await managerK.get('/api/utilization?today=2026-12-02'); ok(r.status === 200 && r.body.rows.some(x => x.district === 'Kilgore') && r.body.rows.some(x => x.district === 'Midland') && r.body.districts.length === 2, 'manager sees utilization for every district');
   ok(r.body.rows.filter(x => x.can_edit).every(x => x.district === 'Kilgore') && r.body.rows.some(x => x.can_edit), 'but can only correct days in their own district');
@@ -316,7 +349,7 @@ const { createApp, migrate } = require('../server/app');
   ok((await admin.put('/api/settings').set(H).send({ ...cur, company: { ...cur.company, logo: 'data:text/html;base64,PHNjcmlwdD4=' } })).status === 400, 'non-image logo refused');
 
   // login throttling
-  const app2 = createApp(pool, { jwtSecret: 'y'.repeat(40), loginLimit: 3, publicDir: __dirname, log: quiet });
+  const app2 = createApp(pool, { jwtSecret: 'y'.repeat(40), loginLimit: 3, publicDir: __dirname, log: quiet, noTimers: true, noPush: true });
   for (let i = 0; i < 3; i++) await request(app2).post('/api/login').set(H).send({ username: 'boss', password: 'nope' });
   ok((await request(app2).post('/api/login').set(H).send({ username: 'boss', password: 'admin-pass-1' })).status === 429, 'repeated failed sign-ins are throttled');
   console.log(`api tests: ${pass} passed`);

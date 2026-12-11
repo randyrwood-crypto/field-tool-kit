@@ -35,6 +35,14 @@ const SCHEMA = [
   `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS work JSONB NOT NULL DEFAULT '{}'`,
   `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS invoice JSONB NOT NULL DEFAULT '{}'`,
   `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS archived BOOLEAN NOT NULL DEFAULT false`,
+  `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS last_open_at TIMESTAMPTZ`,
+  `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS last_open_by INTEGER`,
+  `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS stale_alert_at TIMESTAMPTZ`,
+  `CREATE TABLE IF NOT EXISTS notifications (
+     id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL, job_id TEXT, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '',
+     created_at TIMESTAMPTZ NOT NULL DEFAULT now(), read_at TIMESTAMPTZ)`,
+  `CREATE TABLE IF NOT EXISTS push_subs (
+     id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL, endpoint TEXT NOT NULL UNIQUE, keys JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
   `CREATE TABLE IF NOT EXISTS tools (
      id SERIAL PRIMARY KEY, serial TEXT NOT NULL, catalog_id TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, category TEXT NOT NULL DEFAULT '', district TEXT NOT NULL DEFAULT '',
      status TEXT NOT NULL DEFAULT 'available', job_id TEXT, od TEXT NOT NULL DEFAULT '', id_size TEXT NOT NULL DEFAULT '', conn TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
@@ -227,11 +235,11 @@ function createApp(pool, opts = {}) {
   const jobOut = (row, u, names, files) => ({ work_summary: row.work !== undefined ? workSummary(row, names) : undefined, status: row.status || 'active', status_log: jsonCol(row.status_log).map(e => ({ ...e, by_name: names[e.by] || '' })), file_count: files ? (files[row.id] || 0) : undefined,
     can_finalize: P.canFinalize(u, row), can_approve: P.canApprove(u, row), can_invoice: P.canInvoice(u, row), can_move_tools: P.canMoveTools(u, row), invoice_summary: invSummary(row), can_reopen: P.canReopen(u, row), can_reassign: P.canReassign(u, row), can_attach: P.canAttach(u, row), id: row.id, owner_id: row.owner_id, owner_name: names[row.owner_id] || 'Unassigned', crew: crewOf(row), crew_names: crewOf(row).map(id => names[id] || 'Removed account'), can_set_crew: P.canSetCrew(u, { ...row, crew: crewOf(row) }), district: row.district, customer: row.customer, well: row.well, ticket: row.ticket,
     start_date: row.start_date, job_type: row.job_type, amount: row.amount == null ? null : Number(row.amount), version: row.version, updated_at: row.updated_at, updated_by_name: names[row.updated_by] || '',
-    can_edit: P.canEditJob(u, row), can_delete: P.canDeleteJob(u, row), archived: !!row.archived, can_archive: P.canArchive(u, row) });
+    can_edit: P.canEditJob(u, row), can_delete: P.canDeleteJob(u, row), archived: !!row.archived, can_archive: P.canArchive(u, row), last_open_at: row.last_open_at || row.created_at || null });
   const summaryCols = (data, district) => { const s = C.jobSummary(data); return [s.customer, s.well, s.ticket, s.start, s.jobType, s.amount, district]; };
 
   app.get('/api/jobs', auth, wrap(async (req, res) => {
-    const rows = (await q(`SELECT id, owner_id, district, customer, well, ticket, start_date, job_type, amount, version, updated_at, updated_by, crew, status, status_log, invoice, archived FROM jobs ORDER BY updated_at DESC`)).rows.map(r => ({ ...r, crew: crewOf(r) })).filter(r => P.canViewJob(req.user, r));
+    const rows = (await q(`SELECT id, owner_id, district, customer, well, ticket, start_date, job_type, amount, version, updated_at, updated_by, crew, status, status_log, invoice, archived, last_open_at, created_at FROM jobs ORDER BY updated_at DESC`)).rows.map(r => ({ ...r, crew: crewOf(r) })).filter(r => P.canViewJob(req.user, r));
     const names = await nameOf();
     const files = Object.fromEntries((await q(`SELECT job_id, COUNT(*) AS n FROM attachments GROUP BY job_id`)).rows.map(x => [x.job_id, Number(x.n)]));
     res.json(rows.map(r => jobOut(r, req.user, names, files)));
@@ -239,7 +247,7 @@ function createApp(pool, opts = {}) {
   app.get('/api/jobs/:id', auth, wrap(async (req, res) => {
     const r0 = (await q(`SELECT * FROM jobs WHERE id = $1`, [req.params.id])).rows[0], r = r0 && { ...r0, crew: crewOf(r0) };
     if (!r || !P.canViewJob(req.user, r)) return err(res, 404, 'Workbook not found.');
-    const names = await nameOf([r.owner_id, r.updated_by].filter(Boolean));
+    if (P.onCrew(req.user, r)) await touchOpen(r.id, req.user.id);
     res.json(await fullOut(r, req.user));
   }));
   const resolveOwnerDistrict = async (req, body, current) => {
@@ -287,6 +295,8 @@ function createApp(pool, opts = {}) {
     const names = await nameOf([a.ownerId, req.user.id]);
     res.status(201).json(jobOut(r.rows[0], req.user, names));
   }));
+  /* the lead or crew opened or saved it: used for the "no activity in 24 hours" alert */
+  const touchOpen = (id, uid) => q(`UPDATE jobs SET last_open_at = now(), last_open_by = $2 WHERE id = $1`, [id, uid]);
   app.put('/api/jobs/:id', auth, wrap(async (req, res) => {
     const cur0 = (await q(`SELECT * FROM jobs WHERE id = $1`, [req.params.id])).rows[0], cur = cur0 && { ...cur0, crew: crewOf(cur0) };
     if (!cur || !P.canViewJob(req.user, cur)) return err(res, 404, 'Workbook not found.');
@@ -301,6 +311,7 @@ function createApp(pool, opts = {}) {
     const r = await q(`UPDATE jobs SET owner_id = $1, district = $2, customer = $3, well = $4, ticket = $5, start_date = $6, job_type = $7, amount = $8, data = $9, version = version + 1, updated_at = now(), updated_by = $10, crew = $13, work = $14
       WHERE id = $11 AND version = $12 RETURNING *`, [a.ownerId, a.district, s[0], s[1], s[2], s[3], s[4], s[5], JSON.stringify(data), req.user.id, cur.id, cur.version, JSON.stringify(a.crew), JSON.stringify(credit(cur.work, data, cur.owner_id, cur.crew))]);
     if (!r.rows.length) return conflict((await q(`SELECT * FROM jobs WHERE id = $1`, [cur.id])).rows[0]);
+    if (P.onCrew(req.user, { ...r.rows[0], crew: crewOf(r.rows[0]) })) await touchOpen(cur.id, req.user.id);
     const names = await nameOf([a.ownerId, req.user.id]);
     res.json(jobOut(r.rows[0], req.user, names));
   }));
@@ -564,7 +575,9 @@ function createApp(pool, opts = {}) {
     const u = req.user, now = todayQ(req.query.today), month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) && String(req.query.month) < now.slice(0, 7) ? String(req.query.month) : now.slice(0, 7);
     const today = month === now.slice(0, 7) ? now : monthEnd(month), all = await allFts(), jobs = await allJobsForUtil();
     const adj = await adjustsFor(all.map(p => p.id), month), rows = C.utilization(all, jobs, today, adj);   // everyone, so borrowed hands count for the district they worked in
-    res.json({ today, month, past: month !== now.slice(0, 7), districts: C.districtUtil(rows).filter(d => seesDistrict(u, d.district)),
+    const rj = await revJobs(), ry = O.revenueYear(rj, month.slice(0, 4), Number(month.slice(5, 7)));   // revenue turned in, under each district
+    const revOf = d => { const x = ry.districts.find(r => P.same(r.district, d)); return x ? { revMonth: (x.months[month.slice(5)] || {}).amount || 0, revYtd: x.amount } : { revMonth: 0, revYtd: 0 }; };
+    res.json({ today, month, past: month !== now.slice(0, 7), districts: C.districtUtil(rows).filter(d => seesDistrict(u, d.district)).map(d => ({ ...d, ...revOf(d.district) })),
       rows: rows.filter(r => seesUtil(u, r)).map(r => ({ ...r, can_edit: P.canEditUtil(u, all.find(p => p.id === r.id)) })) });
   }));
   /* the running tally: days worked by each supervisor, month by month, for a year */
@@ -574,7 +587,9 @@ function createApp(pool, opts = {}) {
     const last = year < now.slice(0, 4) ? 12 : Number(now.slice(5, 7)), months = Array.from({ length: last }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
     const perAll = months.map(m => C.utilization(all, jobs, m === now.slice(0, 7) ? now : monthEnd(m), adj)), per = perAll.map(rs => people.map(p => rs.find(r => r.id === p.id)));
     const dmap = {}; perAll.forEach((rs, k) => C.districtUtil(rs).filter(d => seesDistrict(u, d.district)).forEach(d => { const o = dmap[d.district] = dmap[d.district] || { district: d.district, months: {}, days: 0, capacity: 0 }; o.months[months[k].slice(5)] = { days: d.days, capacity: d.capacity, pct: d.pct, hands: d.hands, borrowedDays: d.borrowedDays }; o.days += d.days; o.capacity += d.capacity; }));
-    const districts = Object.values(dmap).sort((a, b) => a.district.localeCompare(b.district)).map(d => ({ ...d, pct: d.capacity ? Math.round(d.days / d.capacity * 100) : null }));
+    const ry = O.revenueYear(await revJobs(), year, last);
+    const districts = Object.values(dmap).sort((a, b) => a.district.localeCompare(b.district)).map(d => { const x = ry.districts.find(r => P.same(r.district, d.district)) || { months: {}, amount: 0 };
+      return { ...d, pct: d.capacity ? Math.round(d.days / d.capacity * 100) : null, revMonths: Object.fromEntries(months.map(m => [m.slice(5), (x.months[m.slice(5)] || {}).amount || 0])), revYtd: x.amount }; });
     const rows = people.map((p, i) => { const ms = {}; let days = 0, el = 0; months.forEach((m, k) => { const r = per[k][i]; ms[m.slice(5)] = { days: r.daysWorked, elapsed: r.daysElapsed, pct: r.pct }; days += r.daysWorked; el += r.daysElapsed; });
       return { id: p.id, name: p.name, district: p.district || '', months: ms, days, elapsed: el, pct: el ? Math.round(days / el * 100) : 0 }; });
     let first = now.slice(0, 4);
@@ -623,6 +638,104 @@ function createApp(pool, opts = {}) {
     res.json({ ...(await dayGrid(p, monthOf(req.body.month, today), today)), can_edit: true });
   }));
 
+  /* ---------- revenue turned in, per district: this month live, any month or year as a report ---------- */
+  const seesRevenue = (u, d) => ['admin', 'billing', 'manager'].includes(u.role) || (['dispatcher', 'sales'].includes(u.role) && P.same(d, u.district));
+  const revJobs = async () => (await q(`SELECT id, district, status, status_log, amount, invoice FROM jobs WHERE status <> 'active'`)).rows.map(r => ({ ...r, status_log: jsonCol(r.status_log), invoice: objCol(r.invoice) }));
+  const nowDay = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : new Date().toISOString().slice(0, 10);
+  app.get('/api/revenue', auth, wrap(async (req, res) => {
+    const u = req.user; if (u.role === 'fts') return err(res, 403, 'Revenue is for managers, dispatchers, sales, billing and admins.');
+    const today = nowDay(req.query.today), m = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) && String(req.query.month) <= today.slice(0, 7) ? String(req.query.month) : today.slice(0, 7);
+    const r = O.revenueMonth(await revJobs(), m), districts = r.districts.filter(d => seesRevenue(u, d.district));
+    const own = u.role === 'admin' || u.role === 'billing' || u.role === 'manager' ? (await q(`SELECT DISTINCT district FROM users WHERE district <> ''`)).rows.map(x => x.district) : [u.district];
+    own.filter(d => d && seesRevenue(u, d) && !districts.some(x => P.same(x.district, d))).forEach(d => districts.push({ district: d, count: 0, amount: 0, invoiced: 0, invoicedCount: 0 }));
+    districts.sort((a, b) => a.district.localeCompare(b.district));
+    res.json({ month: m, today, current: m === today.slice(0, 7), districts, total: Math.round(districts.reduce((a, d) => a + d.amount, 0) * 100) / 100, count: districts.reduce((a, d) => a + d.count, 0) });
+  }));
+  app.get('/api/revenue/year', auth, wrap(async (req, res) => {
+    const u = req.user; if (u.role === 'fts') return err(res, 403, 'Revenue is for managers, dispatchers, sales, billing and admins.');
+    const today = nowDay(req.query.today), y = /^\d{4}$/.test(String(req.query.year || '')) && String(req.query.year) <= today.slice(0, 4) ? String(req.query.year) : today.slice(0, 4);
+    const jobs = await revJobs(), r = O.revenueYear(jobs, y, y < today.slice(0, 4) ? 12 : Number(today.slice(5, 7)));
+    const districts = r.districts.filter(d => seesRevenue(u, d.district)), totals = {};
+    r.months.forEach(k => { totals[k] = Math.round(districts.reduce((a, d) => a + ((d.months[k] || {}).amount || 0), 0) * 100) / 100; });
+    let first = today.slice(0, 4); jobs.forEach(j => { const d = O.turnedInAt(j); if (d && d.slice(0, 4) < first) first = d.slice(0, 4); });
+    const years = []; for (let k = Number(today.slice(0, 4)); k >= Number(first); k--) years.push(String(k));
+    res.json({ year: y, years, months: r.months, districts, totals, total: Math.round(districts.reduce((a, d) => a + d.amount, 0) * 100) / 100 });
+  }));
+
+  /* ---------- alerts: a supervisor has not opened their open workbook for 24 hours ---------- */
+  const log = opts.log || console;
+  const STALE_MS = (opts.staleHours || 24) * 3600e3;
+  let webpush = null, vapid = null;
+  const pushReady = async () => {
+    if (vapid) return vapid;
+    try { webpush = webpush || require('web-push'); } catch (e) { return null; }
+    const got = (await q(`SELECT value FROM settings WHERE key = 'vapid'`)).rows[0];
+    if (got) vapid = typeof got.value === 'string' ? JSON.parse(got.value) : got.value;
+    else { vapid = webpush.generateVAPIDKeys(); await q(`INSERT INTO settings (key, value) VALUES ('vapid', $1)`, [JSON.stringify(vapid)]); }
+    webpush.setVapidDetails(process.env.PUSH_CONTACT || 'mailto:admin@example.com', vapid.publicKey, vapid.privateKey);
+    return vapid;
+  };
+  const sendPush = async (userIds, payload) => {
+    if (opts.noPush || !userIds.length || !(await pushReady())) return 0;
+    const subs = (await q(`SELECT id, user_id, endpoint, keys FROM push_subs`)).rows.filter(x => userIds.includes(x.user_id));
+    let sent = 0;
+    for (const sub of subs) {
+      try { await webpush.sendNotification({ endpoint: sub.endpoint, keys: objCol(sub.keys) }, JSON.stringify(payload), { TTL: 86400 }); sent++; }
+      catch (e) { if (e && (e.statusCode === 404 || e.statusCode === 410)) await q(`DELETE FROM push_subs WHERE id = $1`, [sub.id]); else log.warn && log.warn('push failed', e.statusCode || e.message); }
+    }
+    return sent;
+  };
+  const notify = async (userIds, n) => {
+    const ids = [...new Set(userIds.map(Number))];
+    for (const id of ids) await q(`INSERT INTO notifications (user_id, job_id, kind, title, body) VALUES ($1, $2, $3, $4, $5)`, [id, n.job_id || null, n.kind, n.title, n.body || '']);
+    await sendPush(ids, { title: n.title, body: n.body, url: n.job_id ? '/#job=' + encodeURIComponent(n.job_id) : '/', tag: n.kind + ':' + (n.job_id || '') });
+    return ids.length;
+  };
+  /* runs every 15 minutes while the server is awake (and on start) */
+  const staleCheck = async (now = new Date()) => {
+    const jobs = (await q(`SELECT id, owner_id, crew, district, status, archived, data, created_at, last_open_at, stale_alert_at FROM jobs WHERE status IN ('active', 'returned')`)).rows;
+    const users = (await q(`SELECT id, name, role, district, active FROM users WHERE active = true`)).rows, byId = Object.fromEntries(users.map(u => [u.id, u]));
+    let alerted = 0;
+    for (const j0 of jobs) {
+      const j = { ...j0, crew: crewOf(j0) };
+      if (j.archived) continue;
+      const last = new Date(j.last_open_at || j.created_at).getTime(), prev = j.stale_alert_at ? new Date(j.stale_alert_at).getTime() : 0;
+      if (now.getTime() - last < STALE_MS) continue;
+      if (prev > last && now.getTime() - prev < STALE_MS) continue;                       // already told them for this stretch; again after another 24 hours
+      const hands = [j.owner_id, ...j.crew].map(Number).filter(id => byId[id]), sum = C.jobSummary(j.data);
+      const office = users.filter(u => ['dispatcher', 'manager'].includes(u.role) && P.same(u.district, j.district)).map(u => u.id);
+      const hrs = Math.floor((now.getTime() - last) / 3600e3), lead = byId[j.owner_id];
+      const what = [sum.ticket && 'Ticket ' + sum.ticket, sum.customer, [sum.lease, sum.well].filter(Boolean).join(' ')].filter(Boolean).join(' · ') || 'A workbook';
+      await notify(hands.concat(office), { kind: 'stale', job_id: j.id, title: `No activity for ${hrs >= 48 ? Math.floor(hrs / 24) + ' days' : hrs + ' hours'}`, body: `${what} — ${lead ? lead.name : 'the supervisor'} has not opened it since ${new Date(last).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: process.env.TZ_DISPLAY || 'America/Chicago' })}.` });
+      await q(`UPDATE jobs SET stale_alert_at = $2 WHERE id = $1`, [j.id, now.toISOString()]);
+      alerted++;
+    }
+    return alerted;
+  };
+  app.locals.staleCheck = staleCheck;
+  if (!opts.noTimers) { setTimeout(() => staleCheck().catch(e => log.error && log.error('stale check', e)), 20e3); setInterval(() => staleCheck().catch(e => log.error && log.error('stale check', e)), 15 * 60e3).unref(); }
+
+  app.get('/api/notifications', auth, wrap(async (req, res) => {
+    const rows = (await q(`SELECT id, job_id, kind, title, body, created_at, read_at FROM notifications WHERE user_id = $1 ORDER BY id DESC LIMIT 50`, [req.user.id])).rows;
+    res.json({ unread: rows.filter(r => !r.read_at).length, items: rows });
+  }));
+  app.post('/api/notifications/read', auth, wrap(async (req, res) => {
+    const ids = Array.isArray(req.body.ids) ? req.body.ids.map(Number).filter(Boolean) : null;
+    if (ids) for (const id of ids) await q(`UPDATE notifications SET read_at = now() WHERE id = $1 AND user_id = $2 AND read_at IS NULL`, [id, req.user.id]);
+    else await q(`UPDATE notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL`, [req.user.id]);
+    res.json({ ok: true });
+  }));
+  app.get('/api/push/key', auth, wrap(async (req, res) => { const v = await pushReady(); res.json({ key: v ? v.publicKey : null }); }));
+  app.post('/api/push/subscribe', auth, wrap(async (req, res) => {
+    const sub = req.body && req.body.subscription; if (!sub || !/^https:\/\//.test(String(sub.endpoint || '')) || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) return err(res, 400, 'Not a push subscription.');
+    await q(`DELETE FROM push_subs WHERE endpoint = $1`, [sub.endpoint]);
+    await q(`INSERT INTO push_subs (user_id, endpoint, keys) VALUES ($1, $2, $3)`, [req.user.id, sub.endpoint, JSON.stringify({ p256dh: sub.keys.p256dh, auth: sub.keys.auth })]);
+    res.json({ ok: true });
+  }));
+  app.post('/api/push/unsubscribe', auth, wrap(async (req, res) => { await q(`DELETE FROM push_subs WHERE endpoint = $1 AND user_id = $2`, [String(req.body.endpoint || ''), req.user.id]); res.json({ ok: true }); }));
+  app.post('/api/push/test', auth, wrap(async (req, res) => { const n = await sendPush([req.user.id], { title: 'Field Tool Kit', body: 'Notifications are on for this device.', url: '/' }); res.json({ sent: n }); }));
+
+
   app.use('/api', (req, res) => err(res, 404, 'Not found.'));
   app.use('/api', (e, req, res, next) => { (opts.log || console).error(e); err(res, 500, 'Server error.'); });
 
@@ -633,6 +746,7 @@ function createApp(pool, opts = {}) {
     if (p.endsWith('.webmanifest')) res.setHeader('Content-Type', 'application/manifest+json');
   } }));
   app.get('/healthz', (req, res) => res.json({ ok: true }));
+
   return app;
 }
 

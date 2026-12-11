@@ -38,3 +38,18 @@ self.addEventListener('fetch', e => {
     return res;
   })());
 });
+
+/* push notifications (for example: a supervisor has not opened a workbook for 24 hours) */
+self.addEventListener('push', e => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'Field Tool Kit', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Field Tool Kit', { body: d.body || '', tag: d.tag || undefined, data: { url: d.url || '/' }, icon: 'icons/icon-192.png', badge: 'icons/favicon-32.png' }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || '/', self.registration.scope).href;
+  e.waitUntil((async () => {
+    const wins = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) if (new URL(w.url).origin === new URL(url).origin) { await w.focus(); w.postMessage({ type: 'open', url }); return; }
+    await clients.openWindow(url);
+  })());
+});
