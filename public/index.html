@@ -2677,7 +2677,7 @@ V.tally = () => {
   <div class="cols2 panel" style="align-items:start">
    <div><div class="quick"><div class="fld" style="flex:1 1 220px"><label for="qlen">Quick add — one or several lengths</label><input id="qlen" inputmode="decimal" autocomplete="off" placeholder="31.62  31.48  63.10"></div><button type="button" class="btn pri" data-act="addjt">Add</button></div>
     <p class="small muted">Separate lengths with spaces or commas and press Enter. In the table, Enter in a length cell jumps to the next joint and adds a row at the end.</p>
-    <div class="row"><button type="button" class="btn sm" data-act="blank10">+ 10 blank rows</button><button type="button" class="btn sm" data-act="blank20">+ 20 blank rows</button></div></div>
+    <div class="row"><button type="button" class="btn sm" data-act="blank10">+ 10 blank rows</button><button type="button" class="btn sm" data-act="blank20">+ 20 blank rows</button><button type="button" class="btn sm" data-act="blank250">+ 250 joints</button></div></div>
    <div><div class="fld"><label for="bulk">Paste or type a batch — one joint per line, a note after the length is kept</label><textarea id="bulk" rows="5" placeholder="31.62&#10;31.48 tag&#10;63.10&#10;31.55, 31.60, 31.71"></textarea></div>
     <div class="row" style="margin-top:8px;align-items:center"><button type="button" class="btn" data-act="bulk">Add batch</button><span class="small muted" id="bulkcount" aria-live="polite">Paste a column from the field book or a spreadsheet.</span></div></div>
   </div>
@@ -2972,7 +2972,7 @@ main.addEventListener('click', async e => {
     ask(`Copy ${lines.length} cost lines onto the ticket?`, 'They are added below the existing ticket lines, each dated with its report day.', 'Copy lines', () => { J.ft.lines = (J.ft.lines || []).filter(l => l.desc || num(l.q) != null || l.item).concat(lines); touch(); render(); }); return; }
   if (a === 'addjt') { addJoint(); return; }
   if (a === 'bulk') { addJoints(parseJoints($('#bulk').value), 'bulk'); return; }
-  if (a === 'blank10' || a === 'blank20') { const n = a === 'blank10' ? 10 : 20, start = J.tally.jts.length; for (let k = 0; k < n; k++) J.tally.jts.push({}); touch(); render(); document.querySelector(`[data-p="tally.jts.${start}.len"]`)?.focus(); return; }
+  if (a === 'blank10' || a === 'blank20' || a === 'blank250') { const n = a === 'blank10' ? 10 : a === 'blank20' ? 20 : 250, start = J.tally.jts.length; for (let k = 0; k < n; k++) J.tally.jts.push({}); touch(); render(); document.querySelector(`[data-p="tally.jts.${start}.len"]`)?.focus(); return; }
   if (a === 'addbha') { const prev = J.bha[ui.bha], nb = newBha(J.bha.length + 1); if (prev?.well) nb.well = { ...prev.well }; J.bha.push(nb); ui.bha = J.bha.length - 1; touch(); render(); toast('New BHA page — well info copied from the last one'); return; }
   if (a === 'libadd') { openLib('add'); return; }
   if (a === 'blanktool') { J.bha[ui.bha].tools.push({}); touch(); render(); document.querySelector(`[data-p="bha.${ui.bha}.tools.${J.bha[ui.bha].tools.length - 1}.desc"]`)?.focus(); return; }
