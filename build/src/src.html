@@ -193,7 +193,7 @@ footer{max-width:1240px;margin:0 auto;padding:0 max(3vw,16px) 30px;font-size:13p
 @media(prefers-reduced-motion:no-preference){.tile b{transition:color .3s}}
 .userbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .login{display:grid;place-items:center;min-height:60vh}.loginbox{width:min(440px,100%);background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;padding:26px}.loginbox h1{margin:0}
-.addn{display:inline-flex;gap:4px;align-items:center}.addn input{width:5.5em;padding:5px 8px}
+.plain{border:0;padding:0;margin:0;min-width:0}fieldset.plain[disabled] .del,fieldset.plain[disabled] .add{display:none}.bhapull{margin:6px 0 10px;padding:10px 12px}.addn{display:inline-flex;gap:4px;align-items:center}.addn input{width:5.5em;padding:5px 8px}
 .loginlogo{display:block;max-height:100px;max-width:320px;object-fit:contain;margin:0 0 14px}.err{color:#b3261e;min-height:1.2em;margin:8px 0}.demo{margin-top:18px;padding-top:14px;border-top:1px solid var(--line);font-size:14px}.demolist{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.demolist .chip{min-height:0;padding:6px 10px}
 .filters{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.filters .fld{flex:1 1 150px}.filters .grow{flex:2 1 220px}
 details.g{border:1px solid var(--line);border-radius:10px;margin:0 0 10px;background:var(--card,#fff)}details.g>summary{cursor:pointer;padding:10px 14px;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;list-style:revert}details.g>summary span{color:var(--muted);font-size:13px}
@@ -468,8 +468,31 @@ function drawMill(s, W, rows) {
   return g;
 }
 
+document.addEventListener('change', e => { if (e.target.id === 'tl-bha' && J && J.tally.bhaLink != null && J.tally.bhaLink !== '' && e.target.value !== '') { J.tally.bhaLink = e.target.value; syncTallyBha(); touch(); render(); toast(`Switched to ${bhaLabel(J.bha[+e.target.value], +e.target.value)}`); } });
+/* tubing tally: tools in the string can come straight from a BHA on the BHA tab (and follow it when it changes) */
+const bhaLabel = (b, i) => `BHA #${b.name || i + 1}${b.run ? ' · run ' + b.run : ''}${b.date ? ' · ' + usDate(b.date) : ''}`;
+function bhaToTally(b) {
+  return (b.tools || []).filter(x => x.desc || x.tid || num(x.len) != null).map(x => {
+    const nm = String(x.desc || (TOOL[x.tid] && TOOL[x.tid].name) || 'Tool').trim();
+    return { desc: nm + (x.od && !nm.includes(String(x.od)) ? ` ${x.od}" OD` : '') + (x.sn ? ` (S/N ${x.sn})` : ''), len: x.len || '', fromBha: 1 };
+  });
+}
+function syncTallyBha() {   // linked: keep the tally's tools equal to the chosen BHA
+  const t = J.tally, i = t.bhaLink; if (i == null || i === '') return;
+  const b = (J.bha || [])[+i]; if (!b) { t.bhaLink = ''; return; }
+  const next = bhaToTally(b); if (JSON.stringify(next) !== JSON.stringify(t.tools || [])) { t.tools = next; touch(); }
+}
+function tallyBhaBar() {
+  const list = (J.bha || []).filter(b => (b.tools || []).length), t = J.tally, linked = t.bhaLink != null && t.bhaLink !== '';
+  if (!(J.bha || []).length) return `<p class="small muted">Tip: build the BHA on the BHA tab and its tools and lengths can be pulled in here.</p>`;
+  const opts = (J.bha || []).map((b, i) => { const L = (b.tools || []).reduce((a, x) => a + (num(x.len) || 0), 0); return `<option value="${i}"${String(t.bhaLink) === String(i) ? ' selected' : ''}>${H(bhaLabel(b, i))} — ${(b.tools || []).length} tools, ${f2(L)} ft</option>`; }).join('');
+  return `<div class="panel bhapull"><div class="row" style="align-items:flex-end"><div class="fld grow"><label for="tl-bha">Pull tools from the BHA tab</label><select id="tl-bha" data-keep>${linked ? '' : '<option value="">Choose a BHA…</option>'}${opts}</select></div>
+    ${linked ? '<button type="button" class="btn sm ghost" data-act="bhaunlink">Edit tools by hand</button>' : '<button type="button" class="btn sm pri" data-act="bhapull">Use this BHA</button>'}</div>
+    <p class="small muted" style="margin:6px 0 0">${linked ? `Linked to ${H(bhaLabel(J.bha[+t.bhaLink], +t.bhaLink))}: the tools and lengths below follow that BHA. ${J.bha.length > 1 ? 'Pick another BHA above to switch.' : ''}` : `${list.length ? 'Fills the list below with every tool and length on that BHA, and keeps it in step when the BHA changes.' : 'The BHAs on the BHA tab have no tools yet.'}`}</p></div>`;
+}
 V.tally = () => {
   const t = J.tally;
+  syncTallyBha();
   outs = () => {
     const c = tallyCalc(t), o = {};
     c.rows.forEach((r, i) => { o[`tally.jts.${i}.jt`] = r ? String(r.jt) : ''; o[`tally.jts.${i}.left`] = r && r.left != null ? String(r.left) : ''; o[`tally.jts.${i}.tub`] = r ? f2(r.tub) : ''; o[`tally.jts.${i}.depth`] = r ? f2(r.depth) : ''; });
@@ -495,7 +518,7 @@ V.tally = () => {
     <div><span>Annulus OH × tbg (bbl/ft)</span><b data-o="annOh"></b></div><div><span>Tubing volume (bbl)</span><b data-o="volTbg"></b></div><div><span>Annulus volume to EOT (bbl)</span><b data-o="volAnn"></b></div></div>
     <p class="small muted">Capacity = (ID ÷ 12)² × 0.7854 × 0.1781 bbl/ft, the same formula as the tally sheet. Volumes use total tubing length.</p></div>
   </div>
-  <h2>Tools / BHA in the string</h2>${grid('tally.tools', [{ k: 'desc', l: 'Tool', w: '16em' }, { k: 'len', l: 'Length (ft)', t: 'num', w: '6em' }], { add: 'Add tool', foot: ['Tools total', 'tools.sum'] })}
+  <h2>Tools / BHA in the string</h2>${tallyBhaBar()}${J.tally.bhaLink != null && J.tally.bhaLink !== '' ? '<fieldset class="plain" disabled title="Linked to the BHA — change lengths on the BHA tab">' : '<fieldset class="plain">'}${grid('tally.tools', [{ k: 'desc', l: 'Tool', w: '16em' }, { k: 'len', l: 'Length (ft)', t: 'num', w: '6em' }], { add: 'Add tool', foot: ['Tools total', 'tools.sum'] })}</fieldset>
   <h2>Joints</h2>
   <div class="cols2 panel" style="align-items:start">
    <div><div class="quick"><div class="fld" style="flex:1 1 220px"><label for="qlen">Quick add — one or several lengths</label><input id="qlen" inputmode="decimal" autocomplete="off" placeholder="31.62  31.48  63.10"></div><button type="button" class="btn pri" data-act="addjt">Add</button></div>
@@ -652,6 +675,11 @@ main.addEventListener('click', async e => {
     ask(`Copy ${lines.length} cost lines onto the ticket?`, 'They are added below the existing ticket lines, each dated with its report day.', 'Copy lines', () => { J.ft.lines = (J.ft.lines || []).filter(l => l.desc || num(l.q) != null || l.item).concat(lines); touch(); render(); }); return; }
   if (a === 'addjt') { addJoint(); return; }
   if (a === 'bulk') { addJoints(parseJoints($('#bulk').value), 'bulk'); return; }
+  if (a === 'bhapull') { const i = $('#tl-bha').value; if (i === '') { toast('Choose a BHA first.'); return; }
+    const go2 = () => { J.tally.bhaLink = i; syncTallyBha(); touch(); render(); toast(`Tools from ${bhaLabel(J.bha[+i], +i)} added`); };
+    const own = (J.tally.tools || []).filter(x => (x.desc || x.len) && !x.fromBha).length;
+    return own ? ask('Replace the tools in the string?', `The ${own} tool${own > 1 ? 's' : ''} typed in by hand will be replaced by the tools on that BHA.`, 'Use this BHA', go2) : go2(); }
+  if (a === 'bhaunlink') { J.tally.bhaLink = ''; (J.tally.tools || []).forEach(x => delete x.fromBha); touch(); render(); toast('Tools unlinked — edit them by hand'); return; }
   if (a === 'blankn') { const v = Math.floor(Number($('#addn').value)); if (!(v >= 1 && v <= 1000)) { toast('Type how many joints to add (1 to 1,000).'); $('#addn').focus(); return; } }
   if (a === 'blank10' || a === 'blank20' || a === 'blank250' || a === 'blankn') { const n = a === 'blank10' ? 10 : a === 'blank20' ? 20 : a === 'blank250' ? 250 : Math.floor(Number($('#addn').value)), start = J.tally.jts.length; for (let k = 0; k < n; k++) J.tally.jts.push({}); touch(); render(); document.querySelector(`[data-p="tally.jts.${start}.len"]`)?.focus(); return; }
   if (a === 'addbha') { const prev = J.bha[ui.bha], nb = newBha(J.bha.length + 1); if (prev?.well) nb.well = { ...prev.well }; J.bha.push(nb); ui.bha = J.bha.length - 1; touch(); render(); toast('New BHA page — well info copied from the last one'); return; }
