@@ -147,6 +147,7 @@ SCR.tools = () => {
   };
   return `<div class="head"><div><h1>Tools</h1><p>Every serialized tool, where it is, and every job it has been on. A tool on one job cannot be checked out to another until it is checked back in.</p></div>
     <div class="tiles"><div class="tile"><span>Available</span><b>${cnt('available')}</b></div><div class="tile"><span>On a job</span><b>${cnt('on_job')}</b></div><div class="tile"><span>Inspection / repair</span><b>${cnt('inspection') + cnt('repair')}</b></div><div class="tile"><span>Sold / lost</span><b>${cnt('sold') + cnt('lost')}</b></div></div></div>
+  ${assetPanel()}
   ${manageAny ? `<details class="panel addtool"${TOOLS.length ? '' : ' open'}><summary><b>Add a tool to the register</b></summary><form id="addtool" class="row" style="margin-top:10px">
     <div class="fld"><label for="at-serial">Serial #</label><input id="at-serial" required autocapitalize="characters" placeholder="JA-318-04"></div>
     <div class="fld grow"><label for="at-cat">Tool (from the drawing library, or type your own)</label><input id="at-cat" list="at-catlist" required placeholder="Start typing: jar, overshot, spear…"><datalist id="at-catlist">${catalog().map(c => `<option value="${H(c.name)} · ${H(c.id)}">${H(c.cat)}</option>`).join('')}</datalist></div>
@@ -615,4 +616,114 @@ function demoRevOps(S, need, fail) {
     async notificationsRead(ids) { const u = need(), s = S(), read = s.readNotes = s.readNotes || {}; const all = ids || (await this.notifications()).items.map(i => i.id); all.forEach(id => { read[u.id + ':' + id] = new Date().toISOString(); }); return { ok: true }; },
     async pushKey() { return { key: null }; }, async pushSubscribe() { return { ok: true }; }, async pushTest() { return { sent: 0 }; }
   };
+}
+
+/* ================= company asset list: type a serial number, the line fills itself (works offline) ================= */
+let ASSETS = null, ASSET_META = null, ASSET_LOADING = null;
+const akey = v => String(v ?? '').trim().toUpperCase();
+const aidb = () => new Promise((ok, no) => { const r = indexedDB.open('ftk-assets', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const aget = async k => { const d = await aidb(); return new Promise(ok => { const t = d.transaction('kv').objectStore('kv').get(k); t.onsuccess = () => ok(t.result); t.onerror = () => ok(null); }); };
+const aput = async (k, v) => { const d = await aidb(); return new Promise(ok => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = ok; t.onerror = ok; }); };
+function assetsFrom(pack) { const m = new Map(), c = pack.cols; pack.rows.forEach(r => { const o = {}; c.forEach((k, i) => { o[k] = r[i]; }); m.set(akey(o.serial), o); }); return m; }
+/* after sign-in: keep a copy of the whole list on this device, refreshed when an admin loads a new one */
+async function assetsSync() {
+  if (!API.assetsMeta) return;
+  try {
+    const cached = await aget('pack').catch(() => null);
+    if (cached && !ASSETS) { ASSETS = assetsFrom(cached); ASSET_META = { count: cached.rows.length, version: cached.version }; }
+    const meta = await API.assetsMeta(); ASSET_META = { ...meta };
+    if (!meta.count) { ASSETS = new Map(); return; }
+    if (cached && cached.version === meta.version) return;
+    const pack = await API.assetsAll(); ASSETS = assetsFrom(pack); await aput('pack', pack).catch(() => { });
+  } catch (e) { /* offline: keep using the copy on this device */ }
+}
+function assetFind(serial) { const k = akey(serial); return k && ASSETS ? ASSETS.get(k) || null : null; }
+const DAYLY = b => /day/i.test(b || '') && !/^first day$/i.test(b || '') && !/ft\./i.test(b || '');
+function assetUom(b) {
+  b = b || ''; if (/ft\. per day/i.test(b)) return 'Ft/day'; if (/footage/i.test(b)) return 'Ft (30 ft min)'; if (/5 day/i.test(b)) return 'Day (5-day min)';
+  if (DAYLY(b)) return 'Day'; if (/cut/i.test(b)) return 'Cut'; if (/job/i.test(b)) return 'Run/job'; if (/run/i.test(b)) return 'Run'; if (/first day/i.test(b)) return 'Each'; return b ? b : '';
+}
+const freeDays = b => /5 day/i.test(b || '') ? 5 : 1;
+const nstr = v => v == null || v === '' ? '' : String(v);
+function assetRates(a) { const b = a.basis || '', r1 = a.rate1, r2 = a.rate2; const add = r2 != null ? r2 : (/^per day$|ft\. per day/i.test(b) ? r1 : null); return { min: nstr(r1), add: nstr(add) }; }
+function fillTicketLine(l, a) {
+  const { min, add } = assetRates(a);
+  Object.assign(l, { item: a.serial, desc: a.description || l.desc, uom: assetUom(a.basis), min, add, minDays: '1' });
+  if (DAYLY(a.basis) && l.start && l.stop) { const d = Math.round((new Date(l.stop + 'T12:00:00') - new Date(l.start + 'T12:00:00')) / 864e5) + 1; l.addDays = String(Math.max(0, d - freeDays(a.basis))); }
+  else if (!DAYLY(a.basis)) l.addDays = '0';
+}
+function fillCostLine(c, a, dayIdx) {
+  const { min, add } = assetRates(a), before = (J.daily.days || []).slice(0, dayIdx).some(d => (d.costs || []).some(x => akey(x.sn) === akey(a.serial)));
+  Object.assign(c, { sn: a.serial, desc: a.description || c.desc, p: before && add !== '' ? add : min }); if (num(c.q) == null) c.q = '1';
+}
+const assetNote = a => [a.basis && assetUom(a.basis), a.rate1 == null ? 'not priced' : null, a.notes].filter(Boolean).join(' · ');
+async function assetLookup(serial) { let a = assetFind(serial); if (!a && !ASSETS && API.assetLookup) a = await API.assetLookup(serial).catch(() => null); return a; }
+/* suggestions while typing a serial */
+function assetSuggest(el) {
+  let dl = document.getElementById('assetlist'); if (!dl) { dl = document.createElement('datalist'); dl.id = 'assetlist'; document.body.appendChild(dl); }
+  el.setAttribute('list', 'assetlist'); const k = akey(el.value);
+  if (!ASSETS || k.length < 2) { dl.innerHTML = ''; return; }
+  const out = []; for (const [s, a] of ASSETS) { if (s.startsWith(k)) { out.push(`<option value="${H(a.serial)}">${H(a.description)}${a.rate1 != null ? ' · ' + H(money(a.rate1)) : ''}</option>`); if (out.length >= 15) break; } }
+  dl.innerHTML = out.join('');
+}
+const isSerialField = p => /^ft\.lines\.\d+\.item$/.test(p || '') || /^daily\.days\.\d+\.costs\.\d+\.sn$/.test(p || '');
+document.addEventListener('input', e => { const el = e.target; if (isSerialField(el.dataset.p) || el.id === 'at-serial') assetSuggest(el); });
+document.addEventListener('change', async e => {
+  const el = e.target, p = el.dataset.p;
+  if (el.id === 'at-serial') { const a = await assetLookup(el.value); if (a) { const c = $('#at-cat'); if (c && !c.value) c.value = a.description; toast(`${a.serial}: ${a.description}`); } return; }
+  if (!isSerialField(p) || RO || !J) return;
+  const a = await assetLookup(el.value); if (!a) { if (el.value.trim() && ASSETS && ASSETS.size) toast(`${el.value.trim()} is not in the asset list — fill the line in by hand.`); return; }
+  let m;
+  if ((m = /^ft\.lines\.(\d+)\.item$/.exec(p))) fillTicketLine(J.ft.lines[+m[1]], a);
+  else if ((m = /^daily\.days\.(\d+)\.costs\.(\d+)\.sn$/.exec(p))) fillCostLine(J.daily.days[+m[1]].costs[+m[2]], a, +m[1]);
+  touch(); render();
+  toast(`${a.serial}: ${a.description}${assetNote(a) ? ' — ' + assetNote(a) : ''}`);
+});
+
+/* admin: load the asset list from the Excel file (Tools page) */
+function assetPanel() {
+  if (!API.assetsMeta) return '';
+  const m = ASSET_META || {}, admin = ME.role === 'admin';
+  if (!admin) return m.count ? `<p class="small muted">Asset list: ${Number(m.count).toLocaleString()} serial numbers${ASSETS && ASSETS.size ? ' — on this device for offline lookup' : ''}. Type a serial on a field ticket or daily cost line and it fills in.</p>` : '';
+  return `<details class="panel" id="assetpanel"${m.count ? '' : ' open'}><summary><b>Asset list (serial number lookup)</b> — ${m.count ? `${Number(m.count).toLocaleString()} assets${m.imported_at ? ', loaded ' + H(new Date(m.imported_at).toLocaleDateString()) : ''}${m.file ? ' from ' + H(m.file) : ''}` : 'not loaded yet'}</summary>
+    <p class="small" style="margin-top:8px">Load the company asset list (.xlsx). When anyone types a serial number on a field ticket (Item #) or a daily cost line, the description, unit and rates fill in. The list is kept on each device so it works offline. Expected columns: <i>Asset Serial Number, Asset Description, Location, Price Region, Price Book, Price Book Category, Price Book Line Item, Rate Basis, Rate 1, Rate 2, Pricing Notes</i>. Loading a file replaces the whole list.</p>
+    <div class="row"><input type="file" id="asset-file" accept=".xlsx" aria-label="Asset list Excel file"><button type="button" class="btn pri" data-sh="op" data-op="assetload">Load asset list</button><span id="asset-prog" class="small muted"></span></div></details>`;
+}
+async function assetImport() {
+  const f = $('#asset-file').files[0]; if (!f) return toast('Choose the asset list .xlsx file first.');
+  const prog = t => { const el = $('#asset-prog'); if (el) el.textContent = t; };
+  try {
+    prog('Reading the file…'); if (!window.ExcelJS) await loadScript('lib/exceljs.min.js');
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await f.arrayBuffer());
+    const ws = wb.worksheets.find(w => /serial/i.test(String(w.getRow(1).values.join('|')))) || wb.worksheets[0];
+    const head = (ws.getRow(1).values || []).map(v => String(v || '').toLowerCase());
+    const col = re => head.findIndex(h => re.test(h));
+    const C = { serial: col(/serial/), description: col(/description/), location: col(/location/), region: col(/region/), book: col(/^price book$/), category: col(/category/), line_item: col(/line item/), basis: col(/basis/), rate1: col(/rate 1/), rate2: col(/rate 2/), notes: col(/notes/) };
+    if (C.serial < 0 || C.description < 0) return prog('This file has no "Asset Serial Number" / "Asset Description" columns.');
+    const cell = v => v && typeof v === 'object' ? (v.result ?? v.text ?? (v.richText ? v.richText.map(t => t.text).join('') : '')) : v;
+    const rows = []; ws.eachRow((row, n) => { if (n === 1) return; const v = row.values, o = {}; for (const [k, i] of Object.entries(C)) o[k] = i < 0 ? '' : cell(v[i]) ?? ''; if (String(o.serial).trim()) rows.push(o); });
+    if (!rows.length) return prog('No rows found.');
+    for (let i = 0; i < rows.length; i += 4000) {
+      prog(`Loading ${Math.min(i + 4000, rows.length).toLocaleString()} of ${rows.length.toLocaleString()}…`);
+      const r = await API.assetsImport({ rows: rows.slice(i, i + 4000), first: i === 0, last: i + 4000 >= rows.length, file: f.name });
+      if (r.meta && r.meta.count) ASSET_META = r.meta;
+    }
+    prog(''); toast(`Asset list loaded: ${Number(ASSET_META.count).toLocaleString()} assets`); await assetsSync(); render();
+  } catch (e) { prog(''); toast('Could not load the asset list: ' + (e.message || e)); }
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-sh="op"][data-op="assetload"]'); if (b) { b.disabled = true; assetImport().finally(() => { b.disabled = false; }); } });
+if (MODE === 'server') Object.assign(OfflineApi, {
+  assetsMeta: () => OfflineApi.net('GET', '/api/assets/meta'), assetsAll: () => OfflineApi.net('GET', '/api/assets/all'),
+  assetLookup: s => OfflineApi.net('GET', '/api/assets/lookup/' + encodeURIComponent(akey(s))), assetsImport: b => OfflineApi.net('POST', '/api/assets/import', b)
+});
+/* demo: a small made-up list (the real one loads on the live site) */
+function demoAssetOps() {
+  const rows = [['DEMO-0031', 'SUB, CROSSOVER, 2-3/8" PH6 BOX X 2-3/8" IF PIN', 'Kilgore, TX - Fishing & Rental', 'Lower 48', 'Fishing L48', 'Subs - Crossover', 'Thru 2-7/8" Connections', 'First Day / Add Day', 135, 93.75, '+50% premium/high-torque connection'],
+    ['DEMO-A387', 'BUSHING TOP, 5-3/4" WP PIN x 2-7/8" IF BOX', 'Hobbs, NM - Fishing & Rental', 'Lower 48', 'Fishing L48', 'Bushings - Top Sub / Washpipe', 'Thru 5-3/4" Washpipe Pin', 'First Day / Add Day', 850, 550, ''],
+    ['DEMO-M450', 'MILL, BLADED 4-1/2" OD W/ 2-7/8" REG PIN', 'Midland - Fishing & Rental', 'Lower 48', 'Fishing L48', 'Mills', 'Thru 4-1/2" OD', 'Per Run/Job (OD-inch rate applied)', 3622.5, null, 'Rate $805.00/OD inch x 4.5" OD'],
+    ['DEMO-P700', 'PACKER, SERVICE 7" 32-A', 'Kilgore, TX - Fishing & Rental', 'Lower 48', 'Rental Tools', 'Packers', 'Thru 7" Casing', 'First 5 Days / Add Days', 1312.5, 125, ''],
+    ['DEMO-SW27', 'SWIVEL, TUBING, 2-7/8" EUE 8RD CONNS.', 'Sibley - Fishing & Rental', 'Lower 48', 'Rental Tools', 'Swivels', 'Thru 2-7/8" EUE', 'First Day / Add Days', 687.5, 218.75, ''],
+    ['DEMO-LS01', 'SUB, LIFT, 2-3/8" REG CONNS.', 'Kilgore, TX - Fishing & Rental', 'Lower 48', '', '', '', '', null, null, 'NOT PRICED - No size found in description']];
+  const pack = { version: 'demo1', cols: ['serial', 'description', 'location', 'region', 'book', 'category', 'line_item', 'basis', 'rate1', 'rate2', 'notes'], rows };
+  return { async assetsMeta() { return { count: rows.length, version: 'demo1', imported_at: null, file: 'sample list' }; }, async assetsAll() { return pack; }, async assetLookup(s) { const m = assetsFrom(pack).get(akey(s)); if (!m) throw { status: 404, message: 'Not found' }; return m; }, async assetsImport() { throw { message: 'The demo uses a small sample list. Load the real list on the live site.' }; } };
 }

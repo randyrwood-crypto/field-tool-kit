@@ -1,4 +1,4 @@
-# Field Tool Kit
+# Yellowjacket Field Tool Kit
 
 A web app for field service crews. It covers:
 
@@ -63,6 +63,17 @@ The site starts with one account: **Admin**. Its password is set privately in Re
   - Admins see everything.
 - **Old workbooks:** managers and admins can change the lead and crew on an archived workbook, or **Reopen** it until it is invoiced. After that only an admin can reopen it, which voids the invoice number.
 - **Offline:** a supervisor can finalize with no signal. It reaches the manager as soon as the device is back online.
+
+## Asset list: serial number lookup
+
+An admin loads the company asset list (.xlsx) under **Tools → Asset list (serial number lookup)**. Loading a file replaces the whole list.
+- After that, typing a serial number fills in the line by itself:
+  - **Field ticket, Item #:** description, UOM, minimum and additional amounts, and additional days from the start and stop dates (5-day-minimum items allow 5 days).
+  - **Daily report cost line, Serial / part #:** description and price. The first day uses the first-day rate; later days use the additional-day rate.
+  - **Adding a tool to the register:** the tool's name.
+- Suggestions appear while typing. A note shows the unit and any pricing notes, for example *not priced*.
+- Each phone and laptop keeps a copy of the list, so lookups work offline. It refreshes after an admin loads a new list.
+- The list lives in the database only. It is not in the code on GitHub.
 
 ## Revenue turned in
 

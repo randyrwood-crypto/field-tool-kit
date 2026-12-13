@@ -209,6 +209,17 @@ const { createApp, migrate } = require('../server/app');
   ok((await ftsBa.post(`/api/jobs/${tj2.id}/tools/checkout`).set(H).send({ tool_ids: [jar.id] })).status === 403, 'no tool moves on a finalized workbook');
   ok((await admin.delete('/api/jobs/' + tj1.id).set(H)).status === 200 && (await admin.delete('/api/jobs/' + tj2.id).set(H)).status === 200, 'clean up tool and billing workbooks');
 
+  // company asset list: serial lookup
+  const arow = (serial, extra) => ({ serial, description: 'SUB, CROSSOVER, 2-3/8" PH6 BOX X 2-3/8" IF PIN', location: 'Kilgore, TX - Fishing & Rental', region: 'Lower 48', book: 'Fishing L48', category: 'Subs - Crossover', line_item: 'Thru 2-7/8" Connections', basis: 'First Day / Add Day', rate1: 135, rate2: 93.75, notes: '', ...extra });
+  ok((await managerK.post('/api/assets/import').set(H).send({ first: true, last: true, rows: [arow('X1')] })).status === 403, 'only an admin loads the asset list');
+  r = await admin.post('/api/assets/import').set(H).send({ first: true, rows: [arow(' 0031 '), arow('a38755', { description: 'BUSHING TOP', rate1: 850, rate2: 550 }), arow('0031')] }); ok(r.body.imported === 2, 'first batch loads (serials trimmed, duplicates skipped)');
+  r = await admin.post('/api/assets/import').set(H).send({ last: true, file: 'YJ_Asset_list.xlsx', rows: [arow('01349', { basis: '', rate1: null, rate2: null, notes: 'NOT PRICED' })] }); ok(r.body.meta.count === 3 && r.body.meta.version, 'last batch finishes the import');
+  r = await ftsAa.get('/api/assets/lookup/a38755'); ok(r.status === 200 && r.body.description === 'BUSHING TOP' && r.body.rate1 === 850 && r.body.rate2 === 550, 'a supervisor looks up a serial (any case)');
+  ok((await ftsAa.get('/api/assets/lookup/nope')).status === 404, 'unknown serial');
+  ok((await ftsAa.get('/api/assets/search?q=01')).body.map(x => x.serial).join() === '01349' && (await ftsAa.get('/api/assets/search?q=a3')).body.length === 1, 'serial search by prefix');
+  r = await ftsAa.get('/api/assets/all'); ok(r.body.rows.length === 3 && r.body.cols[0] === 'serial' && r.body.version === (await ftsAa.get('/api/assets/meta')).body.version, 'the whole list downloads for offline use');
+  await admin.post('/api/assets/import').set(H).send({ first: true, last: true, rows: [arow('ZZ9')] }); ok((await ftsAa.get('/api/assets/meta')).body.count === 1, 'a new import replaces the list');
+
   // revenue turned in, per district
   const rev0 = (await managerK.get('/api/revenue')).body; const jR = (await ftsAa.post('/api/jobs').set(H).send(job('Revenue'))).body; await ftsAa.post(`/api/jobs/${jR.id}/status`).set(H).send({ action: 'finalize' });
   r = await managerK.get('/api/revenue'); const kRev = r.body.districts.find(d => d.district === 'Kilgore');

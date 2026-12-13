@@ -11,6 +11,7 @@ def assemble(mode):
     for k, v in parts.items():
         assert h.count(k) == 1, k
         h = h.replace(k, v)
+    h = h.replace('/*YJLOGO*/', 'data:image/png;base64,' + __import__('base64').b64encode(open(os.path.join(ROOT, 'public', 'icons', 'yj-logo.png'), 'rb').read()).decode())
     h = h.replace('<script>\n', f"<script>window.YJ_MODE = '{mode}';</script>\n<script>\n", 1)
     return h
 PUB = os.path.join(ROOT, 'public')
@@ -28,5 +29,5 @@ if '--demo' in sys.argv:
     d = sys.argv[sys.argv.index('--demo') + 1]; os.makedirs(d, exist_ok=True)
     open(os.path.join(d, 'index.html'), 'w', encoding='utf-8').write(assemble('demo'))
     for sub in ('lib', 'tools', 'fonts', 'icons'):
-        if not os.path.exists(os.path.join(d, sub)): shutil.copytree(os.path.join(ROOT, 'public', sub), os.path.join(d, sub))
+        shutil.copytree(os.path.join(ROOT, 'public', sub), os.path.join(d, sub), dirs_exist_ok=True)
 print('built')

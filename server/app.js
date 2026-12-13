@@ -41,6 +41,9 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS notifications (
      id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL, job_id TEXT, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '',
      created_at TIMESTAMPTZ NOT NULL DEFAULT now(), read_at TIMESTAMPTZ)`,
+  `CREATE TABLE IF NOT EXISTS assets (
+     serial TEXT PRIMARY KEY, description TEXT NOT NULL DEFAULT '', location TEXT NOT NULL DEFAULT '', region TEXT NOT NULL DEFAULT '', book TEXT NOT NULL DEFAULT '',
+     category TEXT NOT NULL DEFAULT '', line_item TEXT NOT NULL DEFAULT '', basis TEXT NOT NULL DEFAULT '', rate1 NUMERIC, rate2 NUMERIC, notes TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS push_subs (
      id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL, endpoint TEXT NOT NULL UNIQUE, keys JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
   `CREATE TABLE IF NOT EXISTS tools (
@@ -56,8 +59,9 @@ const SCHEMA = [
      data BYTEA NOT NULL, note TEXT NOT NULL DEFAULT '', uploaded_by INTEGER, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`
 ];
 const FILE_MAX = 20 * 1024 * 1024, JOB_FILES_MAX = 150 * 1024 * 1024;   // per file, per workbook
+const YJ_LOGO = (() => { try { return 'data:image/png;base64,' + require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'icons', 'yj-logo.png')).toString('base64'); } catch (e) { return ''; } })();
 const DEFAULT_SETTINGS = {
-  company: { name: 'Your Company', short: '', logo: '', logoW: 0, logoH: 0, remit: [], disclaimer: 'THIS IS NOT AN INVOICE. SIGNATURE COPY ONLY. THIS COPY WILL BE RESUBMITTED WITH INVOICE FOR PAYMENT.' },
+  company: { name: 'Yellowjacket Oilfield Services', short: 'YJOS', logo: YJ_LOGO, logoW: YJ_LOGO ? 640 : 0, logoH: YJ_LOGO ? 224 : 0, remit: [], disclaimer: 'THIS IS NOT AN INVOICE. SIGNATURE COPY ONLY. THIS COPY WILL BE RESUBMITTED WITH INVOICE FOR PAYMENT.' },
   districts: [{ name: 'Main', lines: [], taxRate: '' }]
 };
 const LOGO_RE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/;
@@ -65,6 +69,14 @@ const LOGO_RE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/;
 async function migrate(pool, log = console) {
   for (const s of SCHEMA) await pool.query(s);
   await pool.query(`UPDATE jobs SET status = 'billing' WHERE status = 'approved'`);   // approval now hands the workbook to billing
+  if (!(await pool.query(`SELECT key FROM settings WHERE key = 'm_yj_brand'`)).rows.length) {   // one time: Yellowjacket name and logo, unless an admin already set their own
+    const row = (await pool.query(`SELECT value FROM settings WHERE key = 'app'`)).rows[0];
+    if (row) { const v = typeof row.value === 'string' ? JSON.parse(row.value) : row.value, c = v.company = v.company || {};
+      if (!c.name || c.name === 'Your Company') { c.name = 'Yellowjacket Oilfield Services'; if (!c.short) c.short = 'YJOS'; }
+      if (!c.logo && YJ_LOGO) { c.logo = YJ_LOGO; c.logoW = 640; c.logoH = 224; }
+      await pool.query(`UPDATE settings SET value = $1 WHERE key = 'app'`, [JSON.stringify(v)]); }
+    await pool.query(`INSERT INTO settings (key, value) VALUES ('m_yj_brand', $1)`, [JSON.stringify(true)]);
+  }
   if (!(await pool.query(`SELECT key FROM settings WHERE key = 'm_archived'`)).rows.length) {   // one time: invoiced workbooks start in the archive
     await pool.query(`UPDATE jobs SET archived = true WHERE status = 'invoiced'`);
     await pool.query(`INSERT INTO settings (key, value) VALUES ('m_archived', $1)`, [JSON.stringify(true)]);
@@ -636,6 +648,49 @@ function createApp(pool, opts = {}) {
       if (c.worked === true || c.worked === false) await q(`INSERT INTO work_adjust (user_id, day, worked, note, by_user) VALUES ($1, $2, $3, $4, $5)`, [p.id, d, c.worked, String(c.note || '').trim().slice(0, 200), req.user.id]);
     }
     res.json({ ...(await dayGrid(p, monthOf(req.body.month, today), today)), can_edit: true });
+  }));
+
+  /* ---------- company asset list: type a serial number, get the description, unit and rates ---------- */
+  const assetKey = v => String(v ?? '').trim().toUpperCase();
+  const ACOLS = ['serial', 'description', 'location', 'region', 'book', 'category', 'line_item', 'basis', 'rate1', 'rate2', 'notes'];
+  const assetOut = r => r && ({ serial: r.serial, description: r.description, location: r.location, region: r.region, book: r.book, category: r.category, line_item: r.line_item, basis: r.basis, rate1: r.rate1 == null ? null : Number(r.rate1), rate2: r.rate2 == null ? null : Number(r.rate2), notes: r.notes });
+  const assetMeta = async () => { const m = (await q(`SELECT value FROM settings WHERE key = 'assets_meta'`)).rows[0]; return m ? (typeof m.value === 'string' ? JSON.parse(m.value) : m.value) : { count: 0, version: '', imported_at: null, file: '' }; };
+  app.get('/api/assets/meta', auth, wrap(async (req, res) => res.json(await assetMeta())));
+  app.get('/api/assets/lookup/:serial', auth, wrap(async (req, res) => {
+    const r = (await q(`SELECT * FROM assets WHERE serial = $1`, [assetKey(req.params.serial)])).rows[0];
+    if (!r) return err(res, 404, 'Serial number not in the asset list.'); res.json(assetOut(r));
+  }));
+  app.get('/api/assets/search', auth, wrap(async (req, res) => {
+    const k = assetKey(req.query.q); if (k.length < 2) return res.json([]);
+    res.json((await q(`SELECT * FROM assets WHERE serial LIKE $1 ORDER BY serial LIMIT 20`, [k.replace(/[%_]/g, '') + '%'])).rows.map(assetOut));
+  }));
+  /* the whole list, compact, so phones and laptops can look serials up with no internet */
+  app.get('/api/assets/all', auth, wrap(async (req, res) => {
+    const meta = await assetMeta();
+    const rows = (await q(`SELECT serial, description, location, region, book, category, line_item, basis, rate1, rate2, notes FROM assets ORDER BY serial`)).rows;
+    res.set('Cache-Control', 'no-store').json({ version: meta.version, cols: ACOLS, rows: rows.map(r => ACOLS.map(c => c === 'rate1' || c === 'rate2' ? (r[c] == null ? null : Number(r[c])) : r[c])) });
+  }));
+  /* admin: load the list in batches (the page reads the Excel file); the first batch of a replace clears the old list */
+  app.post('/api/assets/import', auth, wrap(async (req, res) => {
+    if (req.user.role !== 'admin') return err(res, 403, 'Only an admin can load the asset list.');
+    const rows = Array.isArray(req.body.rows) ? req.body.rows.slice(0, 5000) : [], first = !!req.body.first, last = !!req.body.last;
+    if (first && req.body.mode !== 'add') await q(`DELETE FROM assets`);
+    const t = (v, n) => String(v ?? '').trim().slice(0, n), m = v => { const x = Number(v); return v === null || v === '' || v === undefined || !isFinite(x) ? null : Math.round(x * 100) / 100; };
+    const clean = []; const seen = new Set();
+    for (const r of rows) { const k = assetKey(r.serial).slice(0, 60); if (!k || seen.has(k)) continue; seen.add(k); clean.push([k, t(r.description, 300), t(r.location, 200), t(r.region, 40), t(r.book, 80), t(r.category, 160), t(r.line_item, 200), t(r.basis, 80), m(r.rate1), m(r.rate2), t(r.notes, 300)]); }
+    for (let i = 0; i < clean.length; i += 500) {
+      const part = clean.slice(i, i + 500), vals = [], args = [];
+      part.forEach((row, k) => { vals.push(`(${row.map((_, c) => '$' + (k * 11 + c + 1)).join(', ')})`); args.push(...row); });
+      if (req.body.mode === 'add') await q(`DELETE FROM assets WHERE serial = ANY($1)`, [part.map(r => r[0])]);
+      await q(`INSERT INTO assets (${ACOLS.join(', ')}) VALUES ${vals.join(', ')}`, args);
+    }
+    let meta = await assetMeta();
+    if (last) {
+      const count = Number((await q(`SELECT COUNT(*) AS n FROM assets`)).rows[0].n);
+      meta = { count, version: crypto.randomBytes(6).toString('hex'), imported_at: new Date().toISOString(), file: t(req.body.file, 120), by: req.user.name };
+      await q(`DELETE FROM settings WHERE key = 'assets_meta'`); await q(`INSERT INTO settings (key, value) VALUES ('assets_meta', $1)`, [JSON.stringify(meta)]);
+    }
+    res.json({ imported: clean.length, meta });
   }));
 
   /* ---------- revenue turned in, per district: this month live, any month or year as a report ---------- */

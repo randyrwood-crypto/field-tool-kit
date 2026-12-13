@@ -116,7 +116,7 @@ V.ft = () => {
   const g = J.gi;
   outs = () => { const t = ticketCalc(J.ft), o = {}; t.rows.forEach((r, i) => { o[`ft.lines.${i}.sub`] = r ? money(r.sub) : ''; o[`ft.lines.${i}.tot`] = r ? money(r.tot) : ''; });
     Object.assign(o, { t_sub: money(t.subtotal), t_disc: money(t.discount), t_tax: money(t.tax), t_due: money(t.due), t_dsc: money(t.discountable), t_gross: money(t.gross), t_taxable: money(t.taxable), t_n: String(t.count) }); return o; };
-  const cols = [{ k: 'q', l: 'Qty', t: 'num', w: '3.2em' }, { k: 'item', l: 'Item #', w: '5.5em' }, { k: 'desc', l: 'Description', w: '13em', wide: 1 }, { k: 'po', l: 'PO #', w: '4em' },
+  const cols = [{ k: 'q', l: 'Qty', t: 'num', w: '3.2em' }, { k: 'item', l: 'Item #', w: '5.5em' }, { k: 'desc', l: 'Description', w: '13em', wide: 1 }, { k: 'uom', l: 'UOM', w: '4.5em' }, { k: 'po', l: 'PO #', w: '4em' },
     { k: 'min', l: 'Minimum amount', t: 'num', w: '5.2em' }, { k: 'add', l: "Add'l amount", t: 'num', w: '5.2em' }, { k: 'start', l: 'Start', t: 'date', w: '8.4em' }, { k: 'stop', l: 'Stop', t: 'date', w: '8.4em' },
     { k: 'minDays', l: 'Min days', t: 'num', w: '2.8em' }, { k: 'addDays', l: "Add'l days", t: 'num', w: '2.8em' }, { k: 'd', l: 'Disc %', t: 'num', w: '2.8em' }, { k: 'tax', l: 'Tax', t: 'chk', w: '2.4em' },
     { k: 'sub', l: 'Subtotal', calc: 1, w: '5.8em' }, { k: 'tot', l: 'Total', calc: 1, w: '5.8em' }];

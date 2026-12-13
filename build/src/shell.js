@@ -27,7 +27,7 @@ const HttpApi = {
 
 /* ----- API: demo, kept in this browser, same rules as the server ----- */
 const DemoApi = (() => {
-  const KEY = 'ftk-demo-v11', SKEY = 'ftk-demo-session';
+  const KEY = 'ftk-demo-v12', SKEY = 'ftk-demo-session';
   const fail = (status, message) => { throw { status, message }; };
   const hash = async s => { try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('yj:' + s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (e) { return 'p:' + s; } };
   let st = null, uid = null;
@@ -37,7 +37,7 @@ const DemoApi = (() => {
     const users = [['admin', 'Demo Admin', 'admin', 'East Texas'], ['mgr.east', 'East Texas Manager', 'manager', 'East Texas'], ['disp.east', 'East Texas Dispatch', 'dispatcher', 'East Texas'], ['sales.east', 'East Texas Sales', 'sales', 'East Texas'],
       ['fts.wells', 'J. Wells', 'fts', 'East Texas'], ['fts.ortiz', 'C. Ortiz', 'fts', 'East Texas'], ['mgr.west', 'West Texas Manager', 'manager', 'West Texas'], ['fts.carter', 'B. Carter', 'fts', 'West Texas'], ['bill.office', 'Billing Office', 'billing', '']]
       .map(([username, name, role, district], i) => ({ id: i + 1, username, name, role, district, pw, active: true, must_change: false }));
-    st = { users, nextId: users.length + 1, settings: { company: { name: 'Demo Well Services', logo: '', remit: ['Demo Well Services', 'P.O. Box 1000, Anytown, TX 75000'], disclaimer: 'THIS IS NOT AN INVOICE. SIGNATURE COPY ONLY. THIS COPY WILL BE RESUBMITTED WITH INVOICE FOR PAYMENT.' },
+    st = { users, nextId: users.length + 1, settings: { company: { name: 'Yellowjacket Oilfield Services', logo: '/*YJLOGO*/', logoW: 640, logoH: 224, remit: ['Yellowjacket Oilfield Services', 'Kilgore, TX'], disclaimer: 'THIS IS NOT AN INVOICE. SIGNATURE COPY ONLY. THIS COPY WILL BE RESUBMITTED WITH INVOICE FOR PAYMENT.' },
       districts: [{ name: 'East Texas', lines: ['East Texas Yard', '100 Industrial Blvd.', 'Anytown TX 75000'], taxRate: '8.25' }, { name: 'West Texas', lines: ['West Texas Yard', '200 County Rd. 100', 'Anytown TX 79700'], taxRate: '8.25' }] }, jobs: {} };
     const put = (data, owner, district) => { data.id = uid0(); data.gi.district = district; st.jobs[data.id] = { id: data.id, owner_id: owner, district, data, version: 1, updated_at: new Date().toISOString(), updated_by: owner }; };
     const a = sampleJob(); delete a.sample; put(a, 5, 'East Texas'); st.jobs[a.id].crew = [6];   // C. Ortiz works nights on this one
@@ -142,6 +142,7 @@ const DemoApi = (() => {
     ...demoOps(() => st, need, persist, names, out, fail, clone),
     ...demoUtilOps(() => st, need, persist, fail),
     ...demoRevOps(() => st, need, fail),
+    ...demoAssetOps(),
     state: () => ({ online: true, pending: 0, decisions: 0 }), sync() { }, async syncNow() { return { online: true, pending: 0 }; },
     reset() { try { localStorage.removeItem(KEY); sessionStorage.removeItem(SKEY); } catch (e) { } st = null; uid = null; }
   };
@@ -225,7 +226,7 @@ async function importBackup(file) {
 /* ----- screens ----- */
 const SCR = {};
 SCR.login = () => `<div class="login"><div class="loginbox">
-  ${BRAND.logo ? `<img class="loginlogo" src="${BRAND.logo}" alt="${H(BRAND.name || 'Company logo')}">` : ''}<h1>Sign in</h1><p class="muted">${BRAND.name && BRAND.name !== 'Your Company' ? H(BRAND.name) + ' · ' : ''}Field Tool Kit</p>
+  <img class="loginlogo" src="${BRAND.logo || 'icons/yj-logo.png'}" alt="${H(BRAND.name || 'Yellowjacket Oilfield Services')}"><h1>Sign in</h1><p class="muted">${BRAND.name && BRAND.name !== 'Your Company' ? H(BRAND.name) + ' · ' : ''}Field Tool Kit</p>
   <form id="loginform" autocomplete="on"><div class="fld"><label for="lg-u">Username</label><input id="lg-u" name="username" autocomplete="username" autocapitalize="none" required></div>
   <div class="fld" style="margin-top:10px"><label for="lg-p">Password</label><input id="lg-p" name="password" type="password" autocomplete="current-password" required></div>
   <p class="err" id="lg-err" role="alert"></p><button class="btn pri" type="submit" style="width:100%">Sign in</button></form>${MODE === 'server' && !IS_APP ? '<p class="small" style="margin:14px 0 0;text-align:center"><a href="/download.html">Get the app for offline use</a></p>' : ''}
@@ -330,9 +331,9 @@ function userbar() {
 }
 function brandUI() {
   const c = ME ? (SETTINGS.company || {}) : BRAND, plate = $('#brandplate'), nm = c.name && c.name !== 'Your Company' ? c.name : '';
-  plate.hidden = !c.logo; plate.innerHTML = c.logo ? `<img src="${c.logo}" alt="${H(nm || 'Company logo')}">` : '';
+  plate.hidden = false; plate.innerHTML = `<img src="${c.logo || 'icons/yj-logo.png'}" alt="${H(nm || 'Yellowjacket Oilfield Services')}">`;
   $('#brandsub').textContent = nm || 'Fishing · Drillout · Daily reports · Tickets · Tallies · Safety';
-  document.title = (nm ? nm + ' · ' : '') + 'Field Tool Kit';
+  document.title = 'Yellowjacket Field Tool Kit';
 }
 function render() {
   brandUI(); userbar();
@@ -529,13 +530,13 @@ document.addEventListener('submit', async e => {
   const f = e.target; e.preventDefault();
   if (f.id === 'loginform') {
     const err = $('#lg-err'); err.textContent = '';
-    try { const r = await API.login($('#lg-u').value, $('#lg-p').value); ME = r.user; SETTINGS = r.settings; if (ME.must_change) { SCREEN = 'account'; render(); return; } go(ME.role === 'billing' ? 'billing' : 'dash'); alertsStart(); }
+    try { const r = await API.login($('#lg-u').value, $('#lg-p').value); ME = r.user; SETTINGS = r.settings; if (ME.must_change) { SCREEN = 'account'; render(); return; } go(ME.role === 'billing' ? 'billing' : 'dash'); alertsStart(); assetsSync(); }
     catch (x) { err.textContent = x.message; }
   }
   if (f.id === 'pwform') {
     const err = $('#pw-err'); err.textContent = '';
     if ($('#pw-new').value !== $('#pw-new2').value) { err.textContent = 'The new passwords do not match.'; return; }
-    try { const r = await API.changePassword($('#pw-cur').value, $('#pw-new').value); ME = r.user; toast('Password changed'); go(ME.role === 'billing' ? 'billing' : 'dash'); alertsStart(); } catch (x) { err.textContent = x.message; }
+    try { const r = await API.changePassword($('#pw-cur').value, $('#pw-new').value); ME = r.user; toast('Password changed'); go(ME.role === 'billing' ? 'billing' : 'dash'); alertsStart(); assetsSync(); } catch (x) { err.textContent = x.message; }
   }
   if (f.id === 'adduser') {
     try { const u = await API.addUser({ name: $('#au-name').value, username: $('#au-user').value, role: $('#au-role').value, district: $('#au-dist').value, password: $('#au-pw').value });
@@ -579,7 +580,7 @@ $('#importfile').addEventListener('change', async e => { const f = e.target.file
 async function boot() {
   status('');
   try { BRAND = await API.brand(); } catch (e) { }
-  try { const r = await API.me(); ME = r.user; SETTINGS = r.settings; if (r.offline) toast('Working offline — changes are saved on this device and upload when you are back online.'); if (ME.must_change && !r.offline) { SCREEN = 'account'; render(); return; } await go(ME.role === 'billing' && !r.offline ? 'billing' : 'dash'); openFromHash(); alertsStart(); }
+  try { const r = await API.me(); ME = r.user; SETTINGS = r.settings; if (r.offline) toast('Working offline — changes are saved on this device and upload when you are back online.'); if (ME.must_change && !r.offline) { SCREEN = 'account'; render(); return; } await go(ME.role === 'billing' && !r.offline ? 'billing' : 'dash'); openFromHash(); alertsStart(); assetsSync(); }
   catch (e) { SCREEN = 'login'; render(); }
 }
 /* ----- installing as an app ----- */
