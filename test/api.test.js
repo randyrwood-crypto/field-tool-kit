@@ -209,6 +209,16 @@ const { createApp, migrate } = require('../server/app');
   ok((await ftsBa.post(`/api/jobs/${tj2.id}/tools/checkout`).set(H).send({ tool_ids: [jar.id] })).status === 403, 'no tool moves on a finalized workbook');
   ok((await admin.delete('/api/jobs/' + tj1.id).set(H)).status === 200 && (await admin.delete('/api/jobs/' + tj2.id).set(H)).status === 200, 'clean up tool and billing workbooks');
 
+  // field ticket stamp template
+  const sj = (await ftsAa.post('/api/jobs').set(H).send(job('Stamped'))).body, sw = (await ftsAa.get('/api/jobs/' + sj.id)).body;
+  sw.data.gi.customer = 'Pine Ridge Oil'; sw.data.ft = { ...(sw.data.ft || {}), stamp: { required: true, title: 'PINE RIDGE OIL', lines: [{ k: 'AFE #', v: '24-117' }, { k: 'GL code', v: '8100' }] }, sign: { img: 'data:image/png;base64,iVBORw0KGgo=', name: 'J. Doe', date: '2026-12-13' } };
+  await ftsAa.put('/api/jobs/' + sj.id).set(H).send({ data: sw.data, version: sw.version });
+  r = await managerK.get('/api/stamp-template?customer=pine ridge oil'); ok(r.body.lines.length === 2 && r.body.lines[0].k === 'AFE #' && !('v' in r.body.lines[0]) && r.body.title === 'PINE RIDGE OIL', 'the last stamp for a customer can be reused (coding only, not the entries)');
+  ok((await managerK.get('/api/stamp-template?customer=Pine Ridge Oil&not=' + sj.id)).body.lines.length === 0, 'not from the same workbook');
+  ok((await mgrM.get('/api/stamp-template?customer=Pine Ridge Oil')).body.lines.length === 0, 'only from workbooks you can see');
+  ok((await ftsAa.get('/api/jobs/' + sj.id)).body.data.ft.sign.name === 'J. Doe', 'the signature is kept with the workbook');
+  await admin.delete('/api/jobs/' + sj.id).set(H);
+
   // company asset list: serial lookup
   const arow = (serial, extra) => ({ serial, description: 'SUB, CROSSOVER, 2-3/8" PH6 BOX X 2-3/8" IF PIN', location: 'Kilgore, TX - Fishing & Rental', region: 'Lower 48', book: 'Fishing L48', category: 'Subs - Crossover', line_item: 'Thru 2-7/8" Connections', basis: 'First Day / Add Day', rate1: 135, rate2: 93.75, notes: '', ...extra });
   ok((await managerK.post('/api/assets/import').set(H).send({ first: true, last: true, rows: [arow('X1')] })).status === 403, 'only an admin loads the asset list');

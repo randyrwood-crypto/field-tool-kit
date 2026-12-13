@@ -143,6 +143,7 @@ const DemoApi = (() => {
     ...demoUtilOps(() => st, need, persist, fail),
     ...demoRevOps(() => st, need, fail),
     ...demoAssetOps(),
+    ...demoStampOps(() => st, need),
     state: () => ({ online: true, pending: 0, decisions: 0 }), sync() { }, async syncNow() { return { online: true, pending: 0 }; },
     reset() { try { localStorage.removeItem(KEY); sessionStorage.removeItem(SKEY); } catch (e) { } st = null; uid = null; }
   };
@@ -493,7 +494,7 @@ document.addEventListener('click', async e => {
   if (k === 'open') return openJob(id);
   if (k === 'sync') return syncPanel();
   if (k === 'savenow') { b.disabled = true; try { await saveNow(); } finally { b.disabled = false; } return; }
-  if (k === 'finalize') { const t = J.gi.ticket || 'this workbook'; let out = 0; try { out = (await API.jobTools(META.id)).tools.filter(x => x.on_job_now).length; } catch (x) { } return ask(`Finalize ${t}?`, `${out ? `${out} tool${out > 1 ? 's are' : ' is'} still checked out to this job — check ${out > 1 ? 'them' : 'it'} in on the Tools tab first if the job is done. ` : ''}It goes to the district manager for approval. Once finalized, the supervisors can no longer change it unless a manager sends it back.${API.state && !API.state().online ? ' You are offline: it is finalized on this device and goes to the manager as soon as you are online.' : ''}`, 'Finalize', async () => { try { await changeStatus(META.id, 'finalize'); } catch (x) { toast(x.message); } }); }
+  if (k === 'finalize') { const t = J.gi.ticket || 'this workbook'; let out = 0; try { out = (await API.jobTools(META.id)).tools.filter(x => x.on_job_now).length; } catch (x) { } return ask(`Finalize ${t}?`, `${signoffWarn()}${out ? `${out} tool${out > 1 ? 's are' : ' is'} still checked out to this job — check ${out > 1 ? 'them' : 'it'} in on the Tools tab first if the job is done. ` : ''}It goes to the district manager for approval. Once finalized, the supervisors can no longer change it unless a manager sends it back.${API.state && !API.state().online ? ' You are offline: it is finalized on this device and goes to the manager as soon as you are online.' : ''}`, 'Finalize', async () => { try { await changeStatus(META.id, 'finalize'); } catch (x) { toast(x.message); } }); }
   if (k === 'approve') { const j = JOBS.find(x => x.id === id) || {}; return ask(`Approve ${j.ticket || (J && J.gi.ticket) || 'this workbook'}?`, 'It moves to the archive and goes to billing, where the invoice is prepared. It is read-only from here; a manager or admin can reopen it until it is invoiced.', 'Approve & send to billing', async () => { try { await changeStatus(id, 'approve'); } catch (x) { toast(x.message); } }); }
   if (k === 'sendback') return sendBackDialog(id);
   if (k === 'reopen') return ask('Reopen this workbook?', 'It leaves the archive and goes back to in progress, so the crew can change it and finalize it again.' + (META.status === 'invoiced' ? ` Invoice ${(META.invoice_summary || {}).number || ''} is voided; a new number is given when it is invoiced again.` : META.status === 'billing' ? ' Billing’s draft invoice is kept.' : ''), 'Reopen', async () => { try { await changeStatus(META.id, 'reopen'); } catch (x) { toast(x.message); } });

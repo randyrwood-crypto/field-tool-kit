@@ -64,6 +64,17 @@ The site starts with one account: **Admin**. Its password is set privately in Re
 - **Old workbooks:** managers and admins can change the lead and crew on an archived workbook, or **Reopen** it until it is invoiced. After that only an admin can reopen it, which voids the invoice number.
 - **Offline:** a supervisor can finalize with no signal. It reaches the manager as soon as the device is back online.
 
+## Customer sign-off on the field ticket
+
+At the bottom of the **Field ticket** tab:
+- **Customer signature:** the customer **draws** (finger, stylus or mouse) or **types** their signature. Add their printed name, title and date, then press **Accept signature**.
+  - It prints on the signature line of every ticket page, with the name and "signed electronically" and the time.
+  - **Clear signature** removes it so it can be signed again.
+- **Customer stamp:** the **Stamp required** switch turns the stamp on or off. When on, a stamp box prints on the ticket above the signature.
+  - The stamp has a heading (the customer) and two-column lines: column 1 is the customer's coding or description (AFE, GL code, approver…), column 2 the entry.
+  - **Use last … stamp** copies the coding lines from that customer's last stamped ticket. The entries start blank.
+- **Finalize:** finalizing warns if the ticket isn't signed or a required stamp has blank entries.
+
 ## Asset list: serial number lookup
 
 An admin loads the company asset list (.xlsx) under **Tools → Asset list (serial number lookup)**. Loading a file replaces the whole list.

@@ -650,6 +650,19 @@ function createApp(pool, opts = {}) {
     res.json({ ...(await dayGrid(p, monthOf(req.body.month, today), today)), can_edit: true });
   }));
 
+  /* ---------- field ticket stamp: reuse the coding lines from this customer's last stamped ticket ---------- */
+  app.get('/api/stamp-template', auth, wrap(async (req, res) => {
+    const c = String(req.query.customer || '').trim().toLowerCase(); if (!c) return res.json({ lines: [] });
+    const rows = (await q(`SELECT id, owner_id, crew, district, status, data, updated_at FROM jobs ORDER BY updated_at DESC`)).rows;
+    for (const r0 of rows) {
+      const r = { ...r0, crew: crewOf(r0) }, d = r.data || {}, st = d.ft && d.ft.stamp;
+      if (r.id === req.query.not || !st || !Array.isArray(st.lines) || !st.lines.some(l => String(l.k || '').trim())) continue;
+      if (String((d.gi || {}).customer || '').trim().toLowerCase() !== c || !P.canViewJob(req.user, r)) continue;
+      return res.json({ title: st.title || '', lines: st.lines.filter(l => String(l.k || '').trim()).map(l => ({ k: String(l.k).slice(0, 120) })), ticket: (d.gi || {}).ticket || '' });
+    }
+    res.json({ lines: [] });
+  }));
+
   /* ---------- company asset list: type a serial number, get the description, unit and rates ---------- */
   const assetKey = v => String(v ?? '').trim().toUpperCase();
   const ACOLS = ['serial', 'description', 'location', 'region', 'book', 'category', 'line_item', 'basis', 'rate1', 'rate2', 'notes'];

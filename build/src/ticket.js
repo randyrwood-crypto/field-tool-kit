@@ -33,13 +33,16 @@ function tkModel(j) {
     orderedBy: g.orderedBy || g.dayCo || '', sales: g.salesman || '',
     job: [['JOB TYPE', g.jobType], ['LEASE/OCGS', g.lease], ['WELL NAME', g.well], ['AFE/W.O./P.O.', g.afe || j.ft.req], ['COUNTY/PARISH', [g.county, g.state].filter(Boolean).join(', ')], ['RIG', g.rig], ['DISPATCHER', g.dispatcher], ['APPROVED BY', g.approvedBy]],
     rows: lines.map(({ l, r }) => ({ q: l.q, item: l.item, desc: tkWrap(l.desc, tkW('desc'), 7.5), po: l.po, min: tkMoney(num(l.min)), add: num(l.add) != null || r ? tkMoney(num(l.add) || 0) : '', start: usDate(l.start), stop: usDate(l.stop), md: r ? String(num(l.minDays) ?? 1) : '', ad: r ? String(num(l.addDays) || 0) : '', sub: r ? tkMoney(r.sub) : '', tot: r ? tkMoney(r.tot) : '', itemL: tkWrap(l.item, tkW('item'), 7.5), poL: tkWrap(l.po, tkW('po'), 7.5) })),
-    company: coName(), totals: t, remit: (set.company && set.company.remit) || [], disclaimer: (set.company && set.company.disclaimer) || ''
+    company: coName(), totals: t, remit: (set.company && set.company.remit) || [], disclaimer: (set.company && set.company.disclaimer) || '',
+    sign: j.ft.sign && j.ft.sign.img ? j.ft.sign : null,
+    stamp: j.ft.stamp && j.ft.stamp.required ? { title: j.ft.stamp.title || g.customer || '', lines: (j.ft.stamp.lines || []).filter(x => String(x.k || '').trim() || String(x.v || '').trim()) } : null
   };
 }
 /* page layout -> list of pages, each a list of drawing ops in points */
 function tkLayout(m) {
   const LH = 9.4, rowH = r => Math.max(r.desc.length, r.itemL.length, r.poL.length, 2) * LH + 9;
-  const pages = [], TOP1 = 314, TOPn = 178, BOTTOM = 690, TOTALS_H = 112 + Math.max(0, tkWrap(m.disclaimer, 176, 8).length - 3) * 10;
+  const STAMP_H = m.stamp ? 30 + Math.max(1, m.stamp.lines.length) * 12 : 0;
+  const pages = [], TOP1 = 314, TOPn = 178, BOTTOM = 690, TOTALS_H = Math.max(112 + Math.max(0, tkWrap(m.disclaimer, 176, 8).length - 3) * 10, STAMP_H ? 30 + STAMP_H : 0);
   let cur = [], y = TOP1, first = true;
   const pageList = [];
   for (const r of m.rows) { const h = rowH(r); if (y + h > BOTTOM && cur.length) { pageList.push({ rows: cur, first }); cur = []; first = false; y = TOPn; } cur.push(r); y += h; }
@@ -74,9 +77,22 @@ function tkLayout(m) {
       [['Subtotal', tkMoney(t.subtotal)], ['Total Discount', tkMoney(t.discount)], ['Tax', tkMoney(t.tax)]].forEach(([l, v], k) => { T(470, yy + k * 11, l, { size: 8.5, align: 'right' }); T(576, yy + k * 11, v, { size: 8.5, align: 'right' }); });
       T(470, yy + 44, 'AMOUNT DUE:', { size: 10, bold: 1, align: 'right' }); T(576, yy + 44, tkMoney(t.due), { size: 10, bold: 1, align: 'right' });
       tkWrap(m.disclaimer, 176, 8).forEach((s, k) => T(400, yy + 74 + k * 10, s, { size: 8 }));
+      if (m.stamp) {   // the customer's stamp: their coding lines, filled in
+        const sx = 36, sy = yy + 14, sw = 300;
+        ops.push({ t: 'rect', x: sx, y: sy, w: sw, h: STAMP_H, lw: 1.6 }, { t: 'rect', x: sx + 3, y: sy + 3, w: sw - 6, h: STAMP_H - 6, lw: 0.5 });
+        T(sx + sw / 2, sy + 16, tkWrap(String(m.stamp.title || 'CUSTOMER STAMP').toUpperCase(), sw - 20, 9, 1)[0] || '', { size: 9, bold: 1, align: 'center' });
+        ops.push({ t: 'line', x1: sx + 10, y1: sy + 21, x2: sx + sw - 10, y2: sy + 21, w: 0.4 });
+        m.stamp.lines.forEach((l, k) => { const ly = sy + 33 + k * 12; T(sx + 12, ly, (tkWrap(l.k || '', 118, 8, 1)[0] || '') + ':', { size: 8, bold: 1 }); T(sx + 136, ly, tkWrap(l.v || '', sw - 148, 8)[0] || '', { size: 8 }); ops.push({ t: 'line', x1: sx + 134, y1: ly + 2.5, x2: sx + sw - 12, y2: ly + 2.5, w: 0.3 }); });
+      }
     }
     T(64, 706, 'SIGNATURE:', { size: 9, bold: 1 }); ops.push({ t: 'line', x1: 118, y1: 707, x2: 380, y2: 707, w: 0.6 });
     T(398, 706, 'DATE:', { size: 9, bold: 1 }); ops.push({ t: 'line', x1: 428, y1: 707, x2: 566, y2: 707, w: 0.6 });
+    if (m.sign) {   // the customer's electronic signature on every page
+      const r = m.sign.ratio || 3.5, h = Math.min(30, 220 / r), w = h * r;
+      ops.push({ t: 'img', src: m.sign.img, x: 124, y: 704 - h, w, h });
+      T(432, 703, usDate(m.sign.date) || '', { size: 9 });
+      T(118, 716, `${m.sign.name ? m.sign.name + (m.sign.title ? ', ' + m.sign.title : '') + ' · ' : ''}signed electronically${m.sign.at ? ' ' + new Date(m.sign.at).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''}`, { size: 6.5 });
+    }
     T(306, 735, 'Please Remit Payment To:', { size: 9, align: 'center' });
     m.remit.forEach((s, k) => T(306, 755 + k * 10.5, s, { size: 9, align: 'center' }));
     T(576, 778, `${pi + 1} of ${N}`, { size: 9, align: 'right' });
@@ -87,7 +103,8 @@ function tkLayout(m) {
 function tkHtmlPages(m) {
   const pages = tkLayout(m), E = H;
   return pages.map(ops => `<section class="tkp">${ops.map(o => {
-    if (o.t === 'img') return `<img src="${logoUrl()}" alt="${E(m.company || 'Company logo')}" style="position:absolute;left:${o.x}pt;top:${o.y}pt;width:${o.w}pt;height:${o.h}pt">`;
+    if (o.t === 'img') return `<img src="${o.src || logoUrl()}" alt="${o.src ? 'Customer signature' : E(m.company || 'Company logo')}" style="position:absolute;left:${o.x}pt;top:${o.y}pt;width:${o.w}pt;height:${o.h}pt">`;
+    if (o.t === 'rect') return `<div style="position:absolute;left:${o.x}pt;top:${o.y}pt;width:${o.w}pt;height:${o.h}pt;border:${o.lw}pt solid #000;box-sizing:border-box"></div>`;
     if (o.t === 'line') return `<div style="position:absolute;left:${o.x1}pt;top:${o.y1 - o.w / 2}pt;width:${o.x2 - o.x1}pt;height:0;border-top:${o.w}pt solid #000"></div>`;
     const top = o.y - o.size * 0.86, style = `position:absolute;top:${top}pt;font-size:${o.size}pt;line-height:1;white-space:pre;${o.bold ? 'font-weight:700;' : ''}`;
     if (o.align === 'right') return `<span style="${style}right:${612 - o.x}pt;text-align:right">${E(o.s)}</span>`;
@@ -102,7 +119,8 @@ function tkPdf(doc, m, firstPage) {
   pages.forEach((ops, i) => {
     if (!(firstPage && i === 0)) doc.addPage('letter', 'portrait');
     for (const o of ops) {
-      if (o.t === 'img') { try { doc.addImage(logoUrl(), logoFmt(), o.x, o.y, o.w, o.h); } catch (e) { } }
+      if (o.t === 'img') { try { doc.addImage(o.src || logoUrl(), o.src ? 'PNG' : logoFmt(), o.x, o.y, o.w, o.h); } catch (e) { } }
+      else if (o.t === 'rect') { doc.setLineWidth(o.lw); doc.setDrawColor(0); doc.rect(o.x, o.y, o.w, o.h); }
       else if (o.t === 'line') { doc.setLineWidth(o.w); doc.setDrawColor(0); doc.line(o.x1, o.y1, o.x2, o.y2); }
       else { doc.setFont('helvetica', o.bold ? 'bold' : 'normal'); doc.setFontSize(o.size); doc.setTextColor(0); doc.text(pdfSafe(o.s), o.x, o.y, { align: o.align }); }
     }
@@ -129,5 +147,5 @@ V.ft = () => {
   <div class="cols2" style="margin-top:14px;align-items:start">
    <div class="row">${J.mods.daily ? `<button type="button" class="btn sm" data-act="importcosts">Copy daily cost lines onto the ticket</button>` : ''}<span class="small muted">The printed ticket, PDF and Excel use the same signature-page layout.</span></div>
    <div class="stat"><div><span>Discountable charges</span><b data-o="t_dsc"></b></div><div><span>Subtotal</span><b data-o="t_sub"></b></div><div><span>Total discount</span><b data-o="t_disc"></b></div><div><span>Taxable</span><b data-o="t_taxable"></b></div><div><span>Tax</span><b data-o="t_tax"></b></div><div><span>Amount due</span><b data-o="t_due"></b></div></div>
-  </div>`;
+  </div>${signoffSection()}`;
 };

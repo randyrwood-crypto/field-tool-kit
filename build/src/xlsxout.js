@@ -5,7 +5,7 @@ async function buildXlsx(j) {
   const XL = window.ExcelJS, wb = new XL.Workbook();
   wb.creator = coName() || 'Field Tool Kit'; wb.company = coName(); wb.created = new Date();
   wb.calcProperties = { fullCalcOnLoad: true };
-  const g = j.gi, BLK = 'FF1E293B', YEL = 'FF93C5FD', INP = 'FFFFF6CC', LAB = 'FFF2F2F2', GRID = 'FFD0D0D0';
+  const g = j.gi, BLK = 'FF0B0B0B', YEL = 'FFF3E700', INP = 'FFFFF6CC', LAB = 'FFF2F2F2', GRID = 'FFD0D0D0';
   const F = (o = {}) => ({ name: 'Arial', size: 10, ...o });
   const solid = argb => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
   const bord = { top: { style: 'thin', color: { argb: GRID } }, left: { style: 'thin', color: { argb: GRID } }, bottom: { style: 'thin', color: { argb: GRID } }, right: { style: 'thin', color: { argb: GRID } } };

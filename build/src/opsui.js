@@ -727,3 +727,105 @@ function demoAssetOps() {
   const pack = { version: 'demo1', cols: ['serial', 'description', 'location', 'region', 'book', 'category', 'line_item', 'basis', 'rate1', 'rate2', 'notes'], rows };
   return { async assetsMeta() { return { count: rows.length, version: 'demo1', imported_at: null, file: 'sample list' }; }, async assetsAll() { return pack; }, async assetLookup(s) { const m = assetsFrom(pack).get(akey(s)); if (!m) throw { status: 404, message: 'Not found' }; return m; }, async assetsImport() { throw { message: 'The demo uses a small sample list. Load the real list on the live site.' }; } };
 }
+
+/* ================= field ticket: customer sign-off — electronic signature (draw or type) and the customer's stamp ================= */
+const SIG_FONT = '"Segoe Script","Brush Script MT","Snell Roundhand","Apple Chancery","Dancing Script","Lucida Handwriting",cursive';
+let SIGMODE = 'draw', SIGPAD = null;
+function signoffSection() {
+  const ft = J.ft, st = ft.stamp = ft.stamp || { required: false, title: '', lines: [] }, sg = ft.sign || {}, g = J.gi;
+  if (!Array.isArray(st.lines)) st.lines = [];
+  const stampBox = st.required ? `<div class="stampbox">
+      <div class="row" style="align-items:flex-end"><div class="fld grow"><label for="st-title">Stamp heading (customer)</label><input id="st-title" data-p="ft.stamp.title" value="${H(st.title || '')}" placeholder="${H(g.customer || 'Customer name')}"></div>
+        ${g.customer ? `<button type="button" class="btn sm" data-act="stampload">Use last ${H(g.customer)} stamp</button>` : ''}</div>
+      <p class="small muted" style="margin:6px 0">Column 1 is the customer's coding or description (AFE, GL code, cost center, approver…); column 2 is what goes in it.</p>
+      ${grid('ft.stamp.lines', [{ k: 'k', l: 'Coding / description', w: '14em' }, { k: 'v', l: 'Entry', w: '16em' }], { add: 'Add stamp line' })}</div>` : '';
+  const signed = !!sg.img;
+  return `<h2 id="signoff">Customer sign-off</h2>
+  <div class="cols2 signoff" style="align-items:start">
+   <div class="panel">
+    <div class="row" style="align-items:center;justify-content:space-between"><h3 style="margin:0">Customer stamp</h3>
+      <label class="toggle"><input type="checkbox" id="st-req"${st.required ? ' checked' : ''}><span>Stamp required</span></label></div>
+    ${st.required ? stampBox : '<p class="small muted">Turn on <b>Stamp required</b> when this customer needs their stamp on the ticket. It prints in a box above the signature.</p>'}
+   </div>
+   <div class="panel">
+    <h3 style="margin-top:0">Customer signature</h3>
+    ${signed ? `<div class="sigshow"><img src="${sg.img}" alt="Customer signature"></div>
+      <p class="small">${H(sg.name || '')}${sg.title ? ', ' + H(sg.title) : ''} · ${H(usDate(sg.date))} · ${sg.how === 'type' ? 'typed' : 'drawn'}${sg.at ? ' · ' + H(new Date(sg.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : ''}</p>
+      <button type="button" class="btn sm ghost" data-act="sigclear">Clear signature</button>`
+    : `<div class="row" role="tablist" aria-label="How to sign"><button type="button" class="btn sm${SIGMODE === 'draw' ? ' pri' : ''}" data-act="sigmode" data-m="draw" role="tab" aria-selected="${SIGMODE === 'draw'}">Draw</button><button type="button" class="btn sm${SIGMODE === 'type' ? ' pri' : ''}" data-act="sigmode" data-m="type" role="tab" aria-selected="${SIGMODE === 'type'}">Type</button></div>
+      ${SIGMODE === 'draw' ? `<canvas id="sigpad" class="sigpad" width="900" height="260" aria-label="Sign here with a finger, stylus or mouse"></canvas><div class="row" style="justify-content:space-between"><span class="small muted">Sign above with a finger, stylus or mouse.</span><button type="button" class="btn sm ghost" data-act="sigpadclear">Clear</button></div>`
+        : `<div class="fld"><label for="sig-typed">Type the signature</label><input id="sig-typed" autocomplete="off" placeholder="Full name"></div><div class="sigprev" id="sig-prev" style="font-family:${H(SIG_FONT)}"></div>`}
+      <div class="row" style="margin-top:8px"><div class="fld grow"><label for="sig-name">Printed name</label><input id="sig-name" autocomplete="off" value="${H(g.dayCo || '')}"></div><div class="fld grow"><label for="sig-title">Title (optional)</label><input id="sig-title" autocomplete="off" placeholder="Company man, foreman…"></div><div class="fld"><label for="sig-date">Date</label><input id="sig-date" type="date" value="${today()}"></div></div>
+      <p class="small muted">By signing, the customer accepts the work and charges on this ticket.</p>
+      <button type="button" class="btn pri" data-act="sigaccept">Accept signature</button>`}
+   </div></div>`;
+}
+/* drawing pad */
+function sigPadInit() {
+  const c = document.getElementById('sigpad'); if (!c || c.dataset.ready) return; c.dataset.ready = '1';
+  const x = c.getContext('2d'); x.lineWidth = 4.5; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#0B0B0B';
+  let down = false, last = null; SIGPAD = { c, ink: false };
+  const pt = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+  c.addEventListener('pointerdown', e => { if (RO) return; down = true; last = pt(e); c.setPointerCapture(e.pointerId); x.beginPath(); x.arc(last[0], last[1], 2, 0, 7); x.fill(); SIGPAD.ink = true; e.preventDefault(); });
+  c.addEventListener('pointermove', e => { if (!down) return; const p = pt(e); x.beginPath(); x.moveTo(last[0], last[1]); x.lineTo(p[0], p[1]); x.stroke(); last = p; e.preventDefault(); });
+  const up = () => { down = false; }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('pointerleave', up);
+}
+new MutationObserver(() => { if (document.getElementById('sigpad')) sigPadInit(); }).observe(document.documentElement, { childList: true, subtree: true });
+/* crop to the ink and export a PNG */
+function sigCrop(c) {
+  const x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height).data; let a = c.width, b = c.height, r = 0, s = 0;
+  for (let yy = 0; yy < c.height; yy++) for (let xx = 0; xx < c.width; xx++) if (d[(yy * c.width + xx) * 4 + 3] > 20) { if (xx < a) a = xx; if (xx > r) r = xx; if (yy < b) b = yy; if (yy > s) s = yy; }
+  if (r <= a || s <= b) return null;
+  const pad = 8, w = r - a + pad * 2, h = s - b + pad * 2, o = document.createElement('canvas'); o.width = w; o.height = h;
+  o.getContext('2d').drawImage(c, a - pad, b - pad, w, h, 0, 0, w, h); return { img: o.toDataURL('image/png'), ratio: w / h };
+}
+function sigFromText(t) {
+  const c = document.createElement('canvas'); c.width = 900; c.height = 260; const x = c.getContext('2d');
+  x.fillStyle = '#0B0B0B'; let size = 120; x.font = `${size}px ${SIG_FONT}`; while (x.measureText(t).width > 860 && size > 40) { size -= 6; x.font = `${size}px ${SIG_FONT}`; }
+  x.textBaseline = 'middle'; x.fillText(t, 20, 135); return sigCrop(c);
+}
+document.addEventListener('input', e => { if (e.target.id === 'sig-typed') { const p = $('#sig-prev'); if (p) p.textContent = e.target.value; } });
+document.addEventListener('change', e => {
+  if (e.target.id !== 'st-req' || !J || RO) return;
+  J.ft.stamp = J.ft.stamp || { lines: [] }; J.ft.stamp.required = e.target.checked;
+  if (e.target.checked && !(J.ft.stamp.lines || []).length) J.ft.stamp.lines = [{ k: 'AFE #', v: J.gi.afe || '' }, { k: 'GL / cost code', v: '' }, { k: 'Approved by', v: '' }];
+  if (e.target.checked && !J.ft.stamp.title) J.ft.stamp.title = J.gi.customer || '';
+  touch(); render(); toast(e.target.checked ? 'Stamp required — it prints on the ticket' : 'Stamp turned off — it will not print');
+});
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-act]'); if (!b || !J) return; const a = b.dataset.act;
+  if (a === 'sigmode') { SIGMODE = b.dataset.m; render(); return; }
+  if (a === 'sigpadclear') { const c = $('#sigpad'); c.getContext('2d').clearRect(0, 0, c.width, c.height); if (SIGPAD) SIGPAD.ink = false; return; }
+  if (a === 'sigaccept') {
+    const name = $('#sig-name').value.trim(), title = $('#sig-title').value.trim(), date = $('#sig-date').value || today();
+    let out = null;
+    if (SIGMODE === 'draw') { if (!SIGPAD || !SIGPAD.ink) return toast('Sign in the box first.'); out = sigCrop($('#sigpad')); }
+    else { const t = $('#sig-typed').value.trim(); if (!t) return toast('Type the signature first.'); out = sigFromText(t); }
+    if (!out) return toast('Sign in the box first.');
+    if (!name) { $('#sig-name').focus(); return toast('Add the printed name of the person signing.'); }
+    J.ft.sign = { img: out.img, ratio: Math.round(out.ratio * 100) / 100, how: SIGMODE, name, title, date, at: new Date().toISOString(), by: ME.id };
+    touch(); render(); toast('Signature saved on the ticket'); return;
+  }
+  if (a === 'sigclear') return ask('Clear the customer signature?', 'The ticket will need to be signed again.', 'Clear signature', () => { delete J.ft.sign; touch(); render(); });
+  if (a === 'stampload') {
+    try { const r = await API.stampTemplate(J.gi.customer, META && META.id);
+      if (!r || !r.lines || !r.lines.length) return toast(`No earlier ${J.gi.customer} ticket has a stamp yet.`);
+      const go2 = () => { J.ft.stamp.title = r.title || J.ft.stamp.title; J.ft.stamp.lines = r.lines.map(l => ({ k: l.k, v: l.keep ? l.v : '' })); touch(); render(); toast(`Stamp lines from ${r.ticket ? 'ticket ' + r.ticket : 'the last ticket'} — fill in the entries`); };
+      return (J.ft.stamp.lines || []).some(l => l.v) ? ask('Replace the stamp lines?', 'The lines here will be replaced with the coding from the last stamp for this customer.', 'Replace', go2) : go2();
+    } catch (x) { toast(x.message); }
+  }
+});
+/* finalize: say what is missing */
+function signoffWarn() {
+  if (!J || !J.mods.ft) return '';
+  const st = J.ft.stamp || {}, miss = [];
+  if (!(J.ft.sign && J.ft.sign.img)) miss.push('the customer has not signed the field ticket');
+  if (st.required && (!(st.lines || []).length || (st.lines || []).some(l => String(l.k || '').trim() && !String(l.v || '').trim()))) miss.push('the customer stamp has blank entries');
+  return miss.length ? `Note: ${miss.join(' and ')}. ` : '';
+}
+if (MODE === 'server') Object.assign(OfflineApi, { stampTemplate: (customer, not) => OfflineApi.net('GET', `/api/stamp-template?customer=${encodeURIComponent(customer || '')}${not ? '&not=' + encodeURIComponent(not) : ''}`) });
+function demoStampOps(S, need) {
+  return { async stampTemplate(customer, not) { const u = need(), c = String(customer || '').trim().toLowerCase();
+    const r = Object.values(S().jobs).filter(r => r.id !== not && PERMS.canViewJob(u, r) && String((r.data.gi || {}).customer || '').trim().toLowerCase() === c && r.data.ft && r.data.ft.stamp && (r.data.ft.stamp.lines || []).length).sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
+    return r ? { title: r.data.ft.stamp.title, lines: r.data.ft.stamp.lines.map(l => ({ k: l.k })), ticket: (r.data.gi || {}).ticket } : { lines: [] }; } };
+}

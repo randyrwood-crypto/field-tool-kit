@@ -193,7 +193,13 @@ footer{max-width:1240px;margin:0 auto;padding:0 max(3vw,16px) 30px;font-size:13p
 @media(prefers-reduced-motion:no-preference){.tile b{transition:color .3s}}
 .userbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .login{display:grid;place-items:center;min-height:60vh}.loginbox{width:min(440px,100%);background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;padding:26px}.loginbox h1{margin:0}
-.plain{border:0;padding:0;margin:0;min-width:0}fieldset.plain[disabled] .del,fieldset.plain[disabled] .add{display:none}.bhapull{margin:6px 0 10px;padding:10px 12px}.addn{display:inline-flex;gap:4px;align-items:center}.addn input{width:5.5em;padding:5px 8px}
+.plain{border:0;padding:0;margin:0;min-width:0}fieldset.plain[disabled] .del,fieldset.plain[disabled] .add{display:none}.bhapull{margin:6px 0 10px;padding:10px 12px}.signoff .panel h3{font-size:15px}.toggle{display:inline-flex;align-items:center;gap:8px;font-weight:700;cursor:pointer}.toggle input{appearance:none;width:44px;height:24px;border-radius:12px;background:#d4d4d4;position:relative;cursor:pointer;margin:0;transition:background .15s}
+.toggle input::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:left .15s}.toggle input:checked{background:#0B0B0B}.toggle input:checked::after{left:23px;background:#F3E700}
+.stampbox{border:3px double #0B0B0B;border-radius:6px;padding:10px;margin-top:10px;background:#fff}
+.sigpad{width:100%;height:auto;aspect-ratio:900/260;border:1px dashed #999;border-radius:6px;background:#fff linear-gradient(transparent calc(100% - 46px),#ccc calc(100% - 46px),#ccc calc(100% - 44px),transparent calc(100% - 44px));touch-action:none;cursor:crosshair;margin:8px 0 4px}
+.sigprev{min-height:64px;font-size:40px;border-bottom:1px solid #999;margin:6px 0;padding:4px 8px;color:#0B0B0B;white-space:nowrap;overflow:hidden}
+.sigshow{background:#fff;border:1px solid #ddd;border-radius:6px;padding:8px;text-align:center}.sigshow img{max-width:100%;max-height:110px}
+.addn{display:inline-flex;gap:4px;align-items:center}.addn input{width:5.5em;padding:5px 8px}
 .loginlogo{display:block;max-height:100px;max-width:320px;object-fit:contain;margin:0 0 14px}.err{color:#b3261e;min-height:1.2em;margin:8px 0}.demo{margin-top:18px;padding-top:14px;border-top:1px solid var(--line);font-size:14px}.demolist{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.demolist .chip{min-height:0;padding:6px 10px}
 .filters{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.filters .fld{flex:1 1 150px}.filters .grow{flex:2 1 220px}
 details.g{border:1px solid var(--line);border-radius:10px;margin:0 0 10px;background:var(--card,#fff)}details.g>summary{cursor:pointer;padding:10px 14px;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;list-style:revert}details.g>summary span{color:var(--muted);font-size:13px}
@@ -1173,6 +1179,7 @@ const DemoApi = (() => {
     ...demoUtilOps(() => st, need, persist, fail),
     ...demoRevOps(() => st, need, fail),
     ...demoAssetOps(),
+    ...demoStampOps(() => st, need),
     state: () => ({ online: true, pending: 0, decisions: 0 }), sync() { }, async syncNow() { return { online: true, pending: 0 }; },
     reset() { try { localStorage.removeItem(KEY); sessionStorage.removeItem(SKEY); } catch (e) { } st = null; uid = null; }
   };
@@ -1523,7 +1530,7 @@ document.addEventListener('click', async e => {
   if (k === 'open') return openJob(id);
   if (k === 'sync') return syncPanel();
   if (k === 'savenow') { b.disabled = true; try { await saveNow(); } finally { b.disabled = false; } return; }
-  if (k === 'finalize') { const t = J.gi.ticket || 'this workbook'; let out = 0; try { out = (await API.jobTools(META.id)).tools.filter(x => x.on_job_now).length; } catch (x) { } return ask(`Finalize ${t}?`, `${out ? `${out} tool${out > 1 ? 's are' : ' is'} still checked out to this job — check ${out > 1 ? 'them' : 'it'} in on the Tools tab first if the job is done. ` : ''}It goes to the district manager for approval. Once finalized, the supervisors can no longer change it unless a manager sends it back.${API.state && !API.state().online ? ' You are offline: it is finalized on this device and goes to the manager as soon as you are online.' : ''}`, 'Finalize', async () => { try { await changeStatus(META.id, 'finalize'); } catch (x) { toast(x.message); } }); }
+  if (k === 'finalize') { const t = J.gi.ticket || 'this workbook'; let out = 0; try { out = (await API.jobTools(META.id)).tools.filter(x => x.on_job_now).length; } catch (x) { } return ask(`Finalize ${t}?`, `${signoffWarn()}${out ? `${out} tool${out > 1 ? 's are' : ' is'} still checked out to this job — check ${out > 1 ? 'them' : 'it'} in on the Tools tab first if the job is done. ` : ''}It goes to the district manager for approval. Once finalized, the supervisors can no longer change it unless a manager sends it back.${API.state && !API.state().online ? ' You are offline: it is finalized on this device and goes to the manager as soon as you are online.' : ''}`, 'Finalize', async () => { try { await changeStatus(META.id, 'finalize'); } catch (x) { toast(x.message); } }); }
   if (k === 'approve') { const j = JOBS.find(x => x.id === id) || {}; return ask(`Approve ${j.ticket || (J && J.gi.ticket) || 'this workbook'}?`, 'It moves to the archive and goes to billing, where the invoice is prepared. It is read-only from here; a manager or admin can reopen it until it is invoiced.', 'Approve & send to billing', async () => { try { await changeStatus(id, 'approve'); } catch (x) { toast(x.message); } }); }
   if (k === 'sendback') return sendBackDialog(id);
   if (k === 'reopen') return ask('Reopen this workbook?', 'It leaves the archive and goes back to in progress, so the crew can change it and finalize it again.' + (META.status === 'invoiced' ? ` Invoice ${(META.invoice_summary || {}).number || ''} is voided; a new number is given when it is invoiced again.` : META.status === 'billing' ? ' Billing’s draft invoice is kept.' : ''), 'Reopen', async () => { try { await changeStatus(META.id, 'reopen'); } catch (x) { toast(x.message); } });
@@ -2404,6 +2411,108 @@ function demoAssetOps() {
   return { async assetsMeta() { return { count: rows.length, version: 'demo1', imported_at: null, file: 'sample list' }; }, async assetsAll() { return pack; }, async assetLookup(s) { const m = assetsFrom(pack).get(akey(s)); if (!m) throw { status: 404, message: 'Not found' }; return m; }, async assetsImport() { throw { message: 'The demo uses a small sample list. Load the real list on the live site.' }; } };
 }
 
+/* ================= field ticket: customer sign-off — electronic signature (draw or type) and the customer's stamp ================= */
+const SIG_FONT = '"Segoe Script","Brush Script MT","Snell Roundhand","Apple Chancery","Dancing Script","Lucida Handwriting",cursive';
+let SIGMODE = 'draw', SIGPAD = null;
+function signoffSection() {
+  const ft = J.ft, st = ft.stamp = ft.stamp || { required: false, title: '', lines: [] }, sg = ft.sign || {}, g = J.gi;
+  if (!Array.isArray(st.lines)) st.lines = [];
+  const stampBox = st.required ? `<div class="stampbox">
+      <div class="row" style="align-items:flex-end"><div class="fld grow"><label for="st-title">Stamp heading (customer)</label><input id="st-title" data-p="ft.stamp.title" value="${H(st.title || '')}" placeholder="${H(g.customer || 'Customer name')}"></div>
+        ${g.customer ? `<button type="button" class="btn sm" data-act="stampload">Use last ${H(g.customer)} stamp</button>` : ''}</div>
+      <p class="small muted" style="margin:6px 0">Column 1 is the customer's coding or description (AFE, GL code, cost center, approver…); column 2 is what goes in it.</p>
+      ${grid('ft.stamp.lines', [{ k: 'k', l: 'Coding / description', w: '14em' }, { k: 'v', l: 'Entry', w: '16em' }], { add: 'Add stamp line' })}</div>` : '';
+  const signed = !!sg.img;
+  return `<h2 id="signoff">Customer sign-off</h2>
+  <div class="cols2 signoff" style="align-items:start">
+   <div class="panel">
+    <div class="row" style="align-items:center;justify-content:space-between"><h3 style="margin:0">Customer stamp</h3>
+      <label class="toggle"><input type="checkbox" id="st-req"${st.required ? ' checked' : ''}><span>Stamp required</span></label></div>
+    ${st.required ? stampBox : '<p class="small muted">Turn on <b>Stamp required</b> when this customer needs their stamp on the ticket. It prints in a box above the signature.</p>'}
+   </div>
+   <div class="panel">
+    <h3 style="margin-top:0">Customer signature</h3>
+    ${signed ? `<div class="sigshow"><img src="${sg.img}" alt="Customer signature"></div>
+      <p class="small">${H(sg.name || '')}${sg.title ? ', ' + H(sg.title) : ''} · ${H(usDate(sg.date))} · ${sg.how === 'type' ? 'typed' : 'drawn'}${sg.at ? ' · ' + H(new Date(sg.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : ''}</p>
+      <button type="button" class="btn sm ghost" data-act="sigclear">Clear signature</button>`
+    : `<div class="row" role="tablist" aria-label="How to sign"><button type="button" class="btn sm${SIGMODE === 'draw' ? ' pri' : ''}" data-act="sigmode" data-m="draw" role="tab" aria-selected="${SIGMODE === 'draw'}">Draw</button><button type="button" class="btn sm${SIGMODE === 'type' ? ' pri' : ''}" data-act="sigmode" data-m="type" role="tab" aria-selected="${SIGMODE === 'type'}">Type</button></div>
+      ${SIGMODE === 'draw' ? `<canvas id="sigpad" class="sigpad" width="900" height="260" aria-label="Sign here with a finger, stylus or mouse"></canvas><div class="row" style="justify-content:space-between"><span class="small muted">Sign above with a finger, stylus or mouse.</span><button type="button" class="btn sm ghost" data-act="sigpadclear">Clear</button></div>`
+        : `<div class="fld"><label for="sig-typed">Type the signature</label><input id="sig-typed" autocomplete="off" placeholder="Full name"></div><div class="sigprev" id="sig-prev" style="font-family:${H(SIG_FONT)}"></div>`}
+      <div class="row" style="margin-top:8px"><div class="fld grow"><label for="sig-name">Printed name</label><input id="sig-name" autocomplete="off" value="${H(g.dayCo || '')}"></div><div class="fld grow"><label for="sig-title">Title (optional)</label><input id="sig-title" autocomplete="off" placeholder="Company man, foreman…"></div><div class="fld"><label for="sig-date">Date</label><input id="sig-date" type="date" value="${today()}"></div></div>
+      <p class="small muted">By signing, the customer accepts the work and charges on this ticket.</p>
+      <button type="button" class="btn pri" data-act="sigaccept">Accept signature</button>`}
+   </div></div>`;
+}
+/* drawing pad */
+function sigPadInit() {
+  const c = document.getElementById('sigpad'); if (!c || c.dataset.ready) return; c.dataset.ready = '1';
+  const x = c.getContext('2d'); x.lineWidth = 4.5; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#0B0B0B';
+  let down = false, last = null; SIGPAD = { c, ink: false };
+  const pt = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+  c.addEventListener('pointerdown', e => { if (RO) return; down = true; last = pt(e); c.setPointerCapture(e.pointerId); x.beginPath(); x.arc(last[0], last[1], 2, 0, 7); x.fill(); SIGPAD.ink = true; e.preventDefault(); });
+  c.addEventListener('pointermove', e => { if (!down) return; const p = pt(e); x.beginPath(); x.moveTo(last[0], last[1]); x.lineTo(p[0], p[1]); x.stroke(); last = p; e.preventDefault(); });
+  const up = () => { down = false; }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('pointerleave', up);
+}
+new MutationObserver(() => { if (document.getElementById('sigpad')) sigPadInit(); }).observe(document.documentElement, { childList: true, subtree: true });
+/* crop to the ink and export a PNG */
+function sigCrop(c) {
+  const x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height).data; let a = c.width, b = c.height, r = 0, s = 0;
+  for (let yy = 0; yy < c.height; yy++) for (let xx = 0; xx < c.width; xx++) if (d[(yy * c.width + xx) * 4 + 3] > 20) { if (xx < a) a = xx; if (xx > r) r = xx; if (yy < b) b = yy; if (yy > s) s = yy; }
+  if (r <= a || s <= b) return null;
+  const pad = 8, w = r - a + pad * 2, h = s - b + pad * 2, o = document.createElement('canvas'); o.width = w; o.height = h;
+  o.getContext('2d').drawImage(c, a - pad, b - pad, w, h, 0, 0, w, h); return { img: o.toDataURL('image/png'), ratio: w / h };
+}
+function sigFromText(t) {
+  const c = document.createElement('canvas'); c.width = 900; c.height = 260; const x = c.getContext('2d');
+  x.fillStyle = '#0B0B0B'; let size = 120; x.font = `${size}px ${SIG_FONT}`; while (x.measureText(t).width > 860 && size > 40) { size -= 6; x.font = `${size}px ${SIG_FONT}`; }
+  x.textBaseline = 'middle'; x.fillText(t, 20, 135); return sigCrop(c);
+}
+document.addEventListener('input', e => { if (e.target.id === 'sig-typed') { const p = $('#sig-prev'); if (p) p.textContent = e.target.value; } });
+document.addEventListener('change', e => {
+  if (e.target.id !== 'st-req' || !J || RO) return;
+  J.ft.stamp = J.ft.stamp || { lines: [] }; J.ft.stamp.required = e.target.checked;
+  if (e.target.checked && !(J.ft.stamp.lines || []).length) J.ft.stamp.lines = [{ k: 'AFE #', v: J.gi.afe || '' }, { k: 'GL / cost code', v: '' }, { k: 'Approved by', v: '' }];
+  if (e.target.checked && !J.ft.stamp.title) J.ft.stamp.title = J.gi.customer || '';
+  touch(); render(); toast(e.target.checked ? 'Stamp required — it prints on the ticket' : 'Stamp turned off — it will not print');
+});
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-act]'); if (!b || !J) return; const a = b.dataset.act;
+  if (a === 'sigmode') { SIGMODE = b.dataset.m; render(); return; }
+  if (a === 'sigpadclear') { const c = $('#sigpad'); c.getContext('2d').clearRect(0, 0, c.width, c.height); if (SIGPAD) SIGPAD.ink = false; return; }
+  if (a === 'sigaccept') {
+    const name = $('#sig-name').value.trim(), title = $('#sig-title').value.trim(), date = $('#sig-date').value || today();
+    let out = null;
+    if (SIGMODE === 'draw') { if (!SIGPAD || !SIGPAD.ink) return toast('Sign in the box first.'); out = sigCrop($('#sigpad')); }
+    else { const t = $('#sig-typed').value.trim(); if (!t) return toast('Type the signature first.'); out = sigFromText(t); }
+    if (!out) return toast('Sign in the box first.');
+    if (!name) { $('#sig-name').focus(); return toast('Add the printed name of the person signing.'); }
+    J.ft.sign = { img: out.img, ratio: Math.round(out.ratio * 100) / 100, how: SIGMODE, name, title, date, at: new Date().toISOString(), by: ME.id };
+    touch(); render(); toast('Signature saved on the ticket'); return;
+  }
+  if (a === 'sigclear') return ask('Clear the customer signature?', 'The ticket will need to be signed again.', 'Clear signature', () => { delete J.ft.sign; touch(); render(); });
+  if (a === 'stampload') {
+    try { const r = await API.stampTemplate(J.gi.customer, META && META.id);
+      if (!r || !r.lines || !r.lines.length) return toast(`No earlier ${J.gi.customer} ticket has a stamp yet.`);
+      const go2 = () => { J.ft.stamp.title = r.title || J.ft.stamp.title; J.ft.stamp.lines = r.lines.map(l => ({ k: l.k, v: l.keep ? l.v : '' })); touch(); render(); toast(`Stamp lines from ${r.ticket ? 'ticket ' + r.ticket : 'the last ticket'} — fill in the entries`); };
+      return (J.ft.stamp.lines || []).some(l => l.v) ? ask('Replace the stamp lines?', 'The lines here will be replaced with the coding from the last stamp for this customer.', 'Replace', go2) : go2();
+    } catch (x) { toast(x.message); }
+  }
+});
+/* finalize: say what is missing */
+function signoffWarn() {
+  if (!J || !J.mods.ft) return '';
+  const st = J.ft.stamp || {}, miss = [];
+  if (!(J.ft.sign && J.ft.sign.img)) miss.push('the customer has not signed the field ticket');
+  if (st.required && (!(st.lines || []).length || (st.lines || []).some(l => String(l.k || '').trim() && !String(l.v || '').trim()))) miss.push('the customer stamp has blank entries');
+  return miss.length ? `Note: ${miss.join(' and ')}. ` : '';
+}
+if (MODE === 'server') Object.assign(OfflineApi, { stampTemplate: (customer, not) => OfflineApi.net('GET', `/api/stamp-template?customer=${encodeURIComponent(customer || '')}${not ? '&not=' + encodeURIComponent(not) : ''}`) });
+function demoStampOps(S, need) {
+  return { async stampTemplate(customer, not) { const u = need(), c = String(customer || '').trim().toLowerCase();
+    const r = Object.values(S().jobs).filter(r => r.id !== not && PERMS.canViewJob(u, r) && String((r.data.gi || {}).customer || '').trim().toLowerCase() === c && r.data.ft && r.data.ft.stamp && (r.data.ft.stamp.lines || []).length).sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
+    return r ? { title: r.data.ft.stamp.title, lines: r.data.ft.stamp.lines.map(l => ({ k: l.k })), ticket: (r.data.gi || {}).ticket } : { lines: [] }; } };
+}
+
 
 /* ---------- field helpers ---------- */
 const val = p => getP(J, p) ?? '';
@@ -2513,13 +2622,16 @@ function tkModel(j) {
     orderedBy: g.orderedBy || g.dayCo || '', sales: g.salesman || '',
     job: [['JOB TYPE', g.jobType], ['LEASE/OCGS', g.lease], ['WELL NAME', g.well], ['AFE/W.O./P.O.', g.afe || j.ft.req], ['COUNTY/PARISH', [g.county, g.state].filter(Boolean).join(', ')], ['RIG', g.rig], ['DISPATCHER', g.dispatcher], ['APPROVED BY', g.approvedBy]],
     rows: lines.map(({ l, r }) => ({ q: l.q, item: l.item, desc: tkWrap(l.desc, tkW('desc'), 7.5), po: l.po, min: tkMoney(num(l.min)), add: num(l.add) != null || r ? tkMoney(num(l.add) || 0) : '', start: usDate(l.start), stop: usDate(l.stop), md: r ? String(num(l.minDays) ?? 1) : '', ad: r ? String(num(l.addDays) || 0) : '', sub: r ? tkMoney(r.sub) : '', tot: r ? tkMoney(r.tot) : '', itemL: tkWrap(l.item, tkW('item'), 7.5), poL: tkWrap(l.po, tkW('po'), 7.5) })),
-    company: coName(), totals: t, remit: (set.company && set.company.remit) || [], disclaimer: (set.company && set.company.disclaimer) || ''
+    company: coName(), totals: t, remit: (set.company && set.company.remit) || [], disclaimer: (set.company && set.company.disclaimer) || '',
+    sign: j.ft.sign && j.ft.sign.img ? j.ft.sign : null,
+    stamp: j.ft.stamp && j.ft.stamp.required ? { title: j.ft.stamp.title || g.customer || '', lines: (j.ft.stamp.lines || []).filter(x => String(x.k || '').trim() || String(x.v || '').trim()) } : null
   };
 }
 /* page layout -> list of pages, each a list of drawing ops in points */
 function tkLayout(m) {
   const LH = 9.4, rowH = r => Math.max(r.desc.length, r.itemL.length, r.poL.length, 2) * LH + 9;
-  const pages = [], TOP1 = 314, TOPn = 178, BOTTOM = 690, TOTALS_H = 112 + Math.max(0, tkWrap(m.disclaimer, 176, 8).length - 3) * 10;
+  const STAMP_H = m.stamp ? 30 + Math.max(1, m.stamp.lines.length) * 12 : 0;
+  const pages = [], TOP1 = 314, TOPn = 178, BOTTOM = 690, TOTALS_H = Math.max(112 + Math.max(0, tkWrap(m.disclaimer, 176, 8).length - 3) * 10, STAMP_H ? 30 + STAMP_H : 0);
   let cur = [], y = TOP1, first = true;
   const pageList = [];
   for (const r of m.rows) { const h = rowH(r); if (y + h > BOTTOM && cur.length) { pageList.push({ rows: cur, first }); cur = []; first = false; y = TOPn; } cur.push(r); y += h; }
@@ -2554,9 +2666,22 @@ function tkLayout(m) {
       [['Subtotal', tkMoney(t.subtotal)], ['Total Discount', tkMoney(t.discount)], ['Tax', tkMoney(t.tax)]].forEach(([l, v], k) => { T(470, yy + k * 11, l, { size: 8.5, align: 'right' }); T(576, yy + k * 11, v, { size: 8.5, align: 'right' }); });
       T(470, yy + 44, 'AMOUNT DUE:', { size: 10, bold: 1, align: 'right' }); T(576, yy + 44, tkMoney(t.due), { size: 10, bold: 1, align: 'right' });
       tkWrap(m.disclaimer, 176, 8).forEach((s, k) => T(400, yy + 74 + k * 10, s, { size: 8 }));
+      if (m.stamp) {   // the customer's stamp: their coding lines, filled in
+        const sx = 36, sy = yy + 14, sw = 300;
+        ops.push({ t: 'rect', x: sx, y: sy, w: sw, h: STAMP_H, lw: 1.6 }, { t: 'rect', x: sx + 3, y: sy + 3, w: sw - 6, h: STAMP_H - 6, lw: 0.5 });
+        T(sx + sw / 2, sy + 16, tkWrap(String(m.stamp.title || 'CUSTOMER STAMP').toUpperCase(), sw - 20, 9, 1)[0] || '', { size: 9, bold: 1, align: 'center' });
+        ops.push({ t: 'line', x1: sx + 10, y1: sy + 21, x2: sx + sw - 10, y2: sy + 21, w: 0.4 });
+        m.stamp.lines.forEach((l, k) => { const ly = sy + 33 + k * 12; T(sx + 12, ly, (tkWrap(l.k || '', 118, 8, 1)[0] || '') + ':', { size: 8, bold: 1 }); T(sx + 136, ly, tkWrap(l.v || '', sw - 148, 8)[0] || '', { size: 8 }); ops.push({ t: 'line', x1: sx + 134, y1: ly + 2.5, x2: sx + sw - 12, y2: ly + 2.5, w: 0.3 }); });
+      }
     }
     T(64, 706, 'SIGNATURE:', { size: 9, bold: 1 }); ops.push({ t: 'line', x1: 118, y1: 707, x2: 380, y2: 707, w: 0.6 });
     T(398, 706, 'DATE:', { size: 9, bold: 1 }); ops.push({ t: 'line', x1: 428, y1: 707, x2: 566, y2: 707, w: 0.6 });
+    if (m.sign) {   // the customer's electronic signature on every page
+      const r = m.sign.ratio || 3.5, h = Math.min(30, 220 / r), w = h * r;
+      ops.push({ t: 'img', src: m.sign.img, x: 124, y: 704 - h, w, h });
+      T(432, 703, usDate(m.sign.date) || '', { size: 9 });
+      T(118, 716, `${m.sign.name ? m.sign.name + (m.sign.title ? ', ' + m.sign.title : '') + ' · ' : ''}signed electronically${m.sign.at ? ' ' + new Date(m.sign.at).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''}`, { size: 6.5 });
+    }
     T(306, 735, 'Please Remit Payment To:', { size: 9, align: 'center' });
     m.remit.forEach((s, k) => T(306, 755 + k * 10.5, s, { size: 9, align: 'center' }));
     T(576, 778, `${pi + 1} of ${N}`, { size: 9, align: 'right' });
@@ -2567,7 +2692,8 @@ function tkLayout(m) {
 function tkHtmlPages(m) {
   const pages = tkLayout(m), E = H;
   return pages.map(ops => `<section class="tkp">${ops.map(o => {
-    if (o.t === 'img') return `<img src="${logoUrl()}" alt="${E(m.company || 'Company logo')}" style="position:absolute;left:${o.x}pt;top:${o.y}pt;width:${o.w}pt;height:${o.h}pt">`;
+    if (o.t === 'img') return `<img src="${o.src || logoUrl()}" alt="${o.src ? 'Customer signature' : E(m.company || 'Company logo')}" style="position:absolute;left:${o.x}pt;top:${o.y}pt;width:${o.w}pt;height:${o.h}pt">`;
+    if (o.t === 'rect') return `<div style="position:absolute;left:${o.x}pt;top:${o.y}pt;width:${o.w}pt;height:${o.h}pt;border:${o.lw}pt solid #000;box-sizing:border-box"></div>`;
     if (o.t === 'line') return `<div style="position:absolute;left:${o.x1}pt;top:${o.y1 - o.w / 2}pt;width:${o.x2 - o.x1}pt;height:0;border-top:${o.w}pt solid #000"></div>`;
     const top = o.y - o.size * 0.86, style = `position:absolute;top:${top}pt;font-size:${o.size}pt;line-height:1;white-space:pre;${o.bold ? 'font-weight:700;' : ''}`;
     if (o.align === 'right') return `<span style="${style}right:${612 - o.x}pt;text-align:right">${E(o.s)}</span>`;
@@ -2582,7 +2708,8 @@ function tkPdf(doc, m, firstPage) {
   pages.forEach((ops, i) => {
     if (!(firstPage && i === 0)) doc.addPage('letter', 'portrait');
     for (const o of ops) {
-      if (o.t === 'img') { try { doc.addImage(logoUrl(), logoFmt(), o.x, o.y, o.w, o.h); } catch (e) { } }
+      if (o.t === 'img') { try { doc.addImage(o.src || logoUrl(), o.src ? 'PNG' : logoFmt(), o.x, o.y, o.w, o.h); } catch (e) { } }
+      else if (o.t === 'rect') { doc.setLineWidth(o.lw); doc.setDrawColor(0); doc.rect(o.x, o.y, o.w, o.h); }
       else if (o.t === 'line') { doc.setLineWidth(o.w); doc.setDrawColor(0); doc.line(o.x1, o.y1, o.x2, o.y2); }
       else { doc.setFont('helvetica', o.bold ? 'bold' : 'normal'); doc.setFontSize(o.size); doc.setTextColor(0); doc.text(pdfSafe(o.s), o.x, o.y, { align: o.align }); }
     }
@@ -2609,7 +2736,7 @@ V.ft = () => {
   <div class="cols2" style="margin-top:14px;align-items:start">
    <div class="row">${J.mods.daily ? `<button type="button" class="btn sm" data-act="importcosts">Copy daily cost lines onto the ticket</button>` : ''}<span class="small muted">The printed ticket, PDF and Excel use the same signature-page layout.</span></div>
    <div class="stat"><div><span>Discountable charges</span><b data-o="t_dsc"></b></div><div><span>Subtotal</span><b data-o="t_sub"></b></div><div><span>Total discount</span><b data-o="t_disc"></b></div><div><span>Taxable</span><b data-o="t_taxable"></b></div><div><span>Tax</span><b data-o="t_tax"></b></div><div><span>Amount due</span><b data-o="t_due"></b></div></div>
-  </div>`;
+  </div>${signoffSection()}`;
 };
 
 V.files = filesView; V.tools = toolsView; V.invoice = invoiceView;
@@ -3144,7 +3271,7 @@ function htmlFrom(S, title, autoPrint) {
   .rh{display:flex;align-items:center;gap:16px;border-bottom:4px solid #2563EB;padding-bottom:8px;margin-bottom:10px}.rh img{height:46px}.rh h1{font-size:20px;margin:0}.rh p{margin:2px 0 0;color:#555}
   h2{font-size:14px;margin:14px 0 6px}table{border-collapse:collapse;width:100%;margin-bottom:8px}th,td{border:1px solid #c8c8c8;padding:4px 6px;text-align:left;vertical-align:top}
   .land table.g{font-size:10px}table.g thead th{background:#1a1a1a;color:#fff;font-weight:700}.n{text-align:right;white-space:nowrap}table.kv th{background:#f2f2f2;width:30%;font-weight:700}table.four th{width:17%}
-  tfoot td{text-align:right;font-weight:700;background:#f7f7f7}tfoot tr.k td{background:#1E293B;color:#fff}.none{color:#888;text-align:center}table.dw td{vertical-align:middle}table.dw td.im{width:48px;text-align:center;padding:2px}table.dw td.im img{display:block;margin:0 auto}.sig{margin-top:26px}.tc p{font-size:10.5px;margin:0 0 6px}.drw{text-align:center;break-inside:avoid}.drw svg{max-width:100%;width:auto;height:auto;max-height:8.4in}.small{font-size:10px;color:#555}
+  tfoot td{text-align:right;font-weight:700;background:#f7f7f7}tfoot tr.k td{background:#0B0B0B;color:#fff}.none{color:#888;text-align:center}table.dw td{vertical-align:middle}table.dw td.im{width:48px;text-align:center;padding:2px}table.dw td.im img{display:block;margin:0 auto}.sig{margin-top:26px}.tc p{font-size:10.5px;margin:0 0 6px}.drw{text-align:center;break-inside:avoid}.drw svg{max-width:100%;width:auto;height:auto;max-height:8.4in}.small{font-size:10px;color:#555}
   .bar{max-width:8in;margin:12px auto;font:14px Arial;color:#333}
   ${S.some(s => s.ticket) ? TK_CSS + '@page tk{size:letter;margin:0}.tkp{page:tk}' : ''}
   @page{size:letter;margin:.45in}@page land{size:letter landscape;margin:.4in}
@@ -3232,7 +3359,7 @@ async function buildXlsx(j) {
   const XL = window.ExcelJS, wb = new XL.Workbook();
   wb.creator = coName() || 'Field Tool Kit'; wb.company = coName(); wb.created = new Date();
   wb.calcProperties = { fullCalcOnLoad: true };
-  const g = j.gi, BLK = 'FF1E293B', YEL = 'FF93C5FD', INP = 'FFFFF6CC', LAB = 'FFF2F2F2', GRID = 'FFD0D0D0';
+  const g = j.gi, BLK = 'FF0B0B0B', YEL = 'FFF3E700', INP = 'FFFFF6CC', LAB = 'FFF2F2F2', GRID = 'FFD0D0D0';
   const F = (o = {}) => ({ name: 'Arial', size: 10, ...o });
   const solid = argb => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
   const bord = { top: { style: 'thin', color: { argb: GRID } }, left: { style: 'thin', color: { argb: GRID } }, bottom: { style: 'thin', color: { argb: GRID } }, right: { style: 'thin', color: { argb: GRID } } };
