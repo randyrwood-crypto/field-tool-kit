@@ -187,6 +187,53 @@ function districtUtil(rows) {
     return { district: d, hands: own.length, days, capacity: cap, pct: cap ? Math.round(days / cap * 100) : null, borrowed, borrowedDays: borrowed.reduce((a, b) => a + b.days, 0), lent };
   });
 }
+/* daily cost lines -> field ticket lines, one line per item.
+   Lines with the same serial number or the same description (any report day) become one ticket line:
+   the first day is the minimum charge, each later day an additional day at the later-day price.
+   Items whose quantity changes day to day (mileage, hours) at one price are summed into one line.
+   A ticket line already carrying that serial or description is updated instead of duplicated. */
+function mergeDailyCosts(days, lines) {
+  const norm = v => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const same = (a, b) => (a.sn && b.sn && a.sn === b.sn) || (a.dn && b.dn && a.dn === b.dn);
+  const groups = [];
+  (days || []).forEach((day, di) => (day.costs || []).filter(c => String(c.desc ?? '').trim() || String(c.sn ?? '').trim() || num(c.q) != null).forEach(c => {
+    const e = { sn: norm(c.sn), dn: norm(c.desc), c, date: day.date || '', di };
+    let g = groups.find(g => g.items.some(x => same(x, e)));
+    if (!g) groups.push(g = { items: [] });
+    g.items.push(e);
+  }));
+  const out = (lines || []).filter(l => String(l.desc ?? '').trim() || num(l.q) != null || String(l.item ?? '').trim()).map(l => ({ ...l }));
+  let added = 0, merged = 0;
+  for (const g of groups) {
+    const it = g.items.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '') || a.di - b.di);
+    const f = it[0].c, dates = it.map(x => x.date).filter(Boolean).sort();
+    const dayKeys = [...new Set(it.map(x => x.date || '#' + x.di))];
+    const qs = new Set(it.map(x => num(x.c.q) ?? 1)), ps = new Set(it.map(x => num(x.c.p)));
+    const sn = it.map(x => String(x.c.sn ?? '').trim()).find(Boolean) || '', desc = it.map(x => String(x.c.desc ?? '').trim()).find(Boolean) || '';
+    let row;
+    if (qs.size > 1 && ps.size === 1) {            /* quantity items: one line, quantities added */
+      row = { q: String(+it.reduce((a, x) => a + (num(x.c.q) ?? 0), 0).toFixed(4)), min: f.p ?? '', add: '', minDays: '1', addDays: '0' };
+    } else {                                        /* day items: first day + additional days */
+      const firstDay = dayKeys[0], later = it.filter(x => (x.date || '#' + x.di) !== firstDay);
+      row = { q: f.q ?? '', min: f.p ?? '', add: later.length ? (later[0].c.p ?? '') : '', minDays: '1', addDays: String(Math.max(0, dayKeys.length - 1)) };
+    }
+    row.start = dates[0] || ''; row.stop = dates.at(-1) || '';
+    const key = { sn: norm(sn), dn: norm(desc) };
+    const ex = out.find(l => same({ sn: norm(l.item), dn: norm(l.desc) }, key));
+    if (ex) {
+      Object.assign(ex, { q: row.q, start: row.start || ex.start, stop: row.stop || ex.stop, minDays: row.minDays, addDays: row.addDays });
+      if (num(ex.min) == null) ex.min = row.min;
+      if (num(ex.add) == null && num(row.add) != null) ex.add = row.add;
+      if (!String(ex.item ?? '').trim() && sn) ex.item = sn;
+      if (!String(ex.desc ?? '').trim()) ex.desc = desc;
+      merged++;
+    } else {
+      out.push({ q: row.q, item: sn, desc, po: '', min: row.min, add: row.add, start: row.start, stop: row.stop, minDays: row.minDays, addDays: row.addDays, d: f.d ?? '', tax: false });
+      added++;
+    }
+  }
+  return { lines: out, added, merged, groups: groups.length };
+}
 const riskOf = s => { const l = num(s.l), e = num(s.e), c = num(s.c); return l && e && c ? l * e * c : null; };
 
-if (typeof module !== 'undefined') module.exports = { utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
+if (typeof module !== 'undefined') module.exports = { mergeDailyCosts, utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
