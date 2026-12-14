@@ -264,3 +264,6 @@ For the ticket:
 - **Subtotal** is the sum of the line totals.
 - **Tax** = the job's tax rate × the totals of lines marked *Tax*.
 - **Amount due** = subtotal + tax.
+
+### Tubing tally: pulling out and highlights
+**Reverse order for pulling out** flips the joint list so the top joint is first (the first joint becomes the last). In that order the columns read joints pulled, joints left in the hole, tubing pulled and the end of tubing after each pull; press it again to go back to the running-in order. The marker button on each row highlights the whole line, just the length, just the note, or both, in yellow, green or pink (e.g. last joint tallied, last joint in the hole). Remove one highlight from the row's marker, or all of them with **Remove all highlights**. The reversed order and highlights carry through to the PDF and Excel.

@@ -88,7 +88,7 @@ table.grid{border-collapse:collapse;width:100%;font-size:15px}
 .grid tr:hover td{background:color-mix(in srgb,var(--y) 8%,transparent)}
 .del{width:36px;height:36px;border:0;background:transparent;color:var(--muted);font-size:20px;cursor:pointer;border-radius:6px}
 .del:hover{color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)}
-.add{margin-top:8px}input.tm{min-width:5.5em;font-variant-numeric:tabular-nums}
+.add{margin-top:8px}.hl-y{--hl:#FFF176}.hl-g{--hl:#B9F6CA}.hl-p{--hl:#FFC1E3}tr.hl>td,tr.hl>td input,td.hlc,td.hlc input{background:var(--hl)!important}tr.hl>td{box-shadow:inset 0 1px 0 rgba(0,0,0,.08)}.hlbtn{border:1px solid var(--line);background:#fff;border-radius:6px;padding:3px 5px;cursor:pointer;color:#777;line-height:0}.hlbtn.on{color:#111;border-color:#111;background:#FFF176}.hlsw{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--hl);border:1px solid rgba(0,0,0,.2)}.ro .hlbtn{display:none}input.tm{min-width:5.5em;font-variant-numeric:tabular-nums}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .chip{min-height:40px;padding:4px 12px;border-radius:20px;border:1px solid var(--line);background:var(--field);cursor:pointer;font-size:14px;font-weight:600;line-height:1.1;text-align:left}
 .chip small{display:block;font-weight:500;color:var(--muted);font-size:12px}
@@ -405,9 +405,12 @@ const annCap = (outerId, innerOd) => { const a = num(outerId), b = num(innerOd);
 function tallyCalc(t) {
   const tools = sum((t.tools || []).map(x => num(x.len) || 0)), kb = num(t.kb) || 0, tot = num(t.totJts);
   let n = 0, cum = 0, singles = [];
+  const all = (t.jts || []).reduce((a, j) => { const L = num(j.len); return L == null ? a : { n: a.n + (L < 50 ? 1 : 2), len: a.len + L }; }, { n: 0, len: 0 });
   const rows = (t.jts || []).map(j => {
     const L = num(j.len); if (L == null) return null;
     n += L < 50 ? 1 : 2; cum += L;
+    /* pulling out of the hole (order reversed, top joint first): joints pulled, joints still in the hole, tubing pulled, end of tubing after this joint */
+    if (t.pooh) return { jt: n, left: all.n - n, tub: cum, withTools: tools + all.len - cum, depth: kb + tools + all.len - cum };
     return { jt: n, left: tot != null ? tot - n : null, tub: cum, withTools: tools + cum, depth: kb + tools + cum };
   });
   const p = t.pipe || {};
@@ -416,6 +419,14 @@ function tallyCalc(t) {
     capTbg: cap(p.tbgId), capCsg: cap(p.csgId), capOh: cap(p.ohId), annCsg: annCap(p.csgId, p.tbgOd), annOh: annCap(p.ohId, p.tbgOd) };
 }
 
+/* tally column labels: running in (as tallied) or pulling out (order reversed) */
+const tallyHeads = t => t && t.pooh ? ['Length (ft)', 'Joints pulled', 'Jts left in hole', 'Tubing pulled', 'End of tubing after pull'] : ['Length (ft)', 'Joint #', 'Jts left', 'Tubing total', 'Depth w/ KB + tools'];
+/* reverse the joints (first becomes last); blank rows stay at the bottom */
+function reverseTally(t) {
+  const jts = t.jts || [], used = j => num(j.len) != null || String(j.note || '').trim() || j.hl;
+  let last = jts.length - 1; while (last >= 0 && !used(jts[last])) last--;
+  t.jts = jts.slice(0, last + 1).reverse().concat(jts.slice(last + 1)); t.pooh = !t.pooh; return t;
+}
 /* BHA — running length from the top tool down, total length */
 function bhaCalc(b) {
   let cum = 0; const rows = (b.tools || []).map(x => { const L = num(x.len); if (L == null) return null; cum += L; return cum; });
@@ -608,7 +619,7 @@ function mergeDailyCosts(days, lines) {
 }
 const riskOf = s => { const l = num(s.l), e = num(s.e), c = num(s.c); return l && e && c ? l * e * c : null; };
 
-if (typeof module !== 'undefined') module.exports = { FTS_OUT, ftsStatus, mergeDailyCosts, utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
+if (typeof module !== 'undefined') module.exports = { tallyHeads, reverseTally, FTS_OUT, ftsStatus, mergeDailyCosts, utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
 
 </script>
 <script>
@@ -2637,8 +2648,9 @@ function fld(label, p, t, o = {}) { return `<div class="fld"><label for="f-${p}"
 /* editable table: cols = [{k,l,t:'text'|'num'|'time'|'date'|'sel',w,calc:true,opts}] ; outputs filled by calc() via data-o */
 function grid(path, cols, o = {}) {
   const rows = val(path) || [];
-  const head = (o.num ? '<th class="n">#</th>' : '') + cols.map(c => `<th class="${c.t === 'num' || c.calc ? 'n' : ''}" style="${c.wide ? 'width:38%;' : ''}${c.w ? 'min-width:' + c.w : ''}">${c.l}</th>`).join('') + '<th aria-label="Remove"></th>';
-  const body = rows.map((r, i) => `<tr>${o.num ? `<td class="idx">${i + 1}</td>` : ''}${cols.map(c => c.calc ? `<td class="calc" data-o="${path}.${i}.${c.k}"></td>` : `<td>${inp(`${path}.${i}.${c.k}`, c.t || 'text', { label: c.l.replace(/<[^>]+>/g, '') + ' row ' + (i + 1), opts: c.opts })}</td>`).join('')}<td class="x"><button type="button" class="del" data-del="${path}.${i}" aria-label="Remove row ${i + 1}">×</button></td></tr>`).join('');
+  const head = (o.num ? '<th class="n">#</th>' : '') + cols.map(c => `<th class="${c.t === 'num' || c.calc ? 'n' : ''}" style="${c.wide ? 'width:38%;' : ''}${c.w ? 'min-width:' + c.w : ''}">${c.l}</th>`).join('') + (o.extra ? `<th aria-label="${H(o.extraLabel || '')}"></th>` : '') + '<th aria-label="Remove"></th>';
+  const rc = (r, i) => o.rowCls ? o.rowCls(r || {}, i) : '', cc = (r, i, k) => o.cellCls ? o.cellCls(r || {}, i, k) : '';
+  const body = rows.map((r, i) => `<tr${rc(r, i) ? ` class="${rc(r, i)}"` : ''}>${o.num ? `<td class="idx">${i + 1}</td>` : ''}${cols.map(c => c.calc ? `<td class="calc ${cc(r, i, c.k)}" data-o="${path}.${i}.${c.k}"></td>` : `<td${cc(r, i, c.k) ? ` class="${cc(r, i, c.k)}"` : ''}>${inp(`${path}.${i}.${c.k}`, c.t || 'text', { label: c.l.replace(/<[^>]+>/g, '') + ' row ' + (i + 1), opts: c.opts })}</td>`).join('')}${o.extra ? `<td class="x">${o.extra(r || {}, i)}</td>` : ''}<td class="x"><button type="button" class="del" data-del="${path}.${i}" aria-label="Remove row ${i + 1}">×</button></td></tr>`).join('');
   const foot = o.foot ? `<tfoot><tr><td colspan="${cols.length + (o.num ? 1 : 0) - 1}">${o.foot[0]}</td><td data-o="${o.foot[1]}"></td><td></td></tr></tfoot>` : '';
   return `<div class="scroll"><table class="grid"><thead><tr>${head}</tr></thead><tbody>${body || ''}</tbody>${foot}</table></div>
     <button type="button" class="btn sm add" data-add="${path}"${o.tpl ? ` data-tpl='${H(JSON.stringify(o.tpl))}'` : ''}>+ ${o.add || 'Add row'}</button>`;
@@ -2903,8 +2915,34 @@ function tallyBhaBar() {
     ${linked ? '<button type="button" class="btn sm ghost" data-act="bhaunlink">Edit tools by hand</button>' : '<button type="button" class="btn sm pri" data-act="bhapull">Use this BHA</button>'}</div>
     <p class="small muted" style="margin:6px 0 0">${linked ? `Linked to ${H(bhaLabel(J.bha[+t.bhaLink], +t.bhaLink))}: the tools and lengths below follow that BHA. ${J.bha.length > 1 ? 'Pick another BHA above to switch.' : ''}` : `${list.length ? 'Fills the list below with every tool and length on that BHA, and keeps it in step when the BHA changes.' : 'The BHAs on the BHA tab have no tools yet.'}`}</p></div>`;
 }
+/* tally highlights: whole line, or just the length or the note; three marker colors */
+const HL_COLORS = { y: 'Yellow', g: 'Green', p: 'Pink' }, HL_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M15.2 3.3 20.7 8.8 10 19.5H4.5V14L15.2 3.3Zm0 2.8L6.5 14.8v2.7h2.7L17.9 8.8 15.2 6.1ZM3 21h18v1.5H3z"/></svg>';
+function tallyBar() {
+  const t = J.tally, n = (t.jts || []).filter(j => j.hl).length;
+  return `<div class="row tallybar${t.pooh ? ' pooh' : ''}" style="align-items:center;margin:10px 0">
+    <button type="button" class="btn sm${t.pooh ? ' pri' : ''}" data-act="tallyrev" aria-pressed="${!!t.pooh}">⇅ Reverse order${t.pooh ? ' (back to running in)' : ' for pulling out'}</button>
+    <span class="small muted">${t.pooh ? '<b>Pulling out of the hole:</b> the top joint is first. Joints pulled, joints left in the hole, tubing pulled and the end of tubing after each pull.' : 'Order as tallied running in. Reverse it to read top joint first when pulling out of the hole.'}</span>
+    <span style="flex:1"></span>${n ? `<span class="small muted">${n} highlighted</span><button type="button" class="btn sm ghost" data-act="hlclear">Remove all highlights</button>` : '<span class="small muted">Tap the marker on a row to highlight it.</span>'}</div>`;
+}
+function hlDialog(i) {
+  const j = J.tally.jts[i]; if (!j) return; const h = j.hl || {}, dlg = $('#dlg');
+  const what = h.line ? 'line' : h.len && h.note ? 'both' : h.len ? 'len' : h.note ? 'note' : 'line', col = h.line || h.len || h.note || 'y';
+  const r = (name, v, l, c) => `<label class="radio"><input type="radio" name="${name}" value="${v}"${c === v ? ' checked' : ''}> ${l}</label>`;
+  dlg.innerHTML = `<h2 style="margin-top:0">Highlight row ${i + 1}</h2><p class="small muted">${num(j.len) != null ? f2(num(j.len)) + ' ft' : 'Blank row'}${j.note ? ' · ' + H(j.note) : ''}</p>
+    <fieldset class="plain ustat"><legend class="small"><b>What to highlight</b></legend>${r('hl-w', 'line', 'Whole line', what)}${r('hl-w', 'note', 'Note only', what)}${r('hl-w', 'len', 'Length only', what)}${r('hl-w', 'both', 'Length and note', what)}</fieldset>
+    <fieldset class="plain ustat"><legend class="small"><b>Color</b></legend>${Object.entries(HL_COLORS).map(([k, l]) => r('hl-c', k, `<span class="hlsw hl-${k}"></span>${l}`, col)).join('')}</fieldset>
+    <div class="row" style="justify-content:space-between;margin-top:10px"><button type="button" class="btn ghost" data-hl="off"${j.hl ? '' : ' disabled'}>Remove highlight</button><span><button type="button" class="btn ghost" data-close>Cancel</button> <button type="button" class="btn pri" data-hl="on">Highlight</button></span></div>`;
+  dlg.showModal();
+  dlg.onclick = ev => {
+    if (ev.target.closest('[data-close]')) return dlg.close();
+    const b = ev.target.closest('[data-hl]'); if (!b || b.disabled) return;
+    if (b.dataset.hl === 'off') delete j.hl;
+    else { const w = dlg.querySelector('input[name=hl-w]:checked').value, c = dlg.querySelector('input[name=hl-c]:checked').value; j.hl = w === 'line' ? { line: c } : w === 'both' ? { len: c, note: c } : { [w]: c }; }
+    dlg.close(); touch(); render();
+  };
+}
 V.tally = () => {
-  const t = J.tally;
+  const t = J.tally, th = tallyHeads(t);
   syncTallyBha();
   outs = () => {
     const c = tallyCalc(t), o = {};
@@ -2940,7 +2978,10 @@ V.tally = () => {
    <div><div class="fld"><label for="bulk">Paste or type a batch — one joint per line, a note after the length is kept</label><textarea id="bulk" rows="5" placeholder="31.62&#10;31.48 tag&#10;63.10&#10;31.55, 31.60, 31.71"></textarea></div>
     <div class="row" style="margin-top:8px;align-items:center"><button type="button" class="btn" data-act="bulk">Add batch</button><span class="small muted" id="bulkcount" aria-live="polite">Paste a column from the field book or a spreadsheet.</span></div></div>
   </div>
-  ${grid('tally.jts', [{ k: 'len', l: 'Length (ft)', t: 'num', w: '6em' }, { k: 'jt', l: 'Joint #', calc: 1 }, { k: 'left', l: 'Jts left', calc: 1 }, { k: 'tub', l: 'Tubing total', calc: 1 }, { k: 'depth', l: 'Depth w/ KB + tools', calc: 1 }, { k: 'note', l: 'Notes (tag, KOP, 30°/60°/90°, TD)', w: '14em' }], { num: 1, add: 'Add blank row' })}`;
+  ${tallyBar()}
+  ${grid('tally.jts', [{ k: 'len', l: th[0], t: 'num', w: '6em' }, { k: 'jt', l: th[1], calc: 1 }, { k: 'left', l: th[2], calc: 1 }, { k: 'tub', l: th[3], calc: 1 }, { k: 'depth', l: th[4], calc: 1 }, { k: 'note', l: 'Notes (tag, KOP, 30°/60°/90°, TD)', w: '14em' }],
+    { num: 1, add: 'Add blank row', rowCls: r => r.hl && r.hl.line ? 'hl hl-' + r.hl.line : '', cellCls: (r, i, k) => r.hl && !r.hl.line && r.hl[k] ? 'hlc hl-' + r.hl[k] : '', extraLabel: 'Highlight',
+      extra: (r, i) => `<button type="button" class="hlbtn${r.hl ? ' on' : ''}" data-act="hlrow" data-i="${i}" title="Highlight" aria-label="Highlight row ${i + 1}">${HL_ICON}</button>` })}`;
 };
 
 /* ---------- BHA drawing sheet ---------- */
@@ -3239,6 +3280,10 @@ main.addEventListener('click', async e => {
     return own ? ask('Replace the tools in the string?', `The ${own} tool${own > 1 ? 's' : ''} typed in by hand will be replaced by the tools on that BHA.`, 'Use this BHA', go2) : go2(); }
   if (a === 'bhaunlink') { J.tally.bhaLink = ''; (J.tally.tools || []).forEach(x => delete x.fromBha); touch(); render(); toast('Tools unlinked — edit them by hand'); return; }
   if (a === 'blankn') { const v = Math.floor(Number($('#addn').value)); if (!(v >= 1 && v <= 1000)) { toast('Type how many joints to add (1 to 1,000).'); $('#addn').focus(); return; } }
+  if ((a === 'tallyrev' || a === 'hlclear') && RO) return;
+  if (a === 'tallyrev') { reverseTally(J.tally); touch(); render(); toast(J.tally.pooh ? 'Order reversed — top joint first for pulling out' : 'Back to the running-in order'); return; }
+  if (a === 'hlrow') { if (!RO) hlDialog(+d.i); return; }
+  if (a === 'hlclear') { ask('Remove all highlights?', 'Every highlighted row on the tally goes back to plain.', 'Remove highlights', () => { J.tally.jts.forEach(j => delete j.hl); touch(); render(); }); return; }
   if (a === 'blank10' || a === 'blank20' || a === 'blank250' || a === 'blankn') { const n = a === 'blank10' ? 10 : a === 'blank20' ? 20 : a === 'blank250' ? 250 : Math.floor(Number($('#addn').value)), start = J.tally.jts.length; for (let k = 0; k < n; k++) J.tally.jts.push({}); touch(); render(); document.querySelector(`[data-p="tally.jts.${start}.len"]`)?.focus(); return; }
   if (a === 'addbha') { const prev = J.bha[ui.bha], nb = newBha(J.bha.length + 1); if (prev?.well) nb.well = { ...prev.well }; J.bha.push(nb); ui.bha = J.bha.length - 1; touch(); render(); toast('New BHA page — well info copied from the last one'); return; }
   if (a === 'libadd') { openLib('add'); return; }
@@ -3297,7 +3342,7 @@ function sections(j, keys, opt = {}) {
   const g = j.gi, S = [];
   const head4 = () => ({ kv: [['Customer', g.customer], ['Ticket #', g.ticket], ['Lease / well', jobName(j)], ['Rig', g.rig], ['County / state', [g.county, g.state].filter(Boolean).join(', ')], ['AFE / PO', g.afe], ['Company man', g.dayCo], ['Supervisor', g.daySup]], cols: 4 });
   const sec = (title, sub, blocks, land) => S.push({ title, sub: sub || '', blocks, land: !!land });
-  const T = (head, rows, o = {}) => ({ t: { head, rows: rows.map(r => r.map(c => c == null ? '' : String(c))), num: o.num || [], foot: o.foot || [] } });
+  const T = (head, rows, o = {}) => ({ t: { head, rows: rows.map(r => r.map(c => c == null ? '' : String(c))), num: o.num || [], foot: o.foot || [], fills: o.fills || null } });
   const pct = d => num(d) ? d + '%' : '';
   if (keys.includes('setup')) sec('General information', 'Job setup', [{ kv: GI_L.concat(GI_R).filter(x => typeof x !== 'string').map(x => [x[1], x[2] === 'date' ? usDate(g[x[0]]) : g[x[0]]]), cols: 4 }]);
   if (keys.includes('daily')) {
@@ -3327,7 +3372,9 @@ function sections(j, keys, opt = {}) {
     const t = j.tally, c = tallyCalc(t), p = t.pipe || {}, rows = (t.jts || []).map((x, i) => ({ x, i, r: c.rows[i] })).filter(o => o.r), tools = (t.tools || []).filter(x => x.desc || x.len);
     const b = [head4(), { kv: [['Tubing', [p.tbgOd && p.tbgOd + '" OD', p.tbgWt && p.tbgWt + '#/ft', p.tbgId && p.tbgId + '" ID', p.tbgGrade, p.tbgThread].filter(Boolean).join(' · ')], ['Casing', [p.csgOd && p.csgOd + '" OD', p.csgId && p.csgId + '" ID', p.csgSet && 'set @ ' + p.csgSet].filter(Boolean).join(' · ')], ['KB correction', (t.kb || '0') + ' ft'], ['Tools / BHA', f2(c.tools) + ' ft'], ['Total tubing / with tools', f2(c.tubing) + ' / ' + f2(c.withTools) + ' ft'], ['Depth (KB + tools + tubing)', f2(c.depth) + ' ft'], ['Joints / avg joint / avg stand', `${c.joints} / ${f2(c.avgJt)} / ${f2(c.avgStand)} ft`], ['Tbg / csg / annulus cap. (bbl/ft)', `${f2(c.capTbg, 5)} / ${f2(c.capCsg, 5)} / ${f2(c.annCsg, 5)}`]], cols: 4 }];
     if (tools.length) b.push({ h: 'Tools / BHA' }, T(['Tool', 'Length (ft)'], tools.map(x => [x.desc, x.len]), { num: [1], foot: [['Tools total', f2(c.tools)]] }));
-    b.push({ h: 'Joints' }, T(['#', 'Length', 'Joint #', 'Jts left', 'Tubing total', 'Depth w/ KB + tools', 'Notes'], rows.map(o => [o.i + 1, f2(num(o.x.len)), o.r.jt, o.r.left ?? '', f2(o.r.tub), f2(o.r.depth), o.x.note]), { num: [0, 1, 2, 3, 4, 5], foot: [['Total tubing', f2(c.tubing)], ['Depth (KB + tools + tubing)', f2(c.depth), 1]] }));
+    const th = tallyHeads(t), HLC = { y: '#FFF176', g: '#B9F6CA', p: '#FFC1E3' };
+    b.push({ h: t.pooh ? 'Joints — pulling out of the hole (top joint first)' : 'Joints' }, T(['#', th[0].replace(' (ft)', ''), th[1], th[2], th[3], th[4], 'Notes'], rows.map(o => [o.i + 1, f2(num(o.x.len)), o.r.jt, o.r.left ?? '', f2(o.r.tub), f2(o.r.depth), o.x.note]), { num: [0, 1, 2, 3, 4, 5],
+      fills: rows.map(o => { const h = o.x.hl; if (!h) return null; if (h.line) return { row: HLC[h.line] }; return { cells: { ...(h.len ? { 1: HLC[h.len] } : {}), ...(h.note ? { 6: HLC[h.note] } : {}) } }; }), foot: [['Total tubing', f2(c.tubing)], ['Depth (KB + tools + tubing)', f2(c.depth), 1]] }));
     sec('Tubing tally', c.joints + ' joints · ' + f2(c.tubing) + ' ft tubing', b);
   }
   if (keys.includes('bha')) j.bha.forEach((b, bi) => {
@@ -3370,7 +3417,7 @@ function htmlFrom(S, title, autoPrint) {
   const E = H, chunk = (a, n) => a.reduce((r, x, i) => (i % n ? r[r.length - 1].push(x) : r.push([x]), r), []);
   const blk = b => b.h ? `<h2>${E(b.h)}</h2>`
     : b.kv ? (b.cols === 4 ? `<table class="kv four">${chunk(b.kv, 2).map(r => `<tr>${r.map(([l, v]) => `<th>${E(l)}</th><td>${E(v ?? '')}</td>`).join('')}${r.length < 2 ? '<th></th><td></td>' : ''}</tr>`).join('')}</table>` : `<table class="kv">${b.kv.map(([l, v]) => `<tr><th>${E(l)}</th><td>${E(v ?? '')}</td></tr>`).join('')}</table>`)
-    : b.t ? `<table class="g${b.t.img ? ' dw' : ''}"><thead><tr>${b.t.head.map((h, i) => `<th${b.t.num.includes(i) ? ' class="n"' : ''}>${E(h)}</th>`).join('')}</tr></thead><tbody>${b.t.rows.length ? b.t.rows.map((r, ri) => `<tr>${r.map((c, i) => b.t.img && i === b.t.img.col ? `<td class="im">${IMGC[b.t.img.ids[ri]] ? `<img src="${IMGC[b.t.img.ids[ri]]}" alt="" style="${b.t.img.w[ri] != null ? `width:${Math.round(b.t.img.w[ri] * 44)}px;height:50px` : 'width:44px;height:50px;object-fit:contain'}">` : ''}</td>` : `<td${b.t.num.includes(i) ? ' class="n"' : ''}>${E(c)}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${b.t.head.length}" class="none">No entries</td></tr>`}</tbody>${b.t.foot.length ? `<tfoot>${b.t.foot.map(f => `<tr${f[2] ? ' class="k"' : ''}><td colspan="${b.t.head.length - 1}">${E(f[0])}</td><td class="n">${E(f[1])}</td></tr>`).join('')}</tfoot>` : ''}</table>`
+    : b.t ? `<table class="g${b.t.img ? ' dw' : ''}"><thead><tr>${b.t.head.map((h, i) => `<th${b.t.num.includes(i) ? ' class="n"' : ''}>${E(h)}</th>`).join('')}</tr></thead><tbody>${b.t.rows.length ? b.t.rows.map((r, ri) => { const fl = b.t.fills && b.t.fills[ri], bg = i => fl ? (fl.row || (fl.cells || {})[i] || '') : ''; return `<tr>${r.map((c, i) => b.t.img && i === b.t.img.col ? `<td class="im">${IMGC[b.t.img.ids[ri]] ? `<img src="${IMGC[b.t.img.ids[ri]]}" alt="" style="${b.t.img.w[ri] != null ? `width:${Math.round(b.t.img.w[ri] * 44)}px;height:50px` : 'width:44px;height:50px;object-fit:contain'}">` : ''}</td>` : `<td${b.t.num.includes(i) ? ' class="n"' : ''}${bg(i) ? ` style="background:${bg(i)}"` : ''}>${E(c)}</td>`).join('')}</tr>`; }).join('') : `<tr><td colspan="${b.t.head.length}" class="none">No entries</td></tr>`}</tbody>${b.t.foot.length ? `<tfoot>${b.t.foot.map(f => `<tr${f[2] ? ' class="k"' : ''}><td colspan="${b.t.head.length - 1}">${E(f[0])}</td><td class="n">${E(f[1])}</td></tr>`).join('')}</tfoot>` : ''}</table>`
     : b.p ? `<p class="${b.small ? 'small' : ''}">${E(b.p)}</p>`
     : b.draw ? `<div class="drw">${b.draw.svg}</div>`
     : b.sig ? `<p class="sig">${E(b.sig)}</p>`
@@ -3438,6 +3485,7 @@ async function buildPdf(S, title) {
             const pr = doc.getImageProperties(src), bw = d.cell.width - 4, bh = d.cell.height - 4; let w2, h2;
             if (im.w[d.row.index] != null) { w2 = Math.max(4, im.w[d.row.index] * bw); h2 = bh; } else { const sc = Math.min(bw / pr.width, bh / pr.height); w2 = pr.width * sc; h2 = pr.height * sc; }
             doc.addImage(src, 'PNG', d.cell.x + (d.cell.width - w2) / 2, d.cell.y + (d.cell.height - h2) / 2, w2, h2); } : undefined,
+          willDrawCell: b.t.fills ? d => { if (d.section !== 'body') return; const fl = b.t.fills[d.row.index]; if (!fl) return; const c = fl.row || (fl.cells || {})[d.column.index]; if (c) d.doc.setFillColor(...[1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16))); } : undefined,
           headStyles: { fillColor: BLACK, textColor: 255, fontStyle: 'bold' }, footStyles: { fillColor: [247, 247, 247], textColor: 17, fontStyle: 'bold' } });
         y = doc.lastAutoTable.finalY + 8;
       } else if (b.p || b.terms) {
@@ -3630,17 +3678,23 @@ async function buildXlsx(j) {
     lab(ws.getCell(r, 5), 'Tools total'); fx(ws.getCell(r, 6), `SUM(F${k0}:F${r - 1})`, c.tools, FT, 1); const TT = `$F$${r}`; r += 2;
     const sumRow = r; r += 5;
     r = sec(ws, r, 'JOINTS  (a length of 50 ft or more counts as a double)', 7);
-    r = thead(ws, r, ['#', 'Length (ft)', 'Joint #', 'Jts left', 'Tubing total', 'Depth w/ KB + tools', 'Notes']);
-    const j0 = r, rows = (t.jts || []).filter(x => num(x.len) != null || x.note).concat(Array(60).fill({}));
+    const th = tallyHeads(t), PO = !!t.pooh, HLX = { y: 'FFFFF176', g: 'FFB9F6CA', p: 'FFFFC1E3' };
+    if (PO) { ws.getCell(r - 1, 1).value = 'JOINTS  — pulling out of the hole, top joint first (a length of 50 ft or more counts as a double)'; }
+    r = thead(ws, r, ['#', ...th, 'Notes']);
+    const j0 = r, rows = (t.jts || []).filter(x => num(x.len) != null || x.note || x.hl).concat(Array(60).fill({})), jEnd = j0 + rows.length - 1;
     let n = 0, cum = 0;
     rows.forEach((x, q) => { const Ln = num(x.len); if (Ln != null) { n += Ln < 50 ? 1 : 2; cum += Ln; }
       ws.getCell(r, 1).value = q + 1; ws.getCell(r, 1).font = F({ size: 9, color: { argb: 'FF777777' } });
       inp(ws.getCell(r, 2), Ln, FT);
       fx(ws.getCell(r, 3), r === j0 ? `IF(B${r}="","",IF(B${r}<50,1,2))` : `IF(B${r}="","",MAX($C$${j0}:C${r - 1})+IF(B${r}<50,1,2))`, Ln != null ? n : null, '0');
-      fx(ws.getCell(r, 4), `IF(OR(B${r}="",${P.tot}=""),"",${P.tot}-C${r})`, Ln != null && num(t.totJts) != null ? num(t.totJts) - n : null, '0');
+      if (PO) { fx(ws.getCell(r, 4), `IF(B${r}="","",MAX($C$${j0}:$C$${jEnd})-C${r})`, Ln != null ? c.joints - n : null, '0'); }
+      else fx(ws.getCell(r, 4), `IF(OR(B${r}="",${P.tot}=""),"",${P.tot}-C${r})`, Ln != null && num(t.totJts) != null ? num(t.totJts) - n : null, '0');
       fx(ws.getCell(r, 5), `IF(B${r}="","",SUM($B$${j0}:B${r}))`, Ln != null ? cum : null, FT);
-      fx(ws.getCell(r, 6), `IF(B${r}="","",N(${P.kb})+${TT}+E${r})`, Ln != null ? (num(t.kb) || 0) + c.tools + cum : null, FT);
-      inp(ws.getCell(r, 7), x.note || ''); r++; });
+      if (PO) fx(ws.getCell(r, 6), `IF(B${r}="","",N(${P.kb})+${TT}+SUM($B$${j0}:$B$${jEnd})-E${r})`, Ln != null ? (num(t.kb) || 0) + c.tools + c.tubing - cum : null, FT);
+      else fx(ws.getCell(r, 6), `IF(B${r}="","",N(${P.kb})+${TT}+E${r})`, Ln != null ? (num(t.kb) || 0) + c.tools + cum : null, FT);
+      inp(ws.getCell(r, 7), x.note || '');
+      const h = x.hl; if (h) { const paint = k => { ws.getCell(r, k).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HLX[h.line || (k === 2 ? h.len : h.note)] } }; }; if (h.line) for (let k = 1; k <= 7; k++) paint(k); else { if (h.len) paint(2); if (h.note) paint(7); } }
+      r++; });
     const JR = `B${j0}:B${r - 1}`, CR = `C${j0}:C${r - 1}`, capF = id => `IF(${id}="","",(${id}/12)^2*0.7854*0.1781)`;
     const S = [['Total tubing (ft)', `SUM(${JR})`, c.tubing, FT], ['Joints in', `MAX(${CR})`, c.joints, '0'], ['Tubing + tools (ft)', `SUM(${JR})+${TT}`, c.withTools, FT], ['Depth (KB + tools + tubing)', `N(${P.kb})+${TT}+SUM(${JR})`, c.depth, FT],
       ['Avg joint (ft)', `IFERROR(SUM(${JR})/MAX(${CR}),"")`, c.avgJt, FT], ['Avg stand (ft)', `IFERROR(SUM(${JR})/(MAX(${CR})/2),"")`, c.avgStand, FT], ['Tubing cap. (bbl/ft)', capF(P.tid), c.capTbg, '0.00000'], ['Casing cap. (bbl/ft)', capF(P.cid), c.capCsg, '0.00000'],

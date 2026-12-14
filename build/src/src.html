@@ -88,7 +88,7 @@ table.grid{border-collapse:collapse;width:100%;font-size:15px}
 .grid tr:hover td{background:color-mix(in srgb,var(--y) 8%,transparent)}
 .del{width:36px;height:36px;border:0;background:transparent;color:var(--muted);font-size:20px;cursor:pointer;border-radius:6px}
 .del:hover{color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)}
-.add{margin-top:8px}input.tm{min-width:5.5em;font-variant-numeric:tabular-nums}
+.add{margin-top:8px}.hl-y{--hl:#FFF176}.hl-g{--hl:#B9F6CA}.hl-p{--hl:#FFC1E3}tr.hl>td,tr.hl>td input,td.hlc,td.hlc input{background:var(--hl)!important}tr.hl>td{box-shadow:inset 0 1px 0 rgba(0,0,0,.08)}.hlbtn{border:1px solid var(--line);background:#fff;border-radius:6px;padding:3px 5px;cursor:pointer;color:#777;line-height:0}.hlbtn.on{color:#111;border-color:#111;background:#FFF176}.hlsw{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--hl);border:1px solid rgba(0,0,0,.2)}.ro .hlbtn{display:none}input.tm{min-width:5.5em;font-variant-numeric:tabular-nums}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .chip{min-height:40px;padding:4px 12px;border-radius:20px;border:1px solid var(--line);background:var(--field);cursor:pointer;font-size:14px;font-weight:600;line-height:1.1;text-align:left}
 .chip small{display:block;font-weight:500;color:var(--muted);font-size:12px}
@@ -391,8 +391,9 @@ function fld(label, p, t, o = {}) { return `<div class="fld"><label for="f-${p}"
 /* editable table: cols = [{k,l,t:'text'|'num'|'time'|'date'|'sel',w,calc:true,opts}] ; outputs filled by calc() via data-o */
 function grid(path, cols, o = {}) {
   const rows = val(path) || [];
-  const head = (o.num ? '<th class="n">#</th>' : '') + cols.map(c => `<th class="${c.t === 'num' || c.calc ? 'n' : ''}" style="${c.wide ? 'width:38%;' : ''}${c.w ? 'min-width:' + c.w : ''}">${c.l}</th>`).join('') + '<th aria-label="Remove"></th>';
-  const body = rows.map((r, i) => `<tr>${o.num ? `<td class="idx">${i + 1}</td>` : ''}${cols.map(c => c.calc ? `<td class="calc" data-o="${path}.${i}.${c.k}"></td>` : `<td>${inp(`${path}.${i}.${c.k}`, c.t || 'text', { label: c.l.replace(/<[^>]+>/g, '') + ' row ' + (i + 1), opts: c.opts })}</td>`).join('')}<td class="x"><button type="button" class="del" data-del="${path}.${i}" aria-label="Remove row ${i + 1}">×</button></td></tr>`).join('');
+  const head = (o.num ? '<th class="n">#</th>' : '') + cols.map(c => `<th class="${c.t === 'num' || c.calc ? 'n' : ''}" style="${c.wide ? 'width:38%;' : ''}${c.w ? 'min-width:' + c.w : ''}">${c.l}</th>`).join('') + (o.extra ? `<th aria-label="${H(o.extraLabel || '')}"></th>` : '') + '<th aria-label="Remove"></th>';
+  const rc = (r, i) => o.rowCls ? o.rowCls(r || {}, i) : '', cc = (r, i, k) => o.cellCls ? o.cellCls(r || {}, i, k) : '';
+  const body = rows.map((r, i) => `<tr${rc(r, i) ? ` class="${rc(r, i)}"` : ''}>${o.num ? `<td class="idx">${i + 1}</td>` : ''}${cols.map(c => c.calc ? `<td class="calc ${cc(r, i, c.k)}" data-o="${path}.${i}.${c.k}"></td>` : `<td${cc(r, i, c.k) ? ` class="${cc(r, i, c.k)}"` : ''}>${inp(`${path}.${i}.${c.k}`, c.t || 'text', { label: c.l.replace(/<[^>]+>/g, '') + ' row ' + (i + 1), opts: c.opts })}</td>`).join('')}${o.extra ? `<td class="x">${o.extra(r || {}, i)}</td>` : ''}<td class="x"><button type="button" class="del" data-del="${path}.${i}" aria-label="Remove row ${i + 1}">×</button></td></tr>`).join('');
   const foot = o.foot ? `<tfoot><tr><td colspan="${cols.length + (o.num ? 1 : 0) - 1}">${o.foot[0]}</td><td data-o="${o.foot[1]}"></td><td></td></tr></tfoot>` : '';
   return `<div class="scroll"><table class="grid"><thead><tr>${head}</tr></thead><tbody>${body || ''}</tbody>${foot}</table></div>
     <button type="button" class="btn sm add" data-add="${path}"${o.tpl ? ` data-tpl='${H(JSON.stringify(o.tpl))}'` : ''}>+ ${o.add || 'Add row'}</button>`;
@@ -506,8 +507,34 @@ function tallyBhaBar() {
     ${linked ? '<button type="button" class="btn sm ghost" data-act="bhaunlink">Edit tools by hand</button>' : '<button type="button" class="btn sm pri" data-act="bhapull">Use this BHA</button>'}</div>
     <p class="small muted" style="margin:6px 0 0">${linked ? `Linked to ${H(bhaLabel(J.bha[+t.bhaLink], +t.bhaLink))}: the tools and lengths below follow that BHA. ${J.bha.length > 1 ? 'Pick another BHA above to switch.' : ''}` : `${list.length ? 'Fills the list below with every tool and length on that BHA, and keeps it in step when the BHA changes.' : 'The BHAs on the BHA tab have no tools yet.'}`}</p></div>`;
 }
+/* tally highlights: whole line, or just the length or the note; three marker colors */
+const HL_COLORS = { y: 'Yellow', g: 'Green', p: 'Pink' }, HL_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M15.2 3.3 20.7 8.8 10 19.5H4.5V14L15.2 3.3Zm0 2.8L6.5 14.8v2.7h2.7L17.9 8.8 15.2 6.1ZM3 21h18v1.5H3z"/></svg>';
+function tallyBar() {
+  const t = J.tally, n = (t.jts || []).filter(j => j.hl).length;
+  return `<div class="row tallybar${t.pooh ? ' pooh' : ''}" style="align-items:center;margin:10px 0">
+    <button type="button" class="btn sm${t.pooh ? ' pri' : ''}" data-act="tallyrev" aria-pressed="${!!t.pooh}">⇅ Reverse order${t.pooh ? ' (back to running in)' : ' for pulling out'}</button>
+    <span class="small muted">${t.pooh ? '<b>Pulling out of the hole:</b> the top joint is first. Joints pulled, joints left in the hole, tubing pulled and the end of tubing after each pull.' : 'Order as tallied running in. Reverse it to read top joint first when pulling out of the hole.'}</span>
+    <span style="flex:1"></span>${n ? `<span class="small muted">${n} highlighted</span><button type="button" class="btn sm ghost" data-act="hlclear">Remove all highlights</button>` : '<span class="small muted">Tap the marker on a row to highlight it.</span>'}</div>`;
+}
+function hlDialog(i) {
+  const j = J.tally.jts[i]; if (!j) return; const h = j.hl || {}, dlg = $('#dlg');
+  const what = h.line ? 'line' : h.len && h.note ? 'both' : h.len ? 'len' : h.note ? 'note' : 'line', col = h.line || h.len || h.note || 'y';
+  const r = (name, v, l, c) => `<label class="radio"><input type="radio" name="${name}" value="${v}"${c === v ? ' checked' : ''}> ${l}</label>`;
+  dlg.innerHTML = `<h2 style="margin-top:0">Highlight row ${i + 1}</h2><p class="small muted">${num(j.len) != null ? f2(num(j.len)) + ' ft' : 'Blank row'}${j.note ? ' · ' + H(j.note) : ''}</p>
+    <fieldset class="plain ustat"><legend class="small"><b>What to highlight</b></legend>${r('hl-w', 'line', 'Whole line', what)}${r('hl-w', 'note', 'Note only', what)}${r('hl-w', 'len', 'Length only', what)}${r('hl-w', 'both', 'Length and note', what)}</fieldset>
+    <fieldset class="plain ustat"><legend class="small"><b>Color</b></legend>${Object.entries(HL_COLORS).map(([k, l]) => r('hl-c', k, `<span class="hlsw hl-${k}"></span>${l}`, col)).join('')}</fieldset>
+    <div class="row" style="justify-content:space-between;margin-top:10px"><button type="button" class="btn ghost" data-hl="off"${j.hl ? '' : ' disabled'}>Remove highlight</button><span><button type="button" class="btn ghost" data-close>Cancel</button> <button type="button" class="btn pri" data-hl="on">Highlight</button></span></div>`;
+  dlg.showModal();
+  dlg.onclick = ev => {
+    if (ev.target.closest('[data-close]')) return dlg.close();
+    const b = ev.target.closest('[data-hl]'); if (!b || b.disabled) return;
+    if (b.dataset.hl === 'off') delete j.hl;
+    else { const w = dlg.querySelector('input[name=hl-w]:checked').value, c = dlg.querySelector('input[name=hl-c]:checked').value; j.hl = w === 'line' ? { line: c } : w === 'both' ? { len: c, note: c } : { [w]: c }; }
+    dlg.close(); touch(); render();
+  };
+}
 V.tally = () => {
-  const t = J.tally;
+  const t = J.tally, th = tallyHeads(t);
   syncTallyBha();
   outs = () => {
     const c = tallyCalc(t), o = {};
@@ -543,7 +570,10 @@ V.tally = () => {
    <div><div class="fld"><label for="bulk">Paste or type a batch — one joint per line, a note after the length is kept</label><textarea id="bulk" rows="5" placeholder="31.62&#10;31.48 tag&#10;63.10&#10;31.55, 31.60, 31.71"></textarea></div>
     <div class="row" style="margin-top:8px;align-items:center"><button type="button" class="btn" data-act="bulk">Add batch</button><span class="small muted" id="bulkcount" aria-live="polite">Paste a column from the field book or a spreadsheet.</span></div></div>
   </div>
-  ${grid('tally.jts', [{ k: 'len', l: 'Length (ft)', t: 'num', w: '6em' }, { k: 'jt', l: 'Joint #', calc: 1 }, { k: 'left', l: 'Jts left', calc: 1 }, { k: 'tub', l: 'Tubing total', calc: 1 }, { k: 'depth', l: 'Depth w/ KB + tools', calc: 1 }, { k: 'note', l: 'Notes (tag, KOP, 30°/60°/90°, TD)', w: '14em' }], { num: 1, add: 'Add blank row' })}`;
+  ${tallyBar()}
+  ${grid('tally.jts', [{ k: 'len', l: th[0], t: 'num', w: '6em' }, { k: 'jt', l: th[1], calc: 1 }, { k: 'left', l: th[2], calc: 1 }, { k: 'tub', l: th[3], calc: 1 }, { k: 'depth', l: th[4], calc: 1 }, { k: 'note', l: 'Notes (tag, KOP, 30°/60°/90°, TD)', w: '14em' }],
+    { num: 1, add: 'Add blank row', rowCls: r => r.hl && r.hl.line ? 'hl hl-' + r.hl.line : '', cellCls: (r, i, k) => r.hl && !r.hl.line && r.hl[k] ? 'hlc hl-' + r.hl[k] : '', extraLabel: 'Highlight',
+      extra: (r, i) => `<button type="button" class="hlbtn${r.hl ? ' on' : ''}" data-act="hlrow" data-i="${i}" title="Highlight" aria-label="Highlight row ${i + 1}">${HL_ICON}</button>` })}`;
 };
 
 /*BHA*/
@@ -698,6 +728,10 @@ main.addEventListener('click', async e => {
     return own ? ask('Replace the tools in the string?', `The ${own} tool${own > 1 ? 's' : ''} typed in by hand will be replaced by the tools on that BHA.`, 'Use this BHA', go2) : go2(); }
   if (a === 'bhaunlink') { J.tally.bhaLink = ''; (J.tally.tools || []).forEach(x => delete x.fromBha); touch(); render(); toast('Tools unlinked — edit them by hand'); return; }
   if (a === 'blankn') { const v = Math.floor(Number($('#addn').value)); if (!(v >= 1 && v <= 1000)) { toast('Type how many joints to add (1 to 1,000).'); $('#addn').focus(); return; } }
+  if ((a === 'tallyrev' || a === 'hlclear') && RO) return;
+  if (a === 'tallyrev') { reverseTally(J.tally); touch(); render(); toast(J.tally.pooh ? 'Order reversed — top joint first for pulling out' : 'Back to the running-in order'); return; }
+  if (a === 'hlrow') { if (!RO) hlDialog(+d.i); return; }
+  if (a === 'hlclear') { ask('Remove all highlights?', 'Every highlighted row on the tally goes back to plain.', 'Remove highlights', () => { J.tally.jts.forEach(j => delete j.hl); touch(); render(); }); return; }
   if (a === 'blank10' || a === 'blank20' || a === 'blank250' || a === 'blankn') { const n = a === 'blank10' ? 10 : a === 'blank20' ? 20 : a === 'blank250' ? 250 : Math.floor(Number($('#addn').value)), start = J.tally.jts.length; for (let k = 0; k < n; k++) J.tally.jts.push({}); touch(); render(); document.querySelector(`[data-p="tally.jts.${start}.len"]`)?.focus(); return; }
   if (a === 'addbha') { const prev = J.bha[ui.bha], nb = newBha(J.bha.length + 1); if (prev?.well) nb.well = { ...prev.well }; J.bha.push(nb); ui.bha = J.bha.length - 1; touch(); render(); toast('New BHA page — well info copied from the last one'); return; }
   if (a === 'libadd') { openLib('add'); return; }

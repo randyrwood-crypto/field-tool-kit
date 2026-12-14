@@ -3,7 +3,7 @@ function sections(j, keys, opt = {}) {
   const g = j.gi, S = [];
   const head4 = () => ({ kv: [['Customer', g.customer], ['Ticket #', g.ticket], ['Lease / well', jobName(j)], ['Rig', g.rig], ['County / state', [g.county, g.state].filter(Boolean).join(', ')], ['AFE / PO', g.afe], ['Company man', g.dayCo], ['Supervisor', g.daySup]], cols: 4 });
   const sec = (title, sub, blocks, land) => S.push({ title, sub: sub || '', blocks, land: !!land });
-  const T = (head, rows, o = {}) => ({ t: { head, rows: rows.map(r => r.map(c => c == null ? '' : String(c))), num: o.num || [], foot: o.foot || [] } });
+  const T = (head, rows, o = {}) => ({ t: { head, rows: rows.map(r => r.map(c => c == null ? '' : String(c))), num: o.num || [], foot: o.foot || [], fills: o.fills || null } });
   const pct = d => num(d) ? d + '%' : '';
   if (keys.includes('setup')) sec('General information', 'Job setup', [{ kv: GI_L.concat(GI_R).filter(x => typeof x !== 'string').map(x => [x[1], x[2] === 'date' ? usDate(g[x[0]]) : g[x[0]]]), cols: 4 }]);
   if (keys.includes('daily')) {
@@ -33,7 +33,9 @@ function sections(j, keys, opt = {}) {
     const t = j.tally, c = tallyCalc(t), p = t.pipe || {}, rows = (t.jts || []).map((x, i) => ({ x, i, r: c.rows[i] })).filter(o => o.r), tools = (t.tools || []).filter(x => x.desc || x.len);
     const b = [head4(), { kv: [['Tubing', [p.tbgOd && p.tbgOd + '" OD', p.tbgWt && p.tbgWt + '#/ft', p.tbgId && p.tbgId + '" ID', p.tbgGrade, p.tbgThread].filter(Boolean).join(' · ')], ['Casing', [p.csgOd && p.csgOd + '" OD', p.csgId && p.csgId + '" ID', p.csgSet && 'set @ ' + p.csgSet].filter(Boolean).join(' · ')], ['KB correction', (t.kb || '0') + ' ft'], ['Tools / BHA', f2(c.tools) + ' ft'], ['Total tubing / with tools', f2(c.tubing) + ' / ' + f2(c.withTools) + ' ft'], ['Depth (KB + tools + tubing)', f2(c.depth) + ' ft'], ['Joints / avg joint / avg stand', `${c.joints} / ${f2(c.avgJt)} / ${f2(c.avgStand)} ft`], ['Tbg / csg / annulus cap. (bbl/ft)', `${f2(c.capTbg, 5)} / ${f2(c.capCsg, 5)} / ${f2(c.annCsg, 5)}`]], cols: 4 }];
     if (tools.length) b.push({ h: 'Tools / BHA' }, T(['Tool', 'Length (ft)'], tools.map(x => [x.desc, x.len]), { num: [1], foot: [['Tools total', f2(c.tools)]] }));
-    b.push({ h: 'Joints' }, T(['#', 'Length', 'Joint #', 'Jts left', 'Tubing total', 'Depth w/ KB + tools', 'Notes'], rows.map(o => [o.i + 1, f2(num(o.x.len)), o.r.jt, o.r.left ?? '', f2(o.r.tub), f2(o.r.depth), o.x.note]), { num: [0, 1, 2, 3, 4, 5], foot: [['Total tubing', f2(c.tubing)], ['Depth (KB + tools + tubing)', f2(c.depth), 1]] }));
+    const th = tallyHeads(t), HLC = { y: '#FFF176', g: '#B9F6CA', p: '#FFC1E3' };
+    b.push({ h: t.pooh ? 'Joints — pulling out of the hole (top joint first)' : 'Joints' }, T(['#', th[0].replace(' (ft)', ''), th[1], th[2], th[3], th[4], 'Notes'], rows.map(o => [o.i + 1, f2(num(o.x.len)), o.r.jt, o.r.left ?? '', f2(o.r.tub), f2(o.r.depth), o.x.note]), { num: [0, 1, 2, 3, 4, 5],
+      fills: rows.map(o => { const h = o.x.hl; if (!h) return null; if (h.line) return { row: HLC[h.line] }; return { cells: { ...(h.len ? { 1: HLC[h.len] } : {}), ...(h.note ? { 6: HLC[h.note] } : {}) } }; }), foot: [['Total tubing', f2(c.tubing)], ['Depth (KB + tools + tubing)', f2(c.depth), 1]] }));
     sec('Tubing tally', c.joints + ' joints · ' + f2(c.tubing) + ' ft tubing', b);
   }
   if (keys.includes('bha')) j.bha.forEach((b, bi) => {
@@ -76,7 +78,7 @@ function htmlFrom(S, title, autoPrint) {
   const E = H, chunk = (a, n) => a.reduce((r, x, i) => (i % n ? r[r.length - 1].push(x) : r.push([x]), r), []);
   const blk = b => b.h ? `<h2>${E(b.h)}</h2>`
     : b.kv ? (b.cols === 4 ? `<table class="kv four">${chunk(b.kv, 2).map(r => `<tr>${r.map(([l, v]) => `<th>${E(l)}</th><td>${E(v ?? '')}</td>`).join('')}${r.length < 2 ? '<th></th><td></td>' : ''}</tr>`).join('')}</table>` : `<table class="kv">${b.kv.map(([l, v]) => `<tr><th>${E(l)}</th><td>${E(v ?? '')}</td></tr>`).join('')}</table>`)
-    : b.t ? `<table class="g${b.t.img ? ' dw' : ''}"><thead><tr>${b.t.head.map((h, i) => `<th${b.t.num.includes(i) ? ' class="n"' : ''}>${E(h)}</th>`).join('')}</tr></thead><tbody>${b.t.rows.length ? b.t.rows.map((r, ri) => `<tr>${r.map((c, i) => b.t.img && i === b.t.img.col ? `<td class="im">${IMGC[b.t.img.ids[ri]] ? `<img src="${IMGC[b.t.img.ids[ri]]}" alt="" style="${b.t.img.w[ri] != null ? `width:${Math.round(b.t.img.w[ri] * 44)}px;height:50px` : 'width:44px;height:50px;object-fit:contain'}">` : ''}</td>` : `<td${b.t.num.includes(i) ? ' class="n"' : ''}>${E(c)}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${b.t.head.length}" class="none">No entries</td></tr>`}</tbody>${b.t.foot.length ? `<tfoot>${b.t.foot.map(f => `<tr${f[2] ? ' class="k"' : ''}><td colspan="${b.t.head.length - 1}">${E(f[0])}</td><td class="n">${E(f[1])}</td></tr>`).join('')}</tfoot>` : ''}</table>`
+    : b.t ? `<table class="g${b.t.img ? ' dw' : ''}"><thead><tr>${b.t.head.map((h, i) => `<th${b.t.num.includes(i) ? ' class="n"' : ''}>${E(h)}</th>`).join('')}</tr></thead><tbody>${b.t.rows.length ? b.t.rows.map((r, ri) => { const fl = b.t.fills && b.t.fills[ri], bg = i => fl ? (fl.row || (fl.cells || {})[i] || '') : ''; return `<tr>${r.map((c, i) => b.t.img && i === b.t.img.col ? `<td class="im">${IMGC[b.t.img.ids[ri]] ? `<img src="${IMGC[b.t.img.ids[ri]]}" alt="" style="${b.t.img.w[ri] != null ? `width:${Math.round(b.t.img.w[ri] * 44)}px;height:50px` : 'width:44px;height:50px;object-fit:contain'}">` : ''}</td>` : `<td${b.t.num.includes(i) ? ' class="n"' : ''}${bg(i) ? ` style="background:${bg(i)}"` : ''}>${E(c)}</td>`).join('')}</tr>`; }).join('') : `<tr><td colspan="${b.t.head.length}" class="none">No entries</td></tr>`}</tbody>${b.t.foot.length ? `<tfoot>${b.t.foot.map(f => `<tr${f[2] ? ' class="k"' : ''}><td colspan="${b.t.head.length - 1}">${E(f[0])}</td><td class="n">${E(f[1])}</td></tr>`).join('')}</tfoot>` : ''}</table>`
     : b.p ? `<p class="${b.small ? 'small' : ''}">${E(b.p)}</p>`
     : b.draw ? `<div class="drw">${b.draw.svg}</div>`
     : b.sig ? `<p class="sig">${E(b.sig)}</p>`
@@ -144,6 +146,7 @@ async function buildPdf(S, title) {
             const pr = doc.getImageProperties(src), bw = d.cell.width - 4, bh = d.cell.height - 4; let w2, h2;
             if (im.w[d.row.index] != null) { w2 = Math.max(4, im.w[d.row.index] * bw); h2 = bh; } else { const sc = Math.min(bw / pr.width, bh / pr.height); w2 = pr.width * sc; h2 = pr.height * sc; }
             doc.addImage(src, 'PNG', d.cell.x + (d.cell.width - w2) / 2, d.cell.y + (d.cell.height - h2) / 2, w2, h2); } : undefined,
+          willDrawCell: b.t.fills ? d => { if (d.section !== 'body') return; const fl = b.t.fills[d.row.index]; if (!fl) return; const c = fl.row || (fl.cells || {})[d.column.index]; if (c) d.doc.setFillColor(...[1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16))); } : undefined,
           headStyles: { fillColor: BLACK, textColor: 255, fontStyle: 'bold' }, footStyles: { fillColor: [247, 247, 247], textColor: 17, fontStyle: 'bold' } });
         y = doc.lastAutoTable.finalY + 8;
       } else if (b.p || b.terms) {

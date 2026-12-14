@@ -45,9 +45,12 @@ const annCap = (outerId, innerOd) => { const a = num(outerId), b = num(innerOd);
 function tallyCalc(t) {
   const tools = sum((t.tools || []).map(x => num(x.len) || 0)), kb = num(t.kb) || 0, tot = num(t.totJts);
   let n = 0, cum = 0, singles = [];
+  const all = (t.jts || []).reduce((a, j) => { const L = num(j.len); return L == null ? a : { n: a.n + (L < 50 ? 1 : 2), len: a.len + L }; }, { n: 0, len: 0 });
   const rows = (t.jts || []).map(j => {
     const L = num(j.len); if (L == null) return null;
     n += L < 50 ? 1 : 2; cum += L;
+    /* pulling out of the hole (order reversed, top joint first): joints pulled, joints still in the hole, tubing pulled, end of tubing after this joint */
+    if (t.pooh) return { jt: n, left: all.n - n, tub: cum, withTools: tools + all.len - cum, depth: kb + tools + all.len - cum };
     return { jt: n, left: tot != null ? tot - n : null, tub: cum, withTools: tools + cum, depth: kb + tools + cum };
   });
   const p = t.pipe || {};
@@ -56,6 +59,14 @@ function tallyCalc(t) {
     capTbg: cap(p.tbgId), capCsg: cap(p.csgId), capOh: cap(p.ohId), annCsg: annCap(p.csgId, p.tbgOd), annOh: annCap(p.ohId, p.tbgOd) };
 }
 
+/* tally column labels: running in (as tallied) or pulling out (order reversed) */
+const tallyHeads = t => t && t.pooh ? ['Length (ft)', 'Joints pulled', 'Jts left in hole', 'Tubing pulled', 'End of tubing after pull'] : ['Length (ft)', 'Joint #', 'Jts left', 'Tubing total', 'Depth w/ KB + tools'];
+/* reverse the joints (first becomes last); blank rows stay at the bottom */
+function reverseTally(t) {
+  const jts = t.jts || [], used = j => num(j.len) != null || String(j.note || '').trim() || j.hl;
+  let last = jts.length - 1; while (last >= 0 && !used(jts[last])) last--;
+  t.jts = jts.slice(0, last + 1).reverse().concat(jts.slice(last + 1)); t.pooh = !t.pooh; return t;
+}
 /* BHA — running length from the top tool down, total length */
 function bhaCalc(b) {
   let cum = 0; const rows = (b.tools || []).map(x => { const L = num(x.len); if (L == null) return null; cum += L; return cum; });
@@ -248,4 +259,4 @@ function mergeDailyCosts(days, lines) {
 }
 const riskOf = s => { const l = num(s.l), e = num(s.e), c = num(s.c); return l && e && c ? l * e * c : null; };
 
-if (typeof module !== 'undefined') module.exports = { FTS_OUT, ftsStatus, mergeDailyCosts, utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
+if (typeof module !== 'undefined') module.exports = { tallyHeads, reverseTally, FTS_OUT, ftsStatus, mergeDailyCosts, utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };

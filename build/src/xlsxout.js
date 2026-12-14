@@ -167,17 +167,23 @@ async function buildXlsx(j) {
     lab(ws.getCell(r, 5), 'Tools total'); fx(ws.getCell(r, 6), `SUM(F${k0}:F${r - 1})`, c.tools, FT, 1); const TT = `$F$${r}`; r += 2;
     const sumRow = r; r += 5;
     r = sec(ws, r, 'JOINTS  (a length of 50 ft or more counts as a double)', 7);
-    r = thead(ws, r, ['#', 'Length (ft)', 'Joint #', 'Jts left', 'Tubing total', 'Depth w/ KB + tools', 'Notes']);
-    const j0 = r, rows = (t.jts || []).filter(x => num(x.len) != null || x.note).concat(Array(60).fill({}));
+    const th = tallyHeads(t), PO = !!t.pooh, HLX = { y: 'FFFFF176', g: 'FFB9F6CA', p: 'FFFFC1E3' };
+    if (PO) { ws.getCell(r - 1, 1).value = 'JOINTS  — pulling out of the hole, top joint first (a length of 50 ft or more counts as a double)'; }
+    r = thead(ws, r, ['#', ...th, 'Notes']);
+    const j0 = r, rows = (t.jts || []).filter(x => num(x.len) != null || x.note || x.hl).concat(Array(60).fill({})), jEnd = j0 + rows.length - 1;
     let n = 0, cum = 0;
     rows.forEach((x, q) => { const Ln = num(x.len); if (Ln != null) { n += Ln < 50 ? 1 : 2; cum += Ln; }
       ws.getCell(r, 1).value = q + 1; ws.getCell(r, 1).font = F({ size: 9, color: { argb: 'FF777777' } });
       inp(ws.getCell(r, 2), Ln, FT);
       fx(ws.getCell(r, 3), r === j0 ? `IF(B${r}="","",IF(B${r}<50,1,2))` : `IF(B${r}="","",MAX($C$${j0}:C${r - 1})+IF(B${r}<50,1,2))`, Ln != null ? n : null, '0');
-      fx(ws.getCell(r, 4), `IF(OR(B${r}="",${P.tot}=""),"",${P.tot}-C${r})`, Ln != null && num(t.totJts) != null ? num(t.totJts) - n : null, '0');
+      if (PO) { fx(ws.getCell(r, 4), `IF(B${r}="","",MAX($C$${j0}:$C$${jEnd})-C${r})`, Ln != null ? c.joints - n : null, '0'); }
+      else fx(ws.getCell(r, 4), `IF(OR(B${r}="",${P.tot}=""),"",${P.tot}-C${r})`, Ln != null && num(t.totJts) != null ? num(t.totJts) - n : null, '0');
       fx(ws.getCell(r, 5), `IF(B${r}="","",SUM($B$${j0}:B${r}))`, Ln != null ? cum : null, FT);
-      fx(ws.getCell(r, 6), `IF(B${r}="","",N(${P.kb})+${TT}+E${r})`, Ln != null ? (num(t.kb) || 0) + c.tools + cum : null, FT);
-      inp(ws.getCell(r, 7), x.note || ''); r++; });
+      if (PO) fx(ws.getCell(r, 6), `IF(B${r}="","",N(${P.kb})+${TT}+SUM($B$${j0}:$B$${jEnd})-E${r})`, Ln != null ? (num(t.kb) || 0) + c.tools + c.tubing - cum : null, FT);
+      else fx(ws.getCell(r, 6), `IF(B${r}="","",N(${P.kb})+${TT}+E${r})`, Ln != null ? (num(t.kb) || 0) + c.tools + cum : null, FT);
+      inp(ws.getCell(r, 7), x.note || '');
+      const h = x.hl; if (h) { const paint = k => { ws.getCell(r, k).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HLX[h.line || (k === 2 ? h.len : h.note)] } }; }; if (h.line) for (let k = 1; k <= 7; k++) paint(k); else { if (h.len) paint(2); if (h.note) paint(7); } }
+      r++; });
     const JR = `B${j0}:B${r - 1}`, CR = `C${j0}:C${r - 1}`, capF = id => `IF(${id}="","",(${id}/12)^2*0.7854*0.1781)`;
     const S = [['Total tubing (ft)', `SUM(${JR})`, c.tubing, FT], ['Joints in', `MAX(${CR})`, c.joints, '0'], ['Tubing + tools (ft)', `SUM(${JR})+${TT}`, c.withTools, FT], ['Depth (KB + tools + tubing)', `N(${P.kb})+${TT}+SUM(${JR})`, c.depth, FT],
       ['Avg joint (ft)', `IFERROR(SUM(${JR})/MAX(${CR}),"")`, c.avgJt, FT], ['Avg stand (ft)', `IFERROR(SUM(${JR})/(MAX(${CR})/2),"")`, c.avgStand, FT], ['Tubing cap. (bbl/ft)', capF(P.tid), c.capTbg, '0.00000'], ['Casing cap. (bbl/ft)', capF(P.cid), c.capCsg, '0.00000'],
