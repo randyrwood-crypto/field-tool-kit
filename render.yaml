@@ -2,7 +2,8 @@
 # In Render: New > Blueprint > pick this GitHub repo. You'll be asked for ADMIN_PASSWORD (and optionally DESKTOP_DOWNLOAD_URL).
 databases:
   - name: ftk-db
-    plan: free                 # TRIAL: Render deletes a free database after 30 days — switch to basic-256mb before real use
+    plan: 0.5c-1g              # 0.5 CPU / 1 GB RAM ($19/mo) — sized for 100+ users
+    diskSizeGB: 25             # storage ($0.30/GB); can grow, never shrink
     databaseName: field_tool_kit
     user: field_tool_kit
 
@@ -10,7 +11,7 @@ services:
   - type: web
     name: field-tool-kit
     runtime: node
-    plan: free                 # TRIAL: sleeps after 15 minutes idle — switch to starter for always-on
+    plan: 1c-2g                # 1 CPU / 2 GB RAM ($25/mo), always on — keep a single instance (alerts run on an in-process timer)
     buildCommand: npm ci --omit=dev
     startCommand: npm start
     healthCheckPath: /healthz
