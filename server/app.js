@@ -52,6 +52,8 @@ const SCHEMA = [
      created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
   `CREATE TABLE IF NOT EXISTS tool_events (
      id SERIAL PRIMARY KEY, tool_id INTEGER NOT NULL, job_id TEXT, action TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), by_user INTEGER, note TEXT NOT NULL DEFAULT '')`,
+  `CREATE TABLE IF NOT EXISTS fts_status (
+     user_id INTEGER PRIMARY KEY, status TEXT NOT NULL, from_day TEXT NOT NULL DEFAULT '', to_day TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', by_user INTEGER, at TIMESTAMPTZ NOT NULL DEFAULT now())`,
   `CREATE TABLE IF NOT EXISTS work_adjust (
      user_id INTEGER NOT NULL, day TEXT NOT NULL, worked BOOLEAN NOT NULL, note TEXT NOT NULL DEFAULT '', by_user INTEGER, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (user_id, day))`,
   `CREATE TABLE IF NOT EXISTS attachments (
@@ -589,8 +591,9 @@ function createApp(pool, opts = {}) {
     const adj = await adjustsFor(all.map(p => p.id), month), rows = C.utilization(all, jobs, today, adj);   // everyone, so borrowed hands count for the district they worked in
     const rj = await revJobs(), ry = O.revenueYear(rj, month.slice(0, 4), Number(month.slice(5, 7)));   // revenue turned in, under each district
     const revOf = d => { const x = ry.districts.find(r => P.same(r.district, d)); return x ? { revMonth: (x.months[month.slice(5)] || {}).amount || 0, revYtd: x.amount } : { revMonth: 0, revYtd: 0 }; };
-    res.json({ today, month, past: month !== now.slice(0, 7), districts: C.districtUtil(rows).filter(d => seesDistrict(u, d.district)).map(d => ({ ...d, ...revOf(d.district) })),
-      rows: rows.filter(r => seesUtil(u, r)).map(r => ({ ...r, can_edit: P.canEditUtil(u, all.find(p => p.id === r.id)) })) });
+    const past = month !== now.slice(0, 7), sts = past ? {} : await ftsStatuses();
+    res.json({ today, month, past, districts: C.districtUtil(rows).filter(d => seesDistrict(u, d.district)).map(d => ({ ...d, ...revOf(d.district) })),
+      rows: rows.filter(r => seesUtil(u, r)).map(r => { const p = all.find(x => x.id === r.id); return { ...r, ...(past ? {} : C.ftsStatus(r, sts[r.id], today)), can_edit: P.canEditUtil(u, p), can_status: !past && P.canSetFtsStatus(u, p) }; }) });
   }));
   /* the running tally: days worked by each supervisor, month by month, for a year */
   app.get('/api/utilization/year', auth, wrap(async (req, res) => {
@@ -608,6 +611,23 @@ function createApp(pool, opts = {}) {
     jobs.forEach(j => Object.keys(j.work || {}).forEach(d => { if (/^\d{4}/.test(d) && d.slice(0, 4) < first) first = d.slice(0, 4); }));
     const years = []; for (let y = Number(now.slice(0, 4)); y >= Number(first); y--) years.push(String(y));
     res.json({ year, years, months: months.map(m => m.slice(5)), rows, districts });
+  }));
+  const ftsStatuses = async () => { const o = {}; (await q(`SELECT s.user_id, s.status, s.from_day, s.to_day, s.note, s.at, u.name AS by_name FROM fts_status s LEFT JOIN users u ON u.id = s.by_user`)).rows
+    .forEach(r => { o[r.user_id] = { status: r.status, from: r.from_day, to: r.to_day, note: r.note, by_name: r.by_name || '', at: r.at }; }); return o; };
+  /* mark a supervisor out (PTO, sick, training, days off, other) for a span of days, or back to automatic (status '') */
+  app.put('/api/people/:uid/status', auth, wrap(async (req, res) => {
+    const p = await personFor(req, res); if (!p) return;
+    if (!P.canSetFtsStatus(req.user, p)) return err(res, 403, 'Only this district\u2019s manager or dispatcher, or an admin, can change a supervisor\u2019s status.');
+    const b = req.body || {}, s = String(b.status || ''), day = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
+    if (!s) { await q(`DELETE FROM fts_status WHERE user_id = $1`, [p.id]); return res.json({ ok: true, status: null }); }
+    if (!C.FTS_OUT[s]) return err(res, 400, 'Pick a status.');
+    const from = day(b.from), to = day(b.to), note = String(b.note || '').trim().slice(0, 200);
+    if (!from) return err(res, 400, 'Enter the first day out.');
+    if (to && to < from) return err(res, 400, 'The last day out cannot be before the first day.');
+    if (s === 'other' && !note) return err(res, 400, 'Add a note saying why the supervisor is out.');
+    await q(`DELETE FROM fts_status WHERE user_id = $1`, [p.id]);
+    await q(`INSERT INTO fts_status (user_id, status, from_day, to_day, note, by_user) VALUES ($1, $2, $3, $4, $5, $6)`, [p.id, s, from, to, note, req.user.id]);
+    res.json({ ok: true, status: { status: s, from, to, note, by_name: req.user.name } });
   }));
   const adjustsFor = async (ids, month) => {
     const out = {}; if (!ids.length) return out;

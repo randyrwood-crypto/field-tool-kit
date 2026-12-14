@@ -96,6 +96,9 @@ The dashboard keeps a **live tally of revenue turned in this month, per district
 - Managers, billing and admins see every district; dispatchers and sales see their own. Supervisors don't see revenue.
 - The dashboard's **District** filter applies here too.
 
+### FTS status
+In the utilization panel each supervisor's status follows the workbooks automatically: **On a job** while they have an open workbook, **Available** when not. The district's manager or dispatcher (or an admin) can use **Change status** to mark a hand out — PTO, Sick, Training, Days off, or Other (with a note) — from a first day to an optional last day. Time out can be entered ahead of time (shown as upcoming), and once the last day passes the status goes back to automatic. Status does not change days worked; use Edit days for that.
+
 ## Alerts: no activity for 24 hours
 
 If nobody on a workbook's crew (lead or crew) has opened or saved an open workbook for **24 hours**, an alert goes to that crew and to the district's **dispatchers and managers**.

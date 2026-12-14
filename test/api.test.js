@@ -269,6 +269,21 @@ const { createApp, migrate } = require('../server/app');
   r = await dispatcher.get('/api/utilization?today=2026-12-02'); ok(r.body.rows.every(x => x.district === 'Kilgore') && r.body.districts.length === 1, 'dispatchers see their own district');
   r = await ftsAa.get('/api/utilization?today=2026-12-02'); ok(r.body.rows.length === 1 && r.body.rows[0].id === ftsA.id, 'FTS sees only their own');
   ok((await admin.get('/api/utilization')).body.rows.some(x => x.district === 'Midland'), 'admin sees every district');
+  // FTS status: automatic from workbooks, manual time out set by the district's manager or dispatcher
+  { const T = '2026-12-02', st = async (who, id) => (await who.get('/api/utilization?today=' + T)).body.rows.find(x => x.id === id);
+    let x = await st(managerK, ftsA.id); ok(['in', 'available'].includes(x.status) && x.statusLabel && !x.out && x.can_status, 'status is automatic until someone marks the hand out');
+    ok([403, 404].includes((await ftsAa.put(`/api/people/${ftsB.id}/status`).set(H).send({ status: 'pto', from: T })).status), 'an FTS cannot change a status');
+    ok([403, 404].includes((await managerK.put(`/api/people/${ftsM.id}/status`).set(H).send({ status: 'pto', from: T })).status), 'a manager cannot change another district’s hand');
+    ok((await dispatcher.put(`/api/people/${ftsA.id}/status`).set(H).send({ status: 'other', from: T })).status === 400, 'other needs a note');
+    ok((await dispatcher.put(`/api/people/${ftsA.id}/status`).set(H).send({ status: 'pto', from: '2026-12-05', to: '2026-12-01' })).status === 400, 'last day cannot be before the first');
+    ok((await dispatcher.put(`/api/people/${ftsA.id}/status`).set(H).send({ status: 'pto', from: '2026-12-01', to: '2026-12-04', note: 'Vacation' })).status === 200, 'dispatcher marks a hand on PTO');
+    x = await st(managerK, ftsA.id); ok(x.status === 'pto' && x.statusLabel === 'PTO' && x.out.note === 'Vacation' && x.out.by_name, 'PTO shows as the status, with dates and who set it');
+    x = (await managerK.get('/api/utilization?today=2026-12-05')).body.rows.find(r => r.id === ftsA.id); ok(!x.out && ['in', 'available'].includes(x.status), 'after the last day out the status goes back to automatic');
+    ok((await managerK.put(`/api/people/${ftsA.id}/status`).set(H).send({ status: 'sick', from: '2026-12-10' })).status === 200, 'manager can schedule time out ahead');
+    x = await st(managerK, ftsA.id); ok(!x.out && x.upcoming && x.upcoming.label === 'Sick', 'time out ahead shows as upcoming, status stays automatic');
+    ok((await admin.put(`/api/people/${ftsA.id}/status`).set(H).send({ status: '' })).status === 200 && !(await st(managerK, ftsA.id)).upcoming, 'clearing puts the hand back to automatic');
+    ok((await managerK.get('/api/utilization?today=2026-12-02&month=2026-11')).body.rows.every(r => !r.can_status && r.out === undefined), 'past months carry no status');
+  }
   // correcting days worked (November: the test workbooks start on the 20th)
   const U = (a, m = '2026-11') => a.get(`/api/utilization?today=2026-12-10&month=${m}`);
   const base = (await U(managerK)).body.rows.find(x => x.id === ftsA.id);

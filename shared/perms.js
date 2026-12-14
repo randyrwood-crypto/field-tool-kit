@@ -50,6 +50,7 @@
   /* the archive is a filing place, separate from status: billed workbooks go there by themselves; managers, billing and admins can move one in or out */
   const canArchive = (u, job) => !!u && !!job && (u.role === 'admin' || (u.role === 'billing' && canViewJob(u, job)) || (u.role === 'manager' && same(job.district, u.district)));
   /* correcting a supervisor's days worked (utilization): their district's manager, or an admin */
+  const canSetFtsStatus = (u, p) => !!u && !!p && (u.role === 'admin' || (['manager', 'dispatcher'].includes(u.role) && same(p.district, u.district)));
   const canEditUtil = (u, p) => !!u && !!p && (u.role === 'admin' || (u.role === 'manager' && same(p.district, u.district)));
   const canExportInvoices = u => isBilling(u);
   const canEditPriceBook = u => isBilling(u);
@@ -89,5 +90,5 @@
   const canMoveTools = (u, job) => !!u && !!job && !isArchived(job) && statusOf(job) !== 'submitted' && (canEditJob(u, job) || canManageTools(u, job.district));   // check out / check in on a workbook
   const canEditSettings = u => !!u && u.role === 'admin';            // districts, company remit-to, tax rate
 
-  return { ROLES, ROLE_NAMES, COMPANY_WIDE, TOOL_STATUS, canSeeTools, canManageTools, canMoveTools, isBilling, canInvoice, canArchive, canEditUtil, canExportInvoices, canEditPriceBook, STATUS, statusOf, isArchived, canFinalize, canApprove, canReopen, canReassign, canAttach, canRemoveFile, onCrew, crewIds, canSetCrew, canBeOnCrew, canViewJob, canEditJob, canCreateJob, canDeleteJob, canAssign, manageableRoles, canSeeTeam, canManageUser, canSeeUser, canEditSettings, same };
+  return { ROLES, ROLE_NAMES, COMPANY_WIDE, TOOL_STATUS, canSeeTools, canManageTools, canMoveTools, isBilling, canInvoice, canArchive, canEditUtil, canSetFtsStatus, canExportInvoices, canEditPriceBook, STATUS, statusOf, isArchived, canFinalize, canApprove, canReopen, canReassign, canAttach, canRemoveFile, onCrew, crewIds, canSetCrew, canBeOnCrew, canViewJob, canEditJob, canCreateJob, canDeleteJob, canAssign, manageableRoles, canSeeTeam, canManageUser, canSeeUser, canEditSettings, same };
 });

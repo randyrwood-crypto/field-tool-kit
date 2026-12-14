@@ -174,6 +174,18 @@ function utilization(people, jobs, todayIso, adjusts) {
   });
 }
 
+/* FTS status: automatic from the workbooks (On a job / Available) unless a manager or dispatcher has
+   marked the hand out (PTO, sick, training, days off, other) for a span of days that covers today.
+   st = { status, from, to, note, by_name } ; an "out" span that is over goes back to automatic by itself. */
+const FTS_OUT = { pto: 'PTO', sick: 'Sick', training: 'Training', off: 'Days off', other: 'Unavailable' };
+function ftsStatus(row, st, todayIso) {
+  const auto = row.current ? 'in' : 'available', base = { status: auto, statusLabel: auto === 'in' ? 'On a job' : 'Available', auto, out: null, upcoming: null };
+  if (!st || !FTS_OUT[st.status] || (st.to && st.to < todayIso)) return base;
+  const o = { status: st.status, label: FTS_OUT[st.status], from: st.from || '', to: st.to || '', note: st.note || '', by_name: st.by_name || '', at: st.at || null };
+  if (o.from && o.from > todayIso) return { ...base, upcoming: o };
+  return { ...base, status: st.status, statusLabel: o.label, out: o };
+}
+
 /* district utilization: days worked on that district's workbooks (by anyone, including hands from other districts)
    ÷ (the district's own hands × days). Borrowed hands can push it past 100%. */
 function districtUtil(rows) {
@@ -236,4 +248,4 @@ function mergeDailyCosts(days, lines) {
 }
 const riskOf = s => { const l = num(s.l), e = num(s.e), c = num(s.c); return l && e && c ? l * e * c : null; };
 
-if (typeof module !== 'undefined') module.exports = { mergeDailyCosts, utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
+if (typeof module !== 'undefined') module.exports = { FTS_OUT, ftsStatus, mergeDailyCosts, utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };

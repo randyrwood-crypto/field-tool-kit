@@ -374,12 +374,12 @@ function utilPanel2() {
   if (!UTIL.rows.length) return ME.role === 'fts' ? '' : `<section class="panel util"><div class="utilhead"><h2 id="util-h">FTS utilization</h2>${ctl}</div><p class="muted">No supervisors yet.</p></section>`;
   const past = !!UTIL.past, inDist = d => !DF.district || PERMS.same(d, DF.district);
   const all = UTIL.rows, dists = (UTIL.districts || []).filter(d => inDist(d.district)), r = all.filter(x => inDist(x.district));
-  const edit = r.some(x => x.can_edit), inN = r.filter(x => x.status === 'in').length, avg = r.length ? Math.round(r.reduce((a, x) => a + x.pct, 0) / r.length) : 0;
+  const edit = r.some(x => x.can_edit), inN = r.filter(x => x.status === 'in').length, outN = r.filter(x => x.out).length, avg = r.length ? Math.round(r.reduce((a, x) => a + x.pct, 0) / r.length) : 0;
   const bar = p => `<span class="ubar${p > 100 ? ' over' : ''}" aria-hidden="true"><i style="width:${Math.min(100, p || 0)}%"></i></span>`;
   const elsewhere = x => { const o = Object.entries(x.byDistrict || {}).filter(([d]) => !PERMS.same(d, x.district)); return o.length ? `<div class="small muted">Worked in ${o.map(([d, n]) => `${H(d)} ${n}`).join(', ')}</div>` : ''; };
   const days = x => `${x.daysWorked} <span class="small muted">/ ${x.daysElapsed}</span>${elsewhere(x)}${x.adjusted ? `<div class="small muted" title="Days a manager added or took off">${x.adjusted} corrected</div>` : ''}${x.can_edit ? `<div><button type="button" class="linkbtn small" data-sh="op" data-op="udays" data-id="${x.id}">Edit days</button></div>` : ''}`;
   const cols = past ? 3 : 6;
-  const handRow = x => `<tr><td><b>${H(x.name)}</b></td>${past ? '' : `<td>${x.status === 'in' ? '<span class="tag st-in">In</span>' : '<span class="tag st-av">Available</span>'}</td>`}
+  const handRow = x => `<tr${x.out ? ' class="isout"' : ''}><td><b>${H(x.name)}</b></td>${past ? '' : `<td>${statusCell(x)}</td>`}
     <td class="n">${days(x)}</td><td><div class="upct">${bar(x.pct)}<b>${x.pct}%</b></div></td>
     ${past ? '' : `<td>${x.current ? `<button type="button" class="linkbtn" data-sh="open" data-id="${H(x.current.id)}">${H(x.current.customer || 'No customer yet')}</button> · ${H([x.current.lease, x.current.well].filter(Boolean).join(' ') || 'no lease')}<div class="small muted">${H(x.current.jobType || 'Job')}${x.current.ticket ? ' · ticket ' + H(x.current.ticket) : ''} · started ${H(usDate(x.current.start) || '—')} · day ${x.current.dayOnJob}${x.current.lastReport ? ' · last report ' + H(usDate(x.current.lastReport)) : ''}${x.current.lead ? '' : ' · on crew'}${x.openJobs > 1 ? ` · +${x.openJobs - 1} more open` : ''}</div>` : '<span class="muted">Not assigned to a job</span>'}</td>
     <td class="n">${x.current ? money(x.current.total) : ''}</td>`}</tr>`;
@@ -388,7 +388,7 @@ function utilPanel2() {
   const borrowedRow = (b, d) => `<tr class="borrowed"><td><b>${H(b.name)}</b><div class="small muted">Borrowed from ${H(b.home)}</div></td>${past ? '' : '<td></td>'}<td class="n">${b.days} <span class="small muted">here</span></td><td class="small muted">Counted in ${H(d.district)}</td>${past ? '' : '<td></td><td></td>'}</tr>`;
   const groups = ME.role === 'fts' ? r.map(handRow).join('') : dists.map(d => distHead(d) + r.filter(x => PERMS.same(x.district, d.district)).map(handRow).join('') + d.borrowed.map(b => borrowedRow(b, d)).join('')).join('')
     + r.filter(x => !dists.some(d => PERMS.same(d.district, x.district))).map(handRow).join('');
-  return `<section class="panel util" aria-labelledby="util-h"><div class="utilhead"><h2 id="util-h">FTS utilization — ${H(monName(UTIL.today.slice(0, 7)))}${fd}</h2>${ctl}<span class="small muted" style="flex-basis:100%">${ME.role === 'fts' || past ? '' : `${inN} of ${r.length} on a job · `}${ME.role === 'fts' ? '' : `average ${avg}% per hand · `}days worked ÷ ${all[0].daysElapsed} days ${past ? 'in the month' : 'so far this month'}${ME.role === 'fts' ? '' : ' · a borrowed hand\'s days count for the district they worked in, so a district can pass 100%'}${edit ? ' · managers can correct days with Edit days' : ''}${UTIL.cached ? ' · offline copy' : ''}</span></div>
+  return `<section class="panel util" aria-labelledby="util-h"><div class="utilhead"><h2 id="util-h">FTS utilization — ${H(monName(UTIL.today.slice(0, 7)))}${fd}</h2>${ctl}<span class="small muted" style="flex-basis:100%">${ME.role === 'fts' || past ? '' : `${inN} of ${r.length} on a job${outN ? ` · ${outN} out` : ''} · `}${ME.role === 'fts' ? '' : `average ${avg}% per hand · `}days worked ÷ ${all[0].daysElapsed} days ${past ? 'in the month' : 'so far this month'}${ME.role === 'fts' ? '' : ' · a borrowed hand\'s days count for the district they worked in, so a district can pass 100%'}${edit ? ' · managers can correct days with Edit days' : ''}${UTIL.cached ? ' · offline copy' : ''}</span></div>
   ${r.length || dists.length ? `<div class="scroll"><table class="grid dash utab${past ? ' past' : ''}"><thead><tr><th>Supervisor</th>${past ? '' : '<th>Status</th>'}<th class="n">Days worked</th><th>Utilization</th>${past ? '' : '<th>Current job</th><th class="n">Job total to date</th>'}</tr></thead><tbody>${groups}</tbody></table></div>` : '<p class="muted">No supervisors in this district.</p>'}</section>`;
 }
 function utilYearTable(year) {
@@ -405,6 +405,37 @@ function utilYearTable(year) {
 
 /* correcting one supervisor's days: click a day to switch it between worked and not worked */
 const REASONS = ['Yard / shop', 'Training', 'Travel', 'Standby', 'Office', 'Sick', 'Vacation / PTO', 'Not on location', 'Reported in error', 'Other'];
+/* status: On a job / Available come from the workbooks; PTO and other time out is set by hand and ends by itself */
+function statusCell(x) {
+  const span = o => o.to ? (o.from === o.to ? usDate(o.from) : `${usDate(o.from)} – ${usDate(o.to)}`) : `since ${usDate(o.from)}`;
+  const tag = x.out ? `<span class="tag st-out">${H(x.statusLabel)}</span>` : x.status === 'in' ? '<span class="tag st-in">On a job</span>' : '<span class="tag st-av">Available</span>';
+  const info = x.out ? `<div class="small muted">${H(span(x.out))}${x.out.to ? ` · back ${H(usDate(addDays(x.out.to, 1)))}` : ''}${x.out.note ? ' · ' + H(x.out.note) : ''}</div>${x.auto === 'in' ? '<div class="small muted">Still has an open workbook</div>' : ''}`
+    : x.upcoming ? `<div class="small muted">${H(x.upcoming.label)} ${H(span(x.upcoming))}</div>` : '';
+  return tag + info + (x.can_status ? `<div><button type="button" class="linkbtn small" data-sh="op" data-op="ustatus" data-id="${x.id}">Change status</button></div>` : '');
+}
+function statusDialog(uid) {
+  const x = (UTIL && UTIL.rows || []).find(r => String(r.id) === String(uid)); if (!x) return;
+  const cur = x.out || x.upcoming || null, dlg = $('#dlg'), t0 = today();
+  const opt = (v, l) => `<label class="radio"><input type="radio" name="us-st" value="${v}"${(cur ? cur.status : '') === v ? ' checked' : ''}> ${H(l)}</label>`;
+  dlg.innerHTML = `<h2 style="margin-top:0">${H(x.name)} — status</h2>
+    <p class="small muted">Right now: <b>${H(x.statusLabel)}</b>. Without a time-out entry the status follows the workbooks: <b>On a job</b> while the supervisor has an open workbook, <b>Available</b> when not.</p>
+    <fieldset class="plain ustat"><legend class="small"><b>Set status</b></legend>${opt('', x.auto === 'in' ? 'Automatic (On a job)' : 'Automatic (Available)')}${Object.entries(FTS_OUT).map(([k, l]) => opt(k, l === 'Unavailable' ? 'Other — out for another reason' : l)).join('')}</fieldset>
+    <div class="row" id="us-dates"><div class="fld"><label for="us-from">First day out</label><input type="date" id="us-from" value="${H(cur ? cur.from : t0)}"></div><div class="fld"><label for="us-to">Last day out <span class="muted">(blank = until changed)</span></label><input type="date" id="us-to" value="${H(cur ? cur.to : '')}"></div>
+    <div class="fld grow"><label for="us-note">Note</label><input id="us-note" maxlength="200" value="${H(cur ? cur.note : '')}" placeholder="e.g. Family vacation, back Monday"></div></div>
+    ${cur && cur.by_name ? `<p class="small muted">Set by ${H(cur.by_name)}${cur.at ? ' on ' + H(usDate(String(cur.at).slice(0, 10))) : ''}.</p>` : ''}
+    <p class="small muted">When the last day out passes, the status goes back to automatic by itself. Days worked and utilization are not changed by this — use Edit days for that.</p>
+    <div class="row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="btn ghost" data-close>Cancel</button><button type="button" class="btn pri" data-save>Save status</button></div>`;
+  const sync = () => { const v = (dlg.querySelector('input[name=us-st]:checked') || {}).value || ''; $('#us-dates').style.display = v ? '' : 'none'; };
+  sync(); dlg.showModal();
+  dlg.onchange = sync;
+  dlg.onclick = async ev => {
+    if (ev.target.closest('[data-close]')) return dlg.close();
+    if (!ev.target.closest('[data-save]')) return;
+    const status = (dlg.querySelector('input[name=us-st]:checked') || {}).value || '';
+    try { await API.setFtsStatus(uid, status ? { status, from: $('#us-from').value, to: $('#us-to').value, note: $('#us-note').value } : { status: '' }); dlg.close(); toast(status ? `${x.name}: ${FTS_OUT[status]}` : `${x.name}: status back to automatic`); utilLoad(); }
+    catch (e) { toast(e.message); }
+  };
+}
 async function daysDialog(uid, month) {
   let g; try { g = await API.personDays(uid, month, today()); } catch (e) { return toast(e.message); }
   const dlg = $('#dlg'), ch = {}, base = d => d.jobs.length > 0;
@@ -440,6 +471,7 @@ async function daysDialog(uid, month) {
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-sh="op"]'); if (!b) return;
+  if (b.dataset.op === 'ustatus') return statusDialog(b.dataset.id);
   if (b.dataset.op === 'udays') return daysDialog(b.dataset.id, UF.view === 'month' ? (UF.month || today().slice(0, 7)) : today().slice(0, 7));
   if (b.dataset.op === 'uview') { UF.view = b.dataset.v; if (UF.view === 'year') UF.year = (UF.month || today()).slice(0, 4); utilLoad(); return; }
   if (b.dataset.op === 'umonth') { UF.view = 'month'; UF.month = b.dataset.m === today().slice(0, 7) ? '' : b.dataset.m; utilLoad(); return; }
@@ -451,7 +483,7 @@ document.addEventListener('change', e => {
 
 /* demo: the same, kept in this browser */
 function demoUtilOps(S, need, persist, fail) {
-  const st = () => { const s = S(); s.workAdj = s.workAdj || {}; return s; };
+  const st = () => { const s = S(); s.workAdj = s.workAdj || {}; s.ftsStatus = s.ftsStatus || {}; return s; };
   const allFts = () => st().users.filter(p => p.active && p.role === 'fts'), sees = (u, p) => ['admin', 'manager'].includes(u.role) || (u.role === 'fts' ? p.id === u.id : PERMS.same(p.district, u.district));
   const seesD = (u, d) => ['admin', 'manager'].includes(u.role) || (u.role !== 'fts' && PERMS.same(d, u.district));
   const people = u => allFts().filter(p => sees(u, p));
@@ -467,7 +499,12 @@ function demoUtilOps(S, need, persist, fail) {
   return {
     async utilization(now, month) { const u = need(), m = month && month < now.slice(0, 7) ? month : now.slice(0, 7), t = m === now.slice(0, 7) ? now : mEnd(m), all = allFts(), rows = utilization(all, jobs(), t, adjOf(all.map(p => p.id), m));
       const ry = OPS.revenueYear(revRows(), m.slice(0, 4), +m.slice(5, 7)), revOf = d => { const x = ry.districts.find(r => r.district === d); return x ? { revMonth: (x.months[m.slice(5)] || {}).amount || 0, revYtd: x.amount } : { revMonth: 0, revYtd: 0 }; };
-      return { today: t, month: m, past: m !== now.slice(0, 7), districts: districtUtil(rows).filter(d => seesD(u, d.district)).map(d => ({ ...d, ...revOf(d.district) })), rows: rows.filter(r => sees(u, r)).map(r => ({ ...r, can_edit: PERMS.canEditUtil(u, all.find(p => p.id === r.id)) })) }; },
+      return { today: t, month: m, past: m !== now.slice(0, 7), districts: districtUtil(rows).filter(d => seesD(u, d.district)).map(d => ({ ...d, ...revOf(d.district) })), rows: rows.filter(r => sees(u, r)).map(r => { const p = all.find(x => x.id === r.id), past = m !== now.slice(0, 7); return { ...r, ...(past ? {} : ftsStatus(r, st().ftsStatus[r.id], t)), can_edit: PERMS.canEditUtil(u, p), can_status: !past && PERMS.canSetFtsStatus(u, p) }; }) }; },
+    async setFtsStatus(uid, b) { const u = need(), p = allFts().find(x => x.id === Number(uid)); if (!p) fail(404, 'Supervisor not found.'); if (!PERMS.canSetFtsStatus(u, p)) fail(403, 'Only this district’s manager or dispatcher, or an admin, can change a supervisor’s status.');
+      const s = String(b.status || ''); if (!s) { delete st().ftsStatus[p.id]; persist(); return { ok: true, status: null }; }
+      if (!FTS_OUT[s]) fail(400, 'Pick a status.'); const from = b.from || '', to = b.to || '', note = String(b.note || '').trim().slice(0, 200);
+      if (!from) fail(400, 'Enter the first day out.'); if (to && to < from) fail(400, 'The last day out cannot be before the first day.'); if (s === 'other' && !note) fail(400, 'Add a note saying why the supervisor is out.');
+      st().ftsStatus[p.id] = { status: s, from, to, note, by_name: u.name, at: new Date().toISOString() }; persist(); return { ok: true, status: st().ftsStatus[p.id] }; },
     async utilYear(year, now) { const u = need(), all = allFts(), ps = people(u), js = jobs(), y = String(year) <= now.slice(0, 4) ? String(year) : now.slice(0, 4), adj = adjOf(all.map(p => p.id), y);
       const last = y < now.slice(0, 4) ? 12 : +now.slice(5, 7), ms = Array.from({ length: last }, (_, i) => `${y}-${String(i + 1).padStart(2, '0')}`), perAll = ms.map(m => utilization(all, js, m === now.slice(0, 7) ? now : mEnd(m), adj)), per = perAll.map(rs => ps.map(p => rs.find(r => r.id === p.id)));
       const dm = {}; perAll.forEach((rs, k) => districtUtil(rs).filter(d => seesD(u, d.district)).forEach(d => { const o = dm[d.district] = dm[d.district] || { district: d.district, months: {}, days: 0, capacity: 0 }; o.months[ms[k].slice(5)] = { days: d.days, capacity: d.capacity, pct: d.pct, hands: d.hands, borrowedDays: d.borrowedDays }; o.days += d.days; o.capacity += d.capacity; }));
@@ -486,7 +523,8 @@ function demoUtilOps(S, need, persist, fail) {
 if (MODE === 'server') Object.assign(OfflineApi, {
   utilYear: (year, now) => OfflineApi.net('GET', `/api/utilization/year?year=${year}&today=${now}`),
   personDays: (uid, month, now) => OfflineApi.net('GET', `/api/people/${uid}/days?month=${month}&today=${now}`),
-  savePersonDays: (uid, b) => OfflineApi.net('PUT', `/api/people/${uid}/days`, b)
+  savePersonDays: (uid, b) => OfflineApi.net('PUT', `/api/people/${uid}/days`, b),
+  setFtsStatus: (uid, b) => OfflineApi.net('PUT', `/api/people/${uid}/status`, b)
 });
 
 /* ================= revenue turned in, per district: live this month, recallable as a report ================= */
