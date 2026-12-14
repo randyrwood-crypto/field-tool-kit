@@ -88,7 +88,7 @@ table.grid{border-collapse:collapse;width:100%;font-size:15px}
 .grid tr:hover td{background:color-mix(in srgb,var(--y) 8%,transparent)}
 .del{width:36px;height:36px;border:0;background:transparent;color:var(--muted);font-size:20px;cursor:pointer;border-radius:6px}
 .del:hover{color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)}
-.add{margin-top:8px}
+.add{margin-top:8px}input.tm{min-width:5.5em;font-variant-numeric:tabular-nums}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .chip{min-height:40px;padding:4px 12px;border-radius:20px;border:1px solid var(--line);background:var(--field);cursor:pointer;font-size:14px;font-weight:600;line-height:1.1;text-align:left}
 .chip small{display:block;font-weight:500;color:var(--muted);font-size:12px}
@@ -368,12 +368,22 @@ function editing() { const a = document.activeElement; return a && $('#main').co
 
 /* ---------- field helpers ---------- */
 const val = p => getP(J, p) ?? '';
+/* typed times: 915, 0915, 9:15, 9:15 pm, 21.15 -> 24-hour hh:mm; anything else is kept exactly as typed */
+function normTime(v) {
+  const s = String(v ?? '').trim(); if (!s) return '';
+  const m = /^(\d{1,2})(?:[:.h])?(\d{2})?\s*([ap])?\.?\s*m?\.?$/i.exec(s); if (!m) return s;
+  let h = +m[1]; const mi = m[2] == null ? 0 : +m[2], ap = (m[3] || '').toLowerCase();
+  if (ap === 'p' && h < 12) h += 12; if (ap === 'a' && h === 12) h = 0;
+  if (h > 23 || mi > 59 || (ap && +m[1] > 12)) return s;
+  return String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
+}
 function inp(p, t = 'text', o = {}) {
   const v = val(p), cls = [t === 'num' ? 'n' : '', o.need && v === '' ? 'blank' : ''].join(' ');
   const ph = o.ph ? ` placeholder="${H(o.ph)}"` : '';
   if (t === 'chk') return `<input type="checkbox" class="chk" data-p="${p}" id="${o.id || 'f-' + p}"${v === true ? ' checked' : ''} aria-label="${H(o.label || '')}">`;
   if (t === 'area') return `<textarea data-p="${p}" id="${o.id || 'f-' + p}" rows="${o.rows || 3}"${ph}>${H(v)}</textarea>`;
   if (t === 'sel') return `<select data-p="${p}" id="${o.id || 'f-' + p}" aria-label="${H(o.label || '')}">${o.opts.map(x => `<option${String(x) === String(v) ? ' selected' : ''}>${H(x)}</option>`).join('')}</select>`;
+  if (t === 'time') return `<input data-p="${p}" id="${o.id || 'f-' + p}" type="text" data-time="1" value="${H(v)}" class="tm ${cls}" placeholder="${o.ph ? H(o.ph) : 'hh:mm'}" maxlength="12" aria-label="${H(o.label || '')}" autocomplete="off">`;
   const type = (t === 'num' ? 'text" inputmode="decimal' : t) + (o.list ? `" list="${o.list}` : '');
   return `<input data-p="${p}" id="${o.id || 'f-' + p}" type="${type}" value="${H(v)}" class="${cls}"${ph} aria-label="${H(o.label || '')}" autocomplete="off">`;
 }
@@ -624,6 +634,7 @@ main.addEventListener('change', e => {
   if (el.dataset.mod) { J.mods[el.dataset.mod] = el.checked; J.preset = ''; touch(); render(); }
   if (el.dataset.flag) { setP(J, el.dataset.flag, el.checked); touch(); if (el.dataset.flag === 'daily.detail') render(); else calc(); }
   if (el.tagName === 'SELECT' && el.dataset.p) { touch(); calc(); }
+  if (el.dataset.time && el.dataset.p) { const v = normTime(el.value); if (v !== el.value) el.value = v; setP(J, el.dataset.p, v); touch(); calc(); }
 });
 main.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.id === 'qlen') { e.preventDefault(); addJoint(); return; }
