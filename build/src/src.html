@@ -239,7 +239,7 @@ td>.tag:first-child{margin-left:0}.colist{display:flex;flex-wrap:wrap;gap:6px;ma
 .util{margin-bottom:16px}.utilhead{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px}.utilhead h2{margin:0;font-size:20px}.utab td{vertical-align:top}.utab{min-width:760px;table-layout:fixed}.utab th:nth-child(1){width:15%}.utab th:nth-child(2){width:10%}.utab th:nth-child(3){width:10%}.utab th:nth-child(4){width:17%}.utab th:nth-child(6){width:13%}.upct b{min-width:40px;text-align:right}.jtags{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px;align-items:center}.upct{display:flex;align-items:center;gap:8px;min-width:120px}
 .ubar{flex:1;height:8px;border-radius:4px;background:#e2e8f0;overflow:hidden;min-width:60px}.ubar i{display:block;height:100%;background:#0B0B0B}
 .tab .cnt{font-size:11px;opacity:.75}.fileadd{align-items:flex-end;margin-bottom:12px}.ok{color:#15803d;font-weight:600}.show-sm{display:none}@media(max-width:700px){.show-sm{display:block}}
-.updbar{position:sticky;top:0;z-index:60;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;background:#0B0B0B;color:#fff;padding:8px 14px;font-size:14px}.updbar b{color:#F3E700}.refbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:6px 12px;background:#fff;color:var(--k);font:inherit;font-size:13px;font-weight:600;cursor:pointer}.refbtn[hidden]{display:none}.refbtn:hover{border-color:var(--k)}.refbtn:disabled{opacity:.6;cursor:wait}.refbtn.spin svg{animation:refspin .8s linear infinite}@keyframes refspin{to{transform:rotate(360deg)}}@media (max-width:640px){.refbtn span{display:none}.refbtn{padding:6px 8px}}.syncchip{border:1px solid var(--line);border-radius:999px;padding:6px 12px;font:600 13px Barlow,sans-serif;cursor:pointer;background:var(--card,#fff);color:inherit;display:inline-flex;align-items:center;gap:6px}
+.updbar{position:sticky;top:0;z-index:60;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;background:#0B0B0B;color:#fff;padding:8px 14px;font-size:14px}.updbar b{color:#F3E700}table.carry td,table.carry th{padding:6px 8px}table.carry tr.muted td{color:#888}table.carry input[type=checkbox]{width:18px;height:18px}.refbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:6px 12px;background:#fff;color:var(--k);font:inherit;font-size:13px;font-weight:600;cursor:pointer}.refbtn[hidden]{display:none}.refbtn:hover{border-color:var(--k)}.refbtn:disabled{opacity:.6;cursor:wait}.refbtn.spin svg{animation:refspin .8s linear infinite}@keyframes refspin{to{transform:rotate(360deg)}}@media (max-width:640px){.refbtn span{display:none}.refbtn{padding:6px 8px}}.syncchip{border:1px solid var(--line);border-radius:999px;padding:6px 12px;font:600 13px Barlow,sans-serif;cursor:pointer;background:var(--card,#fff);color:inherit;display:inline-flex;align-items:center;gap:6px}
 .syncchip::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor}.syncchip.ok{color:#15803d}.syncchip.up{color:#1D4ED8}.syncchip.off{color:#9a6700}.syncchip.bad{color:#b3261e}.syncchip[hidden]{display:none}
 .tag.up{background:#FFF59D;color:#3B3500}.tag.warn{background:#fde2e1;color:#8c1d18}.plist{list-style:none;padding:0;margin:0 0 14px}.plist li{padding:8px 0;border-bottom:1px solid var(--line)}
 fieldset.pick{border:1px solid var(--line);border-radius:8px;margin:0 0 10px;padding:8px 12px;display:flex;gap:18px;flex-wrap:wrap}fieldset.pick legend{font-weight:700;padding:0 4px}fieldset.pick label{display:flex;gap:6px;align-items:center;min-height:32px}
@@ -437,6 +437,31 @@ V.setup = () => {
 };
 const sampleBanner = () => `<div class="banner"><b>Example job.</b> Filled with sample data so you can see every form working. Nothing here is saved. <button type="button" class="btn pri sm" data-act="new">Start a real job</button></div>`;
 
+/* carry over: pick which of the previous day's cost lines come forward to today */
+function carryDialog() {
+  const days = J.daily.days, cur = days[ui.day], prev = days[ui.day - 1]; if (!cur || !prev) return;
+  const norm = v => String(v ?? '').trim().toLowerCase(), has = c => (cur.costs || []).some(x => (norm(c.sn) && norm(x.sn) === norm(c.sn)) || (norm(c.desc) && norm(x.desc) === norm(c.desc)));
+  const lines = (prev.costs || []).map((c, k) => ({ c, k })).filter(o => String(o.c.desc ?? '').trim() || String(o.c.sn ?? '').trim());
+  const dlg = $('#dlg');
+  if (!lines.length) { toast(`Day ${ui.day} has no cost lines to carry over`); return; }
+  dlg.innerHTML = `<h2 style="margin-top:0">Carry over cost lines from day ${ui.day}</h2>
+    <p class="small muted" style="margin-top:0">Tick the lines to bring forward to day ${ui.day + 1}. Quantity, price and discount come with them — check them for today.</p>
+    <div style="max-height:52vh;overflow:auto"><table class="grid carry"><thead><tr><th><input type="checkbox" id="co-all" aria-label="Select all lines"></th><th>Serial #</th><th>Description</th><th class="n">Qty</th><th class="n">Price ea.</th><th class="n">Disc.</th><th class="n">Amount</th></tr></thead><tbody>
+    ${lines.map(o => { const on = has(o.c); return `<tr class="${on ? 'muted' : ''}"><td><input type="checkbox" class="co" value="${o.k}"${on ? ' disabled' : ''} aria-label="Carry over ${H(o.c.desc || o.c.sn)}"></td><td>${H(o.c.sn || '')}</td><td>${H(o.c.desc || '')}${on ? ' <span class="tag st-av">already on today</span>' : ''}</td><td class="n">${H(o.c.q || '')}</td><td class="n">${num(o.c.p) != null ? money(num(o.c.p)) : ''}</td><td class="n">${num(o.c.d) ? H(o.c.d) + '%' : ''}</td><td class="n">${lineAmt(o.c) != null ? money(lineAmt(o.c)) : ''}</td></tr>`; }).join('')}
+    </tbody></table></div>
+    <div class="row" style="justify-content:space-between;align-items:center;margin-top:12px"><span class="small muted" id="co-n">None selected</span><span><button type="button" class="btn ghost" data-close>Cancel</button> <button type="button" class="btn pri" id="co-go" disabled>Carry over</button></span></div>`;
+  const boxes = () => [...dlg.querySelectorAll('input.co:not(:disabled)')], picked = () => boxes().filter(x => x.checked);
+  const sync = () => { const n = picked().length, all = boxes(); $('#co-n').textContent = n ? `${n} line${n > 1 ? 's' : ''} selected` : 'None selected'; $('#co-go').disabled = !n; $('#co-go').textContent = n ? `Carry over ${n} line${n > 1 ? 's' : ''}` : 'Carry over'; $('#co-all').checked = all.length > 0 && n === all.length; $('#co-all').indeterminate = n > 0 && n < all.length; };
+  dlg.onchange = ev => { if (ev.target.id === 'co-all') boxes().forEach(x => { x.checked = ev.target.checked; }); sync(); };
+  dlg.onclick = ev => {
+    if (ev.target.closest('[data-close]')) return dlg.close();
+    if (ev.target.id !== 'co-go') return;
+    const add = picked().map(x => prev.costs[+x.value]).map(c => ({ sn: c.sn || '', desc: c.desc || '', q: c.q || '', p: c.p || '', d: c.d || '' }));
+    const keep = (cur.costs || []).filter(c => Object.keys(c).some(k => String(c[k] ?? '').trim()));
+    cur.costs = keep.concat(add); dlg.close(); touch(); render(); toast(`${add.length} line${add.length > 1 ? 's' : ''} carried over from day ${ui.day}`);
+  };
+  sync(); dlg.showModal();
+}
 V.daily = () => {
   if (!RO) J.daily.days.forEach(d => { if (d.acts) { const r = sortActs(d.acts); if (r.moved) { d.acts = r.acts; touch(); } } });
   const days = J.daily.days; if (ui.day >= days.length) ui.day = days.length - 1;
@@ -458,7 +483,7 @@ V.daily = () => {
   </div>
   <h2>Job activity</h2><p class="small muted" style="margin:-4px 0 8px">Lines keep themselves in time order — enter a time and the line moves to where it belongs. A line with no time stays under the line above it.</p>${grid(`daily.days.${i}.acts`, acols, { add: 'Add activity line' })}
   ${src ? `<div class="row" style="margin-top:10px;align-items:center"><span class="small muted">Add milled plugs from the ${src === 'plugs' ? 'plug milling' : 'CT milling'} log:</span><div class="fld" style="flex:0 1 7em"><label for="pfrom">From plug #</label><input id="pfrom" inputmode="numeric"></div><div class="fld" style="flex:0 1 7em"><label for="pto">To plug #</label><input id="pto" inputmode="numeric"></div><button type="button" class="btn sm" data-act="plugremarks" data-src="${src}">Add plug remarks</button></div>` : ''}
-  <h2>Daily cost estimate</h2><p class="small muted" style="margin:-4px 0 8px">Today’s charges only — each new day starts at $0.00 so the report shows cost per day. The running total for the whole job stays up top and carries forward day to day.${i > 0 && !RO ? ` <button type="button" class="linkbtn" data-act="copycosts">Copy day ${i}’s cost lines</button> to start from yesterday’s equipment.` : ''}</p>${grid(`daily.days.${i}.costs`, COST_COLS, { add: 'Add cost line', foot: ['Today’s estimated cost', 'd.today'] })}`;
+  <h2>Daily cost estimate</h2><p class="small muted" style="margin:-4px 0 8px">Today’s charges only — each new day starts at $0.00 so the report shows cost per day. The running total for the whole job stays up top and carries forward day to day.${i > 0 && !RO ? ` <button type="button" class="linkbtn" data-act="copycosts">Carry over lines from day ${i}…</button> to pick which of yesterday’s lines to bring forward.` : ''}</p>${grid(`daily.days.${i}.costs`, COST_COLS, { add: 'Add cost line', foot: ['Today’s estimated cost', 'd.today'] })}`;
 };
 
 /*TICKET*/
@@ -725,11 +750,7 @@ main.addEventListener('click', async e => {
   if (d.set) { setP(J, d.set, getP(J, d.set) === d.v ? '' : d.v); touch(); render(); return; }
   const a = d.act; if (!a) return;
   if (a === 'addday') { const last = J.daily.days.at(-1); J.daily.days.push({ date: addDays(last?.date, 1) || today(), acts: [{}, {}, {}], costs: [{}, {}] }); ui.day = J.daily.days.length - 1; touch(); render(); toast('New day started — today’s cost estimate starts at $0.00'); return; }
-  if (a === 'copycosts') { const days = J.daily.days, cur = days[ui.day], prev = days[ui.day - 1]; if (!cur || !prev) return;
-    const norm = v => String(v ?? '').trim().toLowerCase(), has = c => (cur.costs || []).some(x => (norm(c.sn) && norm(x.sn) === norm(c.sn)) || (norm(c.desc) && norm(x.desc) === norm(c.desc)));
-    const add = (prev.costs || []).filter(c => String(c.desc ?? '').trim() && !has(c)).map(c => ({ sn: c.sn || '', desc: c.desc, q: c.q || '', p: c.p || '', d: c.d || '' }));
-    if (!add.length) { toast(`Nothing new to copy from day ${ui.day}`); return; }
-    const keep = (cur.costs || []).filter(c => Object.keys(c).some(k => String(c[k] ?? '').trim())); cur.costs = keep.concat(add); touch(); render(); toast(`${add.length} cost line${add.length > 1 ? 's' : ''} copied from day ${ui.day} — check quantities and prices for today`); return; }
+  if (a === 'copycosts') { carryDialog(); return; }
   if (a === 'delday') { ask(`Delete day ${ui.day + 1}?`, 'Its activity and cost lines are removed and later days are renumbered. The running totals recalculate.', 'Delete day', () => { J.daily.days.splice(ui.day, 1); ui.day = Math.max(0, ui.day - 1); touch(); render(); }); return; }
   if (a === 'plugremarks') { const src = d.src, from = num($('#pfrom').value), to = num($('#pto').value); const rows = J[src].filter(r => { const n = num(r.n); return n != null && (from == null || n >= from) && (to == null || n <= to) && (num(r.tag) != null || num(r.dt) != null); });
     if (!rows.length) { toast('No logged plugs in that range'); return; }
