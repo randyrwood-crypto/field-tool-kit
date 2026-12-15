@@ -226,23 +226,31 @@ function districtUtil(rows) {
   });
 }
 /* daily cost lines -> field ticket lines, one line per item.
-   Lines with the same serial number or the same description (any report day) become one ticket line:
+   Matching: the serial number is checked first — when both lines carry a serial number, only an exact serial match
+   is the same item (a different serial is a new line even with the same description). When either line has no serial
+   number, the description must match exactly. Matching lines (any report day) become one ticket line:
    the first day is the minimum charge, each later day an additional day at the later-day price.
    Items whose quantity changes day to day (mileage, hours) at one price are summed into one line.
    A ticket line already carrying that serial or description is updated instead of duplicated. */
-function mergeDailyCosts(days, lines) {
+/* same item? serial number first, then description (trimmed; capital letters and extra spaces ignored) */
+function sameItem(a, b) {
+  const n = v => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const s1 = n(a.sn), s2 = n(b.sn); if (s1 && s2) return s1 === s2;
+  const d1 = n(a.desc), d2 = n(b.desc); return !!d1 && d1 === d2;
+}
+function mergeDailyCosts(days, lines, opt = {}) {
+  const split = opt.split || new Set();   /* group numbers the user chose to keep as new line items */
   const norm = v => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
-  const same = (a, b) => (a.sn && b.sn && a.sn === b.sn) || (a.dn && b.dn && a.dn === b.dn);
   const groups = [];
   (days || []).forEach((day, di) => (day.costs || []).filter(c => String(c.desc ?? '').trim() || String(c.sn ?? '').trim() || num(c.q) != null).forEach(c => {
-    const e = { sn: norm(c.sn), dn: norm(c.desc), c, date: day.date || '', di };
-    let g = groups.find(g => g.items.some(x => same(x, e)));
+    const e = { c, date: day.date || '', di };
+    let g = groups.find(g => g.items.some(x => sameItem(x.c, c)));
     if (!g) groups.push(g = { items: [] });
     g.items.push(e);
   }));
   const out = (lines || []).filter(l => String(l.desc ?? '').trim() || num(l.q) != null || String(l.item ?? '').trim()).map(l => ({ ...l }));
-  let added = 0, merged = 0;
-  for (const g of groups) {
+  let added = 0, merged = 0; const matches = [];
+  groups.forEach((g, gi) => {
     const it = g.items.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '') || a.di - b.di);
     const f = it[0].c, dates = it.map(x => x.date).filter(Boolean).sort();
     const dayKeys = [...new Set(it.map(x => x.date || '#' + x.di))];
@@ -256,8 +264,13 @@ function mergeDailyCosts(days, lines) {
       row = { q: f.q ?? '', min: f.p ?? '', add: later.length ? (later[0].c.p ?? '') : '', minDays: '1', addDays: String(Math.max(0, dayKeys.length - 1)) };
     }
     row.start = dates[0] || ''; row.stop = dates.at(-1) || '';
-    const key = { sn: norm(sn), dn: norm(desc) };
-    const ex = out.find(l => same({ sn: norm(l.item), dn: norm(l.desc) }, key));
+    const ex = out.find(l => sameItem({ sn: l.item, desc: l.desc }, { sn, desc }));
+    /* a match = the same item on more than one report line, or already on the ticket: the user decides */
+    if (it.length > 1 || ex) matches.push({ key: gi, sn, desc, entries: it.length, days: dayKeys.length, onTicket: !!ex, qty: qs.size > 1 && ps.size === 1, addDays: row.addDays, q: row.q });
+    if (split.has(gi)) {                            /* new line item: each report line becomes its own ticket line */
+      it.forEach(x => { out.push({ q: x.c.q ?? '', item: String(x.c.sn ?? '').trim(), desc: String(x.c.desc ?? '').trim(), po: '', min: x.c.p ?? '', add: '', start: x.date || '', stop: x.date || '', minDays: '1', addDays: '0', d: x.c.d ?? '', tax: false }); added++; });
+      return;
+    }
     if (ex) {
       Object.assign(ex, { q: row.q, start: row.start || ex.start, stop: row.stop || ex.stop, minDays: row.minDays, addDays: row.addDays });
       if (num(ex.min) == null) ex.min = row.min;
@@ -269,9 +282,9 @@ function mergeDailyCosts(days, lines) {
       out.push({ q: row.q, item: sn, desc, po: '', min: row.min, add: row.add, start: row.start, stop: row.stop, minDays: row.minDays, addDays: row.addDays, d: f.d ?? '', tax: false });
       added++;
     }
-  }
-  return { lines: out, added, merged, groups: groups.length };
+  });
+  return { lines: out, added, merged, groups: groups.length, matches };
 }
 const riskOf = s => { const l = num(s.l), e = num(s.e), c = num(s.c); return l && e && c ? l * e * c : null; };
 
-if (typeof module !== 'undefined') module.exports = { sortActs, tallyHeads, reverseTally, FTS_OUT, ftsStatus, mergeDailyCosts, utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
+if (typeof module !== 'undefined') module.exports = { sameItem, sortActs, tallyHeads, reverseTally, FTS_OUT, ftsStatus, mergeDailyCosts, utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
