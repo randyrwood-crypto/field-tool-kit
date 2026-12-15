@@ -190,6 +190,21 @@ async function go(screen) {
   render(); window.scrollTo({ top: 0 });
 }
 /* ----- refresh button (every page): save, upload, reload the page's data, pick up a new app version ----- */
+/* new version downloaded: show a bar with Update now; if nothing is open for editing, switch over by itself */
+function updateReady() {
+  if ($('#updbar')) return;
+  const bar = document.createElement('div'); bar.id = 'updbar'; bar.className = 'updbar'; bar.setAttribute('role', 'status');
+  bar.innerHTML = '<span><b>A new version of Field Tool Kit is ready.</b> Your work is saved — update to get the latest changes.</span><button type="button" class="btn sm pri" id="updnow">Update now</button>';
+  document.body.prepend(bar);
+  $('#updnow').onclick = () => reloadHere();
+  if (SCREEN !== 'job' && SCREEN !== 'login' && !document.querySelector('dialog[open]')) setTimeout(() => { if (SCREEN !== 'job' && !document.querySelector('dialog[open]')) reloadHere(); }, 1500);
+}
+async function reloadHere() {
+  const here = { screen: SCREEN, job: SCREEN === 'job' && META ? META.id : null, view: SCREEN === 'job' ? view : null, day: typeof ui !== 'undefined' ? ui.day : 0, y: window.scrollY };
+  try { if (SCREEN === 'job' && dirty.size) { clearTimeout(timer); await flush(); } } catch (e) { }
+  try { sessionStorage.setItem('ftk-refresh', JSON.stringify(here)); } catch (e) { }
+  location.reload();
+}
 let REFRESHING = false;
 async function refreshPage() {
   if (REFRESHING) return; REFRESHING = true;
@@ -624,7 +639,12 @@ if (MODE === 'server') {
   if ('serviceWorker' in navigator) {
     const hadCtl = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('/sw.js').catch(() => { });
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl) toast('A new version is ready — it loads next time you open the app.'); });
+    /* an open window keeps running the version it started with — look for a newer one every few minutes and when the app comes back to the front */
+    let lastCheck = 0;
+    const checkUpdate = async () => { if (!navigator.onLine || Date.now() - lastCheck < 60000) return; lastCheck = Date.now(); try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (e) { } };
+    setInterval(checkUpdate, 5 * 60000);
+    addEventListener('focus', checkUpdate); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadCtl) return; updateReady(); });
   }
 }
 const getAppHtml = () => MODE !== 'server' || IS_APP ? '' : `<div class="panel" style="max-width:520px;margin-top:16px"><h3 style="margin-top:0">Use it without internet</h3><p class="small" style="margin:0 0 8px">Install the app on this computer, tablet or phone. It then opens with no signal and uploads your work when you're back online.</p><a class="btn sm" href="/download.html">Get the app</a></div>`;
