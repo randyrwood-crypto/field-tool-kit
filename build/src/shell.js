@@ -189,6 +189,36 @@ async function go(screen) {
   SCREEN = screen; if (screen !== 'job') { J = null; META = null; }
   render(); window.scrollTo({ top: 0 });
 }
+/* ----- refresh button (every page): save, upload, reload the page's data, pick up a new app version ----- */
+let REFRESHING = false;
+async function refreshPage() {
+  if (REFRESHING) return; REFRESHING = true;
+  const b = $('#refreshbtn'); if (b) { b.disabled = true; b.classList.add('spin'); }
+  const here = { screen: SCREEN, job: SCREEN === 'job' && META ? META.id : null, view: SCREEN === 'job' ? view : null, day: typeof ui !== 'undefined' ? ui.day : 0, y: window.scrollY };
+  try {
+    if (SCREEN === 'job' && dirty.size) { clearTimeout(timer); await flush(); }
+    if (MODE === 'server') { try { await API.syncNow(); } catch (e) { } }
+    /* a newer version of the app: load it, then come back to this same page */
+    if (MODE === 'server' && 'serviceWorker' in navigator && navigator.onLine) {
+      try {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) { await reg.update(); const nw = reg.installing || reg.waiting;
+          if (nw) { try { sessionStorage.setItem('ftk-refresh', JSON.stringify(here)); } catch (e) { }
+            await new Promise(res => { const t = setTimeout(res, 8000); navigator.serviceWorker.addEventListener('controllerchange', () => { clearTimeout(t); res(); }, { once: true }); if (nw.state === 'activated') { clearTimeout(t); res(); } });
+            location.reload(); return; } }
+      } catch (e) { }
+    }
+    await restorePage(here);
+    toast(API.state && !API.state().online ? 'Refreshed from this device — no internet right now' : 'Refreshed');
+  } catch (e) { if (e.status === 401) return signedOut(); toast('Could not refresh: ' + e.message); }
+  finally { REFRESHING = false; const b2 = $('#refreshbtn'); if (b2) { b2.disabled = false; b2.classList.remove('spin'); } }
+}
+async function restorePage(h) {
+  if (!h) return;
+  if (h.job) { await openJob(h.job, h.view || 'setup'); if (SCREEN === 'job' && J && J.daily && h.day < J.daily.days.length) { ui.day = h.day; render(); } }
+  else if (h.screen && h.screen !== 'login' && h.screen !== 'job') await go(h.screen);
+  window.scrollTo({ top: h.y || 0 });
+}
 async function openJob(id, keepView) {
   try {
     const r = await API.getJob(id);
@@ -337,7 +367,7 @@ function brandUI() {
   document.title = 'Yellowjacket Field Tool Kit';
 }
 function render() {
-  brandUI(); userbar();
+  brandUI(); userbar(); { const rb = $('#refreshbtn'); if (rb) rb.hidden = !ME || SCREEN === 'login'; }
   const tabs = $('#tabs');
   if (SCREEN === 'job' && J) { tabs.style.display = ''; renderJob(); return; }
   tabs.style.display = 'none'; tabs.innerHTML = '';
@@ -503,6 +533,7 @@ document.addEventListener('click', async e => {
   if (k === 'filedel') { const f = (FILES || []).find(x => String(x.id) === id); if (!f) return; return ask(`Remove ${f.name}?`, 'It is removed from this workbook for everyone.', 'Remove file', async () => { try { await API.deleteFile(META.id, f.id); toast('File removed'); loadFiles(); } catch (x) { toast(x.message); } }); }
   if (k === 'install') { if (INSTALL_EV) { INSTALL_EV.prompt(); await INSTALL_EV.userChoice; INSTALL_EV = null; userbar(); } return; }
   if (k === 'syncnow') { API.sync(); $('#dlg').close(); return; }
+  if (k === 'refresh') return refreshPage();
   if (k === 'decide') return decidePanel(id);
   if (k === 'new') return newJob();
   if (k === 'import') return $('#importfile').click();
@@ -581,7 +612,7 @@ $('#importfile').addEventListener('change', async e => { const f = e.target.file
 async function boot() {
   status('');
   try { BRAND = await API.brand(); } catch (e) { }
-  try { const r = await API.me(); ME = r.user; SETTINGS = r.settings; if (r.offline) toast('Working offline — changes are saved on this device and upload when you are back online.'); if (ME.must_change && !r.offline) { SCREEN = 'account'; render(); return; } await go(ME.role === 'billing' && !r.offline ? 'billing' : 'dash'); openFromHash(); alertsStart(); assetsSync(); }
+  try { const r = await API.me(); ME = r.user; SETTINGS = r.settings; if (r.offline) toast('Working offline — changes are saved on this device and upload when you are back online.'); if (ME.must_change && !r.offline) { SCREEN = 'account'; render(); return; } await go(ME.role === 'billing' && !r.offline ? 'billing' : 'dash'); openFromHash(); { let h = null; try { h = JSON.parse(sessionStorage.getItem('ftk-refresh') || 'null'); sessionStorage.removeItem('ftk-refresh'); } catch (e) { } if (h) { await restorePage(h); toast('Updated to the newest version'); } } alertsStart(); assetsSync(); }
   catch (e) { SCREEN = 'login'; render(); }
 }
 /* ----- installing as an app ----- */
