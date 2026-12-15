@@ -446,7 +446,7 @@ V.daily = () => {
     : [{ k: 't', l: 'Time', t: 'time', w: '6.5em' }, { k: 'txt', l: 'Job activity (record actual events)', w: '22em', wide: 1 }];
   outs = () => { const o = {}; const t = dailyTotals(J.daily)[i]; (d.costs || []).forEach((c, r) => o[`daily.days.${i}.costs.${r}.tot`] = money(lineAmt(c))); o.today = money(t.today); o.prev = money(t.prev); o.acc = money(t.acc); o['d.today'] = money(t.today); return o; };
   return `${J.sample ? sampleBanner() : ''}<div class="head"><div><h1>Daily report — day ${i + 1}</h1><p>${H(jobName(J))} · ${H(J.gi.customer || 'Customer not set')} · Rig ${H(J.gi.rig || '—')}</p></div>
-    <div class="tiles"><div class="tile"><span>Today’s estimate</span><b data-o="today"></b></div><div class="tile"><span>Previous total</span><b data-o="prev"></b></div><div class="tile k"><span>Total accumulated</span><b data-o="acc"></b></div></div></div>
+    <div class="tiles"><div class="tile"><span>Today’s cost estimate</span><b data-o="today"></b></div><div class="tile"><span>Previous days total</span><b data-o="prev"></b></div><div class="tile k"><span>Running total (job to date)</span><b data-o="acc"></b></div></div></div>
   <div class="cols2" style="align-items:start">
    <div class="panel"><h3 style="margin-top:0">Days on this job</h3>
     <div class="bars">${tot.map((t, k) => `<div class="bar${k === i ? ' on' : ''}" data-day="${k}" role="button" tabindex="0"><span>Day ${k + 1}<br><small class="muted">${H(usDate(days[k].date))}</small></span><i><u style="width:${(t.acc / max * 100).toFixed(1)}%"></u><em style="width:${(t.prev / max * 100).toFixed(1)}%"></em></i><span>${money(t.acc)}</span></div>`).join('')}</div>
@@ -458,7 +458,7 @@ V.daily = () => {
   </div>
   <h2>Job activity</h2><p class="small muted" style="margin:-4px 0 8px">Lines keep themselves in time order — enter a time and the line moves to where it belongs. A line with no time stays under the line above it.</p>${grid(`daily.days.${i}.acts`, acols, { add: 'Add activity line' })}
   ${src ? `<div class="row" style="margin-top:10px;align-items:center"><span class="small muted">Add milled plugs from the ${src === 'plugs' ? 'plug milling' : 'CT milling'} log:</span><div class="fld" style="flex:0 1 7em"><label for="pfrom">From plug #</label><input id="pfrom" inputmode="numeric"></div><div class="fld" style="flex:0 1 7em"><label for="pto">To plug #</label><input id="pto" inputmode="numeric"></div><button type="button" class="btn sm" data-act="plugremarks" data-src="${src}">Add plug remarks</button></div>` : ''}
-  <h2>Daily cost estimate</h2>${grid(`daily.days.${i}.costs`, COST_COLS, { add: 'Add cost line', foot: ['Today’s estimated cost', 'd.today'] })}`;
+  <h2>Daily cost estimate</h2><p class="small muted" style="margin:-4px 0 8px">Today’s charges only — each new day starts at $0.00 so the report shows cost per day. The running total for the whole job stays up top and carries forward day to day.${i > 0 && !RO ? ` <button type="button" class="linkbtn" data-act="copycosts">Copy day ${i}’s cost lines</button> to start from yesterday’s equipment.` : ''}</p>${grid(`daily.days.${i}.costs`, COST_COLS, { add: 'Add cost line', foot: ['Today’s estimated cost', 'd.today'] })}`;
 };
 
 /*TICKET*/
@@ -724,7 +724,12 @@ main.addEventListener('click', async e => {
   if (d.obs) { J.obs.items[d.obs] = J.obs.items[d.obs] === d.v ? undefined : d.v; if (!J.obs.items[d.obs]) delete J.obs.items[d.obs]; touch(); render(); return; }
   if (d.set) { setP(J, d.set, getP(J, d.set) === d.v ? '' : d.v); touch(); render(); return; }
   const a = d.act; if (!a) return;
-  if (a === 'addday') { const last = J.daily.days.at(-1); J.daily.days.push({ date: addDays(last?.date, 1) || today(), acts: [{}, {}, {}], costs: (last?.costs || []).filter(c => c.desc).map(c => ({ sn: c.sn, desc: c.desc, q: c.q, p: c.p, d: c.d })) }); ui.day = J.daily.days.length - 1; touch(); render(); toast('Day added — yesterday’s cost lines copied in; edit or remove them'); return; }
+  if (a === 'addday') { const last = J.daily.days.at(-1); J.daily.days.push({ date: addDays(last?.date, 1) || today(), acts: [{}, {}, {}], costs: [{}, {}] }); ui.day = J.daily.days.length - 1; touch(); render(); toast('New day started — today’s cost estimate starts at $0.00'); return; }
+  if (a === 'copycosts') { const days = J.daily.days, cur = days[ui.day], prev = days[ui.day - 1]; if (!cur || !prev) return;
+    const norm = v => String(v ?? '').trim().toLowerCase(), has = c => (cur.costs || []).some(x => (norm(c.sn) && norm(x.sn) === norm(c.sn)) || (norm(c.desc) && norm(x.desc) === norm(c.desc)));
+    const add = (prev.costs || []).filter(c => String(c.desc ?? '').trim() && !has(c)).map(c => ({ sn: c.sn || '', desc: c.desc, q: c.q || '', p: c.p || '', d: c.d || '' }));
+    if (!add.length) { toast(`Nothing new to copy from day ${ui.day}`); return; }
+    const keep = (cur.costs || []).filter(c => Object.keys(c).some(k => String(c[k] ?? '').trim())); cur.costs = keep.concat(add); touch(); render(); toast(`${add.length} cost line${add.length > 1 ? 's' : ''} copied from day ${ui.day} — check quantities and prices for today`); return; }
   if (a === 'delday') { ask(`Delete day ${ui.day + 1}?`, 'Its activity and cost lines are removed and later days are renumbered. The running totals recalculate.', 'Delete day', () => { J.daily.days.splice(ui.day, 1); ui.day = Math.max(0, ui.day - 1); touch(); render(); }); return; }
   if (a === 'plugremarks') { const src = d.src, from = num($('#pfrom').value), to = num($('#pto').value); const rows = J[src].filter(r => { const n = num(r.n); return n != null && (from == null || n >= from) && (to == null || n <= to) && (num(r.tag) != null || num(r.dt) != null); });
     if (!rows.length) { toast('No logged plugs in that range'); return; }
