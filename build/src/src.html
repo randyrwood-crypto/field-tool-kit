@@ -88,6 +88,7 @@ table.grid{border-collapse:collapse;width:100%;font-size:15px}
 .grid tr:hover td{background:color-mix(in srgb,var(--y) 8%,transparent)}
 .del{width:36px;height:36px;border:0;background:transparent;color:var(--muted);font-size:20px;cursor:pointer;border-radius:6px}
 .del:hover{color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)}
+td.mvx{white-space:nowrap}td.mvx .mvb{display:inline-flex;flex-direction:column;vertical-align:middle;margin-right:2px}.del.mv{width:28px;height:18px;font-size:10px;line-height:1;color:#666;border-radius:4px}.del.mv:hover{color:var(--k);background:#eee}.del.mv:disabled{opacity:.2;cursor:default;background:transparent}
 .add{margin-top:8px}.hl-y{--hl:#FFF176}.hl-g{--hl:#B9F6CA}.hl-p{--hl:#FFC1E3}tr.hl>td,tr.hl>td input,td.hlc,td.hlc input{background:var(--hl)!important}tr.hl>td{box-shadow:inset 0 1px 0 rgba(0,0,0,.08)}.hlbtn{border:1px solid var(--line);background:#fff;border-radius:6px;padding:3px 5px;cursor:pointer;color:#777;line-height:0}.hlbtn.on{color:#111;border-color:#111;background:#FFF176}.hlsw{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--hl);border:1px solid rgba(0,0,0,.2)}.ro .hlbtn{display:none}input.tm{min-width:5.5em;font-variant-numeric:tabular-nums}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .chip{min-height:40px;padding:4px 12px;border-radius:20px;border:1px solid var(--line);background:var(--field);cursor:pointer;font-size:14px;font-weight:600;line-height:1.1;text-align:left}
@@ -403,7 +404,7 @@ function grid(path, cols, o = {}) {
   const rows = val(path) || [];
   const head = (o.num ? '<th class="n">#</th>' : '') + cols.map(c => `<th class="${c.t === 'num' || c.calc ? 'n' : ''}" style="${c.wide ? 'width:38%;' : ''}${c.w ? 'min-width:' + c.w : ''}">${c.l}</th>`).join('') + (o.extra ? `<th aria-label="${H(o.extraLabel || '')}"></th>` : '') + '<th aria-label="Remove"></th>';
   const rc = (r, i) => o.rowCls ? o.rowCls(r || {}, i) : '', cc = (r, i, k) => o.cellCls ? o.cellCls(r || {}, i, k) : '';
-  const body = rows.map((r, i) => `<tr${rc(r, i) ? ` class="${rc(r, i)}"` : ''}>${o.num ? `<td class="idx">${i + 1}</td>` : ''}${cols.map(c => c.calc ? `<td class="calc ${cc(r, i, c.k)}" data-o="${path}.${i}.${c.k}"></td>` : `<td${cc(r, i, c.k) ? ` class="${cc(r, i, c.k)}"` : ''}>${inp(`${path}.${i}.${c.k}`, c.t || 'text', { label: c.l.replace(/<[^>]+>/g, '') + ' row ' + (i + 1), opts: c.opts })}</td>`).join('')}${o.extra ? `<td class="x">${o.extra(r || {}, i)}</td>` : ''}<td class="x"><button type="button" class="del" data-del="${path}.${i}" aria-label="Remove row ${i + 1}">×</button></td></tr>`).join('');
+  const body = rows.map((r, i) => `<tr${rc(r, i) ? ` class="${rc(r, i)}"` : ''}>${o.num ? `<td class="idx">${i + 1}</td>` : ''}${cols.map(c => c.calc ? `<td class="calc ${cc(r, i, c.k)}" data-o="${path}.${i}.${c.k}"></td>` : `<td${cc(r, i, c.k) ? ` class="${cc(r, i, c.k)}"` : ''}>${inp(`${path}.${i}.${c.k}`, c.t || 'text', { label: c.l.replace(/<[^>]+>/g, '') + ' row ' + (i + 1), opts: c.opts })}</td>`).join('')}${o.extra ? `<td class="x">${o.extra(r || {}, i)}</td>` : ''}<td class="x mvx"><span class="mvb"><button type="button" class="del mv" data-mv="${path}.${i}" data-dir="-1" aria-label="Move row ${i + 1} up" title="Move up"${i === 0 ? ' disabled' : ''}>▲</button><button type="button" class="del mv" data-mv="${path}.${i}" data-dir="1" aria-label="Move row ${i + 1} down" title="Move down"${i === rows.length - 1 ? ' disabled' : ''}>▼</button></span><button type="button" class="del" data-del="${path}.${i}" aria-label="Remove row ${i + 1}">×</button></td></tr>`).join('');
   const foot = o.foot ? `<tfoot><tr><td colspan="${cols.length + (o.num ? 1 : 0) - 1}">${o.foot[0]}</td><td data-o="${o.foot[1]}"></td><td></td></tr></tfoot>` : '';
   return `<div class="scroll"><table class="grid"><thead><tr>${head}</tr></thead><tbody>${body || ''}</tbody>${foot}</table></div>
     <button type="button" class="btn sm add" data-add="${path}"${o.tpl ? ` data-tpl='${H(JSON.stringify(o.tpl))}'` : ''}>+ ${o.add || 'Add row'}</button>`;
@@ -739,6 +740,15 @@ main.addEventListener('click', async e => {
     arr.push(row); setP(J, d.add, arr); touch(); render();
     const rows = document.querySelectorAll(`[data-p^="${d.add}.${arr.length - 1}."]`); rows[0]?.focus(); return; }
   if (d.del) { const parts = d.del.split('.'), idx = +parts.pop(), arr = getP(J, parts.join('.')); arr.splice(idx, 1); touch(); render(); return; }
+  if (d.mv) { if (RO) return; const parts = d.mv.split('.'), idx = +parts.pop(), path = parts.join('.'), arr = getP(J, path), to = idx + (+d.dir || 0);
+    if (!Array.isArray(arr) || to < 0 || to >= arr.length) return;
+    const actsDay = /^daily\.days\.(\d+)\.acts$/.exec(path);
+    if (actsDay) { /* the activity log is kept in time order: a timed line can only trade places with a line at the same time or an untimed line */
+      const t = v => String(v || '').trim(), a1 = arr[idx], a2 = arr[to];
+      if (t(a1.t) && t(a2.t) && t(a1.t) !== t(a2.t)) { toast('The activity log stays in time order — change the time to move this line past ' + t(a2.t)); return; } }
+    [arr[idx], arr[to]] = [arr[to], arr[idx]]; touch(); render();
+    const nb = document.querySelector(`[data-mv="${path}.${to}"][data-dir="${d.dir}"]`) || document.querySelector(`[data-mv="${path}.${to}"]`); if (nb && !nb.disabled) nb.focus(); else { const ob = document.querySelector(`[data-mv="${path}.${to}"]`); if (ob) ob.focus(); }
+    return; }
   if (d.day) { ui.day = +d.day; render(); return; }
   if (d.bha) { ui.bha = +d.bha; render(); return; }
   if (d.pick) { openLib(d.pick); return; }
