@@ -369,6 +369,16 @@ function editing() { const a = document.activeElement; return a && $('#main').co
 /* ---------- field helpers ---------- */
 const val = p => getP(J, p) ?? '';
 /* typed times: 915, 0915, 9:15, 9:15 pm, 21.15 -> 24-hour hh:mm; anything else is kept exactly as typed */
+/* keep a day's activity log in time order; focus follows the field the user moved to */
+function orderActs(di) {
+  const day = J.daily && J.daily.days[di]; if (!day || !day.acts) return;
+  const r = sortActs(day.acts); if (!r.moved) return;
+  const f = document.activeElement, fp = f && f.dataset ? f.dataset.p || '' : '', fm = /^(daily\.days\.\d+\.acts\.)(\d+)(\..+)$/.exec(fp);
+  day.acts = r.acts; touch(); render();
+  const np = fm && fm[1] === `daily.days.${di}.acts.` ? fm[1] + r.map[+fm[2]] + fm[3] : fp;
+  const t = np && document.querySelector(`[data-p="${np}"]`); if (t) t.focus();
+  toast('Activity lines put back in time order');
+}
 function normTime(v) {
   const s = String(v ?? '').trim(); if (!s) return '';
   const m = /^(\d{1,2})(?:[:.h])?(\d{2})?\s*([ap])?\.?\s*m?\.?$/i.exec(s); if (!m) return s;
@@ -428,6 +438,7 @@ V.setup = () => {
 const sampleBanner = () => `<div class="banner"><b>Example job.</b> Filled with sample data so you can see every form working. Nothing here is saved. <button type="button" class="btn pri sm" data-act="new">Start a real job</button></div>`;
 
 V.daily = () => {
+  if (!RO) J.daily.days.forEach(d => { if (d.acts) { const r = sortActs(d.acts); if (r.moved) { d.acts = r.acts; touch(); } } });
   const days = J.daily.days; if (ui.day >= days.length) ui.day = days.length - 1;
   const i = ui.day, d = days[i], tot = dailyTotals(J.daily), max = Math.max(...tot.map(t => t.acc), 1);
   const det = J.daily.detail, src = J.mods.plugs ? 'plugs' : J.mods.ct ? 'ct' : null;
@@ -445,7 +456,7 @@ V.daily = () => {
     ${i === 0 ? `<div class="row" style="margin-top:10px">${fld('Previous totaled estimate (carried from earlier work)', 'daily.start', 'num', { ph: '0.00' })}</div>` : `<p class="small muted">Previous total is carried from day ${i}: ${money(tot[i].prev)}.</p>`}
     <div class="checks" style="margin-top:10px"><label><input type="checkbox" data-flag="daily.detail"${det ? ' checked' : ''}> Show pressure, rate and WOB columns (drillout layout)</label></div></div>
   </div>
-  <h2>Job activity</h2>${grid(`daily.days.${i}.acts`, acols, { add: 'Add activity line' })}
+  <h2>Job activity</h2><p class="small muted" style="margin:-4px 0 8px">Lines keep themselves in time order — enter a time and the line moves to where it belongs. A line with no time stays under the line above it.</p>${grid(`daily.days.${i}.acts`, acols, { add: 'Add activity line' })}
   ${src ? `<div class="row" style="margin-top:10px;align-items:center"><span class="small muted">Add milled plugs from the ${src === 'plugs' ? 'plug milling' : 'CT milling'} log:</span><div class="fld" style="flex:0 1 7em"><label for="pfrom">From plug #</label><input id="pfrom" inputmode="numeric"></div><div class="fld" style="flex:0 1 7em"><label for="pto">To plug #</label><input id="pto" inputmode="numeric"></div><button type="button" class="btn sm" data-act="plugremarks" data-src="${src}">Add plug remarks</button></div>` : ''}
   <h2>Daily cost estimate</h2>${grid(`daily.days.${i}.costs`, COST_COLS, { add: 'Add cost line', foot: ['Today’s estimated cost', 'd.today'] })}`;
 };
@@ -664,7 +675,8 @@ main.addEventListener('change', e => {
   if (el.dataset.mod) { J.mods[el.dataset.mod] = el.checked; J.preset = ''; touch(); render(); }
   if (el.dataset.flag) { setP(J, el.dataset.flag, el.checked); touch(); if (el.dataset.flag === 'daily.detail') render(); else calc(); }
   if (el.tagName === 'SELECT' && el.dataset.p) { touch(); calc(); }
-  if (el.dataset.time && el.dataset.p) { const v = normTime(el.value); if (v !== el.value) el.value = v; setP(J, el.dataset.p, v); touch(); calc(); }
+  if (el.dataset.time && el.dataset.p) { const v = normTime(el.value); if (v !== el.value) el.value = v; setP(J, el.dataset.p, v); touch(); calc();
+    const m = /^daily\.days\.(\d+)\.acts\.\d+\.t$/.exec(el.dataset.p); if (m) setTimeout(() => orderActs(+m[1]), 0); }
 });
 main.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.id === 'qlen') { e.preventDefault(); addJoint(); return; }
@@ -717,7 +729,7 @@ main.addEventListener('click', async e => {
   if (a === 'plugremarks') { const src = d.src, from = num($('#pfrom').value), to = num($('#pto').value); const rows = J[src].filter(r => { const n = num(r.n); return n != null && (from == null || n >= from) && (to == null || n <= to) && (num(r.tag) != null || num(r.dt) != null); });
     if (!rows.length) { toast('No logged plugs in that range'); return; }
     const acts = J.daily.days[ui.day].acts; rows.forEach(r => acts.push({ t: r.time || '', cp: r.cp || '', wp: r.wp || '', pr: r.pr || '', rr: r.rr || '', n2: r.n2 || '', wob: r.wob || '', txt: src === 'plugs' ? `Tag plug #${r.n} @ ${r.tag || '?'} ft, gone in ${r.dt || '?'} minutes, joint #${r.jt || '?'}` : `Tag plug #${r.n} @ ${r.tag || '?'} ft, gone in ${r.dt || '?'} minutes, ${r.stalls || 0} stalls` }));
-    touch(); render(); toast(`${rows.length} plug remark${rows.length > 1 ? 's' : ''} added`); return; }
+    J.daily.days[ui.day].acts = sortActs(acts).acts; touch(); render(); toast(`${rows.length} plug remark${rows.length > 1 ? 's' : ''} added in time order`); return; }
   if (a === 'importcosts') { const r = mergeDailyCosts(J.daily.days, J.ft.lines); if (!r.groups) { toast('No daily cost lines yet'); return; }
     ask(`Copy daily cost lines onto the ticket?`, `${r.groups} item${r.groups === 1 ? '' : 's'} from the daily reports. Lines with the same serial number or description become one ticket line: the first day is the minimum charge and each later day is added as an additional day. ${r.merged ? `${r.merged} existing ticket line${r.merged === 1 ? ' is' : 's are'} updated rather than duplicated; ` : ''}${r.added} new line${r.added === 1 ? '' : 's'} added.`, 'Copy lines', () => { J.ft.lines = r.lines; touch(); render(); toast(`${r.added} added, ${r.merged} updated`); }); return; }
   if (a === 'addjt') { addJoint(); return; }

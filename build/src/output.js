@@ -10,7 +10,7 @@ function sections(j, keys, opt = {}) {
     const tot = dailyTotals(j.daily);
     j.daily.days.forEach((d, i) => {
       if (opt.day != null && opt.day !== i) return;
-      const acts = (d.acts || []).filter(a => a.txt || a.t), costs = (d.costs || []).filter(c => c.desc || num(c.q) != null);
+      const acts = sortActs(d.acts).acts.filter(a => a.txt || a.t), costs = (d.costs || []).filter(c => c.desc || num(c.q) != null);
       const act = j.daily.detail
         ? T(['Time', 'Circ psi', 'WH psi', 'Pump bpm', 'Return bpm', 'N2 scfm', 'WOB', 'Operations & remarks'], acts.map(a => [a.t, a.cp, a.wp, a.pr, a.rr, a.n2, a.wob, a.txt]), { num: [1, 2, 3, 4, 5, 6] })
         : T(['Time', 'Job activity'], acts.map(a => [a.t, a.txt]));

@@ -68,7 +68,7 @@ async function buildXlsx(j) {
       r = jobHead(ws, r, 8);
       lab(ws.getCell(r, 1), 'Date'); inp(ws.getCell(r, 2), D(d.date), DATE); lab(ws.getCell(r, 4), 'Report by'); inp(ws.getCell(r, 5), d.by || g.daySup || ''); r += 2;
       r = sec(ws, r, 'JOB ACTIVITY', 8);
-      const acts = (d.acts || []).filter(a => a.txt || a.t).concat(Array(5).fill({}));
+      const acts = sortActs(d.acts).acts.filter(a => a.txt || a.t).concat(Array(5).fill({}));
       if (det) { r = thead(ws, r, ['Time', 'Circ psi', 'WH psi', 'Pump bpm', 'Return bpm', 'N2 scfm', 'WOB', 'Operations & remarks']); acts.forEach(a => { [a.t, N(a.cp), N(a.wp), N(a.pr), N(a.rr), N(a.n2), N(a.wob), a.txt].forEach((v, k) => inp(ws.getCell(r, k + 1), v ?? '')); r++; }); }
       else { r = thead(ws, r, ['Time', 'Job activity']); ws.mergeCells(r - 1, 2, r - 1, 8); acts.forEach(a => { inp(ws.getCell(r, 1), a.t || ''); inp(ws.getCell(r, 2), a.txt || ''); ws.mergeCells(r, 2, r, 8); r++; }); }
       r = sec(ws, r + 1, 'DAILY COST ESTIMATE', 8);

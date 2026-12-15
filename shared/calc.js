@@ -59,6 +59,21 @@ function tallyCalc(t) {
     capTbg: cap(p.tbgId), capCsg: cap(p.csgId), capOh: cap(p.ohId), annCsg: annCap(p.csgId, p.tbgOd), annOh: annCap(p.ohId, p.tbgOd) };
 }
 
+/* daily report activity log in time-of-day order.
+   A line without a time stays right under the timed line it follows; empty lines go to the bottom.
+   Night work: when a day has evening times (18:00 or later), early-morning times (before 04:00) sort after them.
+   Returns { acts, moved, map } — map[oldIndex] = newIndex. */
+function sortActs(acts) {
+  const list = acts || [], mins = v => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(v || '').trim()); return m ? +m[1] * 60 + +m[2] : null; };
+  const filled = a => a && Object.keys(a).some(k => String(a[k] ?? '').trim());
+  const night = list.some(a => (mins(a && a.t) ?? -1) >= 18 * 60);
+  const key = v => { const m = mins(v); return m == null ? null : night && m < 4 * 60 ? m + 1440 : m; };
+  let last = -1;
+  const rows = list.map((a, i) => { const k = key(a && a.t); if (k != null) last = k; return { a, i, empty: !filled(a), k: k != null ? k : last, sub: k != null ? 0 : 1 }; });
+  const sorted = rows.filter(r => !r.empty).sort((x, y) => x.k - y.k || x.sub - y.sub || x.i - y.i).concat(rows.filter(r => r.empty));
+  const map = []; sorted.forEach((r, n) => { map[r.i] = n; });
+  return { acts: sorted.map(r => r.a), moved: sorted.some((r, n) => r.i !== n), map };
+}
 /* tally column labels: running in (as tallied) or pulling out (order reversed) */
 const tallyHeads = t => t && t.pooh ? ['Length (ft)', 'Joints pulled', 'Jts left in hole', 'Tubing pulled', 'End of tubing after pull'] : ['Length (ft)', 'Joint #', 'Jts left', 'Tubing total', 'Depth w/ KB + tools'];
 /* reverse the joints (first becomes last); blank rows stay at the bottom */
@@ -259,4 +274,4 @@ function mergeDailyCosts(days, lines) {
 }
 const riskOf = s => { const l = num(s.l), e = num(s.e), c = num(s.c); return l && e && c ? l * e * c : null; };
 
-if (typeof module !== 'undefined') module.exports = { tallyHeads, reverseTally, FTS_OUT, ftsStatus, mergeDailyCosts, utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
+if (typeof module !== 'undefined') module.exports = { sortActs, tallyHeads, reverseTally, FTS_OUT, ftsStatus, mergeDailyCosts, utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
