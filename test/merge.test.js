@@ -59,4 +59,45 @@ ok(C.mergeDailyCosts(days, [{ item: 'PS-305', desc: 'x', q: '1' }], { days: [0, 
   }
   ok(!fails, `ticket total equals the daily cost total in ${runs} random workbooks (copied in batches, some as new lines, copied again)`);
 }
+// days already on the ticket: copying them again brings over only what was added, changed or deleted
+{ const ds = [
+    { date: '2026-12-01', costs: [{ sn: 'PS-210', desc: 'Power swivel', q: '1', p: '1850' }, { desc: 'Supervisor', q: '1', p: '1350' }, { desc: 'Water truck', q: '1', p: '600' }] },
+    { date: '2026-12-02', costs: [{ sn: 'PS-210', desc: 'Power swivel', q: '1', p: '925' }, { desc: 'Supervisor', q: '1', p: '1350' }] }];
+  const t1 = C.mergeDailyCosts(ds, []).lines; t1.find(l => l.item === 'PS-210').po = 'PO-77'; t1.find(l => l.desc === 'Supervisor').tax = true;
+  const sup0 = JSON.stringify(t1.find(l => l.desc === 'Supervisor'));
+  ds[0].costs.push({ sn: 'KV-9', desc: 'Kelley valve', q: '1', p: '190' });            // a line added to day 1
+  let r = C.mergeDailyCosts(ds, t1, { days: [0] });
+  ok(r.added === 1 && r.merged === 0 && r.lines.length === t1.length + 1 && JSON.stringify(r.lines.find(l => l.desc === 'Supervisor')) === sup0, 'a line added to a day already on the ticket: only that line is added, the rest untouched');
+  ok([...C.changedDays(ds, t1)].join() === '0', 'only the day that was edited is flagged as changed');
+  ds[1].costs[1].q = '2';                                                               // supervisor quantity changed on day 2
+  r = C.mergeDailyCosts(ds, r.lines, { days: [1] });
+  const supTot = C.sum(r.lines.filter(l => l.desc === 'Supervisor').map(l => C.tktLine(l).tot));
+  ok(r.merged === 1 && supTot === 1350 * 3 && r.lines.find(l => l.desc === 'Supervisor').tax === true && r.lines.find(l => l.item === 'PS-210').po === 'PO-77', 'a changed line updates just that item (tax and PO kept), totals follow');
+  ds[0].costs = ds[0].costs.filter(c => c.desc !== 'Water truck');                       // a line deleted from day 1
+  r = C.mergeDailyCosts(ds, r.lines, { days: [0] });
+  ok(r.removed === 1 && !r.lines.some(l => l.desc === 'Water truck'), 'a line deleted from the day comes off the ticket');
+  const again = C.mergeDailyCosts(ds, r.lines, { days: [0, 1] });
+  ok(C.changedDays(ds, r.lines).size === 0, 'after copying, no day is flagged as changed');
+  ok(again.added === 0 && again.merged === 0 && again.removed === 0 && JSON.stringify(again.lines) === JSON.stringify(r.lines), 'nothing changed: copying again leaves the ticket exactly as it is');
+  const tk = C.ticketCalc({ lines: r.lines }).subtotal, dl = C.cents(C.sum(ds.flatMap(d => d.costs).map(C.lineAmt).filter(v => v != null)));
+  ok(tk === dl, `ticket ${tk} equals the daily total ${dl} after the edits`);
+}
+// random edits to days already on the ticket, then copy just the edited days: totals always agree
+{ let seed = 11; const rnd = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  const items = [['PS-210', 'Power swivel'], ['MTR-375', 'Drilling motor'], ['', 'Service supervisor'], ['', 'Mileage'], ['JM-1', 'Junk mill'], ['JM-2', 'Junk mill']];
+  const mkc = () => { const [sn, desc] = items[rnd(items.length)]; return { sn, desc, q: String([1, 1, 2, 120][rnd(4)]), p: String([1850, 925, 800, 3.25][rnd(4)]), d: String([0, 10][rnd(2)]) }; };
+  let fails = 0;
+  for (let t = 0; t < 1500; t++) {
+    const ds = []; const nd = 1 + rnd(5);
+    for (let i = 0; i < nd; i++) ds.push({ date: '2026-11-' + String(10 + i).padStart(2, '0'), costs: Array.from({ length: 1 + rnd(4) }, mkc) });
+    let L = C.mergeDailyCosts(ds, []).lines;
+    const edited = new Set();
+    for (let e = 0; e < 1 + rnd(4); e++) { const i = rnd(nd), d = ds[i], op = rnd(3); edited.add(i);
+      if (op === 0) d.costs.push(mkc()); else if (op === 1 && d.costs.length) d.costs.splice(rnd(d.costs.length), 1); else if (d.costs.length) Object.assign(d.costs[rnd(d.costs.length)], { q: String(1 + rnd(3)), p: String([1850, 925, 700][rnd(3)]) }); }
+    const r = C.mergeDailyCosts(ds, L, { days: [...edited] });
+    const tk = C.ticketCalc({ lines: r.lines }).subtotal, dl = C.cents(C.sum(ds.flatMap(d => d.costs).map(C.lineAmt).filter(v => v != null)));
+    if (Math.abs(tk - dl) > 0.02 || !r.check.ok) { fails++; if (fails < 4) console.log('  mismatch', tk, dl, JSON.stringify(r.check.bad)); }
+  }
+  ok(!fails, 'random adds, changes and deletes on days already on the ticket: copying just those days keeps ticket = daily total (1500 workbooks)');
+}
 console.log(bad ? `merge tests: ${bad} failed` : 'merge tests: all passed'); process.exit(bad ? 1 : 0);
