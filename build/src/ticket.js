@@ -145,7 +145,7 @@ V.ft = () => {
    <p class="small muted" style="margin:8px 0 0">Subtotal = qty × (minimum amount × min days + add'l amount × add'l days). Total = subtotal less the line discount. Tax applies to lines ticked Tax.</p></div>
   <div class="tkgrid">${grid('ft.lines', cols, { add: 'Add ticket line' })}</div>
   <div class="cols2" style="margin-top:14px;align-items:start">
-   <div class="row">${J.mods.daily ? `<button type="button" class="btn sm" data-act="importcosts">Copy daily cost lines onto the ticket</button>` : ''}<span class="small muted">The printed ticket, PDF and Excel use the same signature-page layout.</span></div>
+   <div class="row">${J.mods.daily ? `<button type="button" class="btn sm" data-act="importcosts">Copy daily cost lines onto the ticket</button> <button type="button" class="btn sm ghost keep" data-act="costcheck">Check totals against daily costs</button>` : ''}<span class="small muted">The printed ticket, PDF and Excel use the same signature-page layout.</span></div>
    <div class="stat"><div><span>Discountable charges</span><b data-o="t_dsc"></b></div><div><span>Subtotal</span><b data-o="t_sub"></b></div><div><span>Total discount</span><b data-o="t_disc"></b></div><div><span>Taxable</span><b data-o="t_taxable"></b></div><div><span>Tax</span><b data-o="t_tax"></b></div><div><span>Amount due</span><b data-o="t_due"></b></div></div>
   </div>${signoffSection()}`;
 };

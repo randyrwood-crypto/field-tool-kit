@@ -41,4 +41,22 @@ ok(C.mergeDailyCosts(days, [{ item: 'PS-305', desc: 'x', q: '1' }], { days: [0, 
   const cw = C.creditWork(w, ['2026-12-07', '2026-12-09'], [9]);
   ok(cw['2026-12-07'].join() === '5,6' && !cw['2026-12-08'], 'utilization credit follows the new date');
 }
+// totals must always agree: random daily reports, copied all at once or in batches, with some items kept as new lines
+{ let seed = 7; const rnd = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  const items = [['PS-210', 'Power swivel'], ['MTR-375', 'Drilling motor'], ['', 'Service supervisor'], ['', 'Mileage'], ['JM-1', 'Junk mill'], ['JM-2', 'Junk mill']];
+  const dayTot = (ds, pick) => C.sum(ds.filter((d, i) => !pick || pick.includes(i)).flatMap(d => d.costs).map(C.lineAmt).filter(v => v != null));
+  let fails = 0, runs = 0;
+  for (let t = 0; t < 2000; t++) {
+    const nd = 1 + rnd(6), ds = [];
+    for (let i = 0; i < nd; i++) { const costs = []; const n = 1 + rnd(5);
+      for (let k = 0; k < n; k++) { const [sn, desc] = items[rnd(items.length)]; costs.push({ sn, desc, q: String([1, 1, 1, 2, 3, 120, 180][rnd(7)]), p: String([1850, 925, 925, 800, 3.25, 1350][rnd(6)]), d: String([0, 0, 10][rnd(3)]) }); }
+      ds.push({ date: '2026-11-' + String(10 + i).padStart(2, '0'), costs }); }
+    const all = ds.map((d, i) => i), cut = 1 + rnd(nd), a = all.slice(0, cut), b = all.slice(cut);
+    const split = new Set(rnd(4) === 0 ? [0] : []);
+    const r1 = C.mergeDailyCosts(ds, [], { days: a, split }), r2 = C.mergeDailyCosts(ds, r1.lines, { days: b, split }), r3 = C.mergeDailyCosts(ds, r2.lines, { days: all });
+    const tk = C.ticketCalc({ lines: r3.lines }).subtotal, dl = C.cents(dayTot(ds)); runs++;
+    if (!r1.check.ok || (b.length && !r2.check.ok) || Math.abs(tk - dl) > 0.02 || r3.added !== 0) { fails++; if (fails < 4) console.log('  mismatch', JSON.stringify({ dl, tk, c1: r1.check.ok, c2: r2.check.ok, again: r3.added })); }
+  }
+  ok(!fails, `ticket total equals the daily cost total in ${runs} random workbooks (copied in batches, some as new lines, copied again)`);
+}
 console.log(bad ? `merge tests: ${bad} failed` : 'merge tests: all passed'); process.exit(bad ? 1 : 0);

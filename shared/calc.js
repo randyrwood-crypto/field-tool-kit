@@ -271,11 +271,32 @@ function ticketDays(days, lines) {
     if ((lines || []).some(l => Array.isArray(l.fromDays) ? l.fromDays.includes(k) : (l.start && l.stop && d.date && d.date >= l.start && d.date <= l.stop))) on.add(di); });
   return on;
 }
+/* one item's daily entries -> ticket lines that add up to exactly the same money.
+   Main line: first day is the minimum charge; every later entry at the same quantity and discount and the usual later price
+   is an additional day. Quantity items (same price, quantities change) become one line with the quantities added.
+   Anything that does not fit (other price, quantity or discount) goes on its own line, so nothing is lost or rounded away. */
+function itemLines(es, base) {
+  const sig = e => [num(e.c.q) ?? '', num(e.c.p) ?? '', num(e.c.d) || 0].join('|');
+  const qOf = e => num(e.c.q), pOf = e => num(e.c.p), dOf = e => num(e.c.d) || 0, k = e => e.date || '#' + e.di;
+  const mk = (sub, o) => ({ ...base, ...o, start: sub.map(e => e.date).filter(Boolean).sort()[0] || '', stop: sub.map(e => e.date).filter(Boolean).sort().at(-1) || '', fromDays: [...new Set(sub.map(k))] });
+  const out = []; if (!es.length) return out;
+  const ps = new Set(es.map(pOf)), ds = new Set(es.map(dOf)), qs = new Set(es.map(qOf));
+  if (es.length > 1 && ps.size === 1 && ds.size === 1 && qs.size > 1 && es.every(e => qOf(e) != null)) {
+    return [mk(es, { q: String(+es.reduce((a, e) => a + qOf(e), 0).toFixed(4)), min: es[0].c.p ?? '', add: '', minDays: '1', addDays: '0', d: es[0].c.d ?? '' })];
+  }
+  const f = es[0], later = es.slice(1).filter(e => qOf(e) === qOf(f) && dOf(e) === dOf(f));
+  const freq = {}; later.forEach(e => { const p = pOf(e); freq[p] = (freq[p] || 0) + 1; });
+  const addP = later.length ? +Object.entries(freq).sort((x, y) => y[1] - x[1] || later.findIndex(e => pOf(e) === +x[0]) - later.findIndex(e => pOf(e) === +y[0]))[0][0] : null;
+  const onMain = [f, ...later.filter(e => pOf(e) === addP)];
+  out.push(mk(onMain, { q: f.c.q ?? '', min: f.c.p ?? '', add: addP == null ? '' : String(es.find(e => pOf(e) === addP && e !== f && later.includes(e)).c.p), minDays: '1', addDays: String(onMain.length - 1), d: f.c.d ?? '' }));
+  const rest = {}; es.filter(e => !onMain.includes(e)).forEach(e => { (rest[sig(e)] = rest[sig(e)] || []).push(e); });
+  Object.values(rest).forEach(sub => out.push(mk(sub, { q: sub[0].c.q ?? '', min: sub[0].c.p ?? '', add: '', minDays: String(sub.length), addDays: '0', d: sub[0].c.d ?? '' })));
+  return out;
+}
 function mergeDailyCosts(days, lines, opt = {}) {
   const split = opt.split || new Set();   /* group numbers the user chose to keep as new line items */
   const pick = opt.days ? new Set(opt.days) : null;   /* which report days to bring over (day indexes); all when not given */
   const dk = x => x.date || '#' + x.di;
-  const norm = v => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
   const groups = [];
   (days || []).forEach((day, di) => (pick && !pick.has(di) ? [] : day.costs || []).filter(c => String(c.desc ?? '').trim() || String(c.sn ?? '').trim() || num(c.q) != null).forEach(c => {
     const e = { c, date: day.date || '', di };
@@ -284,52 +305,58 @@ function mergeDailyCosts(days, lines, opt = {}) {
     g.items.push(e);
   }));
   const out = (lines || []).filter(l => String(l.desc ?? '').trim() || num(l.q) != null || String(l.item ?? '').trim()).map(l => ({ ...l }));
-  let added = 0, merged = 0; const matches = [];
+  const before = ticketCalc({ lines: out }).subtotal;
+  let added = 0, merged = 0, expected = 0; const matches = [], checks = [];
   groups.forEach((g, gi) => {
     const it = g.items.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '') || a.di - b.di);
-    const f = it[0].c, dates = it.map(x => x.date).filter(Boolean).sort();
-    const dayKeys = [...new Set(it.map(x => x.date || '#' + x.di))];
-    const qs = new Set(it.map(x => num(x.c.q) ?? 1)), ps = new Set(it.map(x => num(x.c.p)));
+    const dayKeys = [...new Set(it.map(dk))];
     const sn = it.map(x => String(x.c.sn ?? '').trim()).find(Boolean) || '', desc = it.map(x => String(x.c.desc ?? '').trim()).find(Boolean) || '';
-    let row;
-    if (qs.size > 1 && ps.size === 1) {            /* quantity items: one line, quantities added */
-      row = { q: String(+it.reduce((a, x) => a + (num(x.c.q) ?? 0), 0).toFixed(4)), min: f.p ?? '', add: '', minDays: '1', addDays: '0' };
-    } else {                                        /* day items: first day + additional days */
-      const firstDay = dayKeys[0], later = it.filter(x => (x.date || '#' + x.di) !== firstDay);
-      row = { q: f.q ?? '', min: f.p ?? '', add: later.length ? (later[0].c.p ?? '') : '', minDays: '1', addDays: String(Math.max(0, dayKeys.length - 1)) };
-    }
-    row.start = dates[0] || ''; row.stop = dates.at(-1) || '';
-    const ex = out.find(l => sameItem({ sn: l.item, desc: l.desc }, { sn, desc }));
-    /* a match = the same item on more than one report line, or already on the ticket: the user decides */
-    if (it.length > 1 || ex) matches.push({ key: gi, sn, desc, entries: it.length, days: dayKeys.length, onTicket: !!ex, qty: qs.size > 1 && ps.size === 1, addDays: row.addDays, q: row.q });
+    /* every ticket line already carrying this item, and the report days they cover (older lines: the days inside their dates) */
+    const exs = out.filter(l => sameItem({ sn: l.item, desc: l.desc }, { sn, desc }));
+    const covered = k => exs.some(l => Array.isArray(l.fromDays) ? l.fromDays.includes(k) : !!(l.start && l.stop && !k.startsWith('#') && k >= l.start && k <= l.stop));
+    const fresh = it.filter(x => !covered(dk(x)));
+    const ps = new Set(it.map(x => num(x.c.p))), qs = new Set(it.map(x => num(x.c.q)));
+    if (it.length > 1 || exs.length) matches.push({ key: gi, sn, desc, entries: it.length, days: dayKeys.length, fresh: fresh.length, onTicket: exs.length > 0, qty: qs.size > 1 && ps.size === 1 });
+    const want = sum(fresh.map(x => lineAmt(x.c)).filter(v => v != null)); expected += want;
+    const t0 = sum(out.map(tktLine).filter(Boolean).map(r => r.tot));
+    const base = { item: sn, desc, po: '', tax: false };
     if (split.has(gi)) {                            /* new line item: each report line becomes its own ticket line */
-      it.forEach(x => { out.push({ q: x.c.q ?? '', item: String(x.c.sn ?? '').trim(), desc: String(x.c.desc ?? '').trim(), po: '', min: x.c.p ?? '', add: '', start: x.date || '', stop: x.date || '', minDays: '1', addDays: '0', d: x.c.d ?? '', tax: false, fromDays: [dk(x)] }); added++; });
-      return;
+      fresh.forEach(x => { out.push({ q: x.c.q ?? '', item: String(x.c.sn ?? '').trim(), desc: String(x.c.desc ?? '').trim(), po: '', min: x.c.p ?? '', add: '', start: x.date || '', stop: x.date || '', minDays: '1', addDays: '0', d: x.c.d ?? '', tax: false, fromDays: [dk(x)] }); added++; });
+    } else if (!exs.length) {
+      itemLines(fresh, base).forEach(l => { out.push(l); added++; });
+    } else if (fresh.length) {
+      /* add the new days to the line already on the ticket where they fit exactly; the rest go on their own line */
+      const ex = exs[0]; let left = fresh.slice(), touched = false;
+      /* a line typed in by hand with no price yet: the first copied day fills it in */
+      if (num(ex.min) == null && (num(ex.q) == null || num(ex.q) === num(left[0].c.q)) && (num(ex.d) == null || num(ex.d) === (num(left[0].c.d) || 0))) {
+        const f = left.shift(); Object.assign(ex, { q: f.c.q ?? '', min: f.c.p ?? '', add: '', minDays: '1', addDays: '0', d: f.c.d ?? '', start: f.date || ex.start || '', stop: f.date || ex.stop || '', fromDays: [dk(f)] });
+        if (!String(ex.item ?? '').trim() && sn) ex.item = sn; if (!String(ex.desc ?? '').trim()) ex.desc = desc; touched = true;
+      }
+      const q0 = num(ex.q), d0 = num(ex.d) || 0, mn = num(ex.min), ad = num(ex.add), days0 = (num(ex.addDays) || 0);
+      const fitsDay = x => num(x.c.q) === q0 && (num(x.c.d) || 0) === d0 && (ad == null ? true : num(x.c.p) === ad);
+      const qtyMode = days0 === 0 && ad == null && mn != null && left.every(x => num(x.c.p) === mn && (num(x.c.d) || 0) === d0) && left.some(x => num(x.c.q) !== q0);
+      if (qtyMode) { ex.q = String(+((q0 || 0) + left.reduce((a, x) => a + (num(x.c.q) || 0), 0)).toFixed(4)); left.forEach(x => { ex.fromDays = [...new Set([...(ex.fromDays || []), dk(x)])]; }); left = []; touched = true; }
+      else {
+        const fit = left.filter(fitsDay);
+        if (fit.length && mn != null && q0 != null) {
+          const p = num(fit[0].c.p), use = fit.filter(x => num(x.c.p) === p);
+          if (ad == null) ex.add = fit[0].c.p ?? '';
+          if (num(ex.minDays) == null) ex.minDays = '1';
+          ex.addDays = String(days0 + use.length); left = left.filter(x => !use.includes(x)); touched = true;
+          const dts = use.map(x => x.date).filter(Boolean).sort(); if (dts.length) { ex.start = [ex.start, dts[0]].filter(Boolean).sort()[0]; ex.stop = [ex.stop, dts.at(-1)].filter(Boolean).sort().at(-1); }
+          ex.fromDays = [...new Set([...(Array.isArray(ex.fromDays) ? ex.fromDays : []), ...use.map(dk)])];
+        }
+      }
+      if (touched) merged++;
+      if (left.length) itemLines(left, { ...base, po: ex.po || '', tax: !!ex.tax }).forEach(l => { out.push(l); added++; });
     }
-    if (ex) {
-      /* add only the days this line does not already carry, so copying a day twice never double-charges.
-         fromDays records the report days on the line; for lines made before that, days inside its start-stop dates count as on it */
-      const had = Array.isArray(ex.fromDays) ? new Set(ex.fromDays) : null;
-      const onIt = k => had ? had.has(k) : !!(ex.start && ex.stop && !k.startsWith('#') && k >= ex.start && k <= ex.stop);
-      const fresh = it.filter(x => !onIt(dk(x))), freshDays = [...new Set(fresh.map(dk))];
-      if (!freshDays.length) { ex.fromDays = [...new Set([...(had || []), ...dayKeys])]; return; }
-      const before = had ? had.size : num(ex.minDays) == null && num(ex.addDays) == null ? 0 : (num(ex.minDays) ?? 0) + (num(ex.addDays) ?? 0);
-      const fd = fresh.map(x => x.date).filter(Boolean).sort();
-      if (qs.size > 1 && ps.size === 1) ex.q = String(+((num(ex.q) ?? 0) + fresh.reduce((a, x) => a + (num(x.c.q) ?? 0), 0)).toFixed(4));
-      else { ex.minDays = '1'; ex.addDays = String(before + freshDays.length - 1); if (num(ex.add) == null && fresh.length) ex.add = fresh.at(-1).c.p ?? ''; if (num(ex.q) == null) ex.q = row.q; }
-      if (fd.length) { ex.start = [ex.start, fd[0]].filter(Boolean).sort()[0]; ex.stop = [ex.stop, fd.at(-1)].filter(Boolean).sort().at(-1); }
-      ex.fromDays = [...new Set([...(had || []), ...dayKeys])];
-      if (num(ex.min) == null) ex.min = row.min;
-      if (num(ex.add) == null && num(row.add) != null) ex.add = row.add;
-      if (!String(ex.item ?? '').trim() && sn) ex.item = sn;
-      if (!String(ex.desc ?? '').trim()) ex.desc = desc;
-      merged++;
-    } else {
-      out.push({ q: row.q, item: sn, desc, po: '', min: row.min, add: row.add, start: row.start, stop: row.stop, minDays: row.minDays, addDays: row.addDays, d: f.d ?? '', tax: false, fromDays: dayKeys });
-      added++;
-    }
+    const got = sum(out.map(tktLine).filter(Boolean).map(r => r.tot)) - t0;
+    checks.push({ key: gi, sn, desc, want: cents(want), got: cents(got), ok: Math.abs(cents(want) - cents(got)) < 0.015 });
   });
-  return { lines: out, added, merged, groups: groups.length, matches };
+  const after = ticketCalc({ lines: out }).subtotal;
+  const check = { daily: cents(expected), ticket: cents(after - before), items: checks, bad: checks.filter(c => !c.ok) };
+  check.ok = Math.abs(check.daily - check.ticket) < 0.015 * Math.max(1, groups.length) && !check.bad.length;
+  return { lines: out, added, merged, groups: groups.length, matches, check };
 }
 const riskOf = s => { const l = num(s.l), e = num(s.e), c = num(s.c); return l && e && c ? l * e * c : null; };
 
