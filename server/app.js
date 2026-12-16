@@ -323,7 +323,7 @@ function createApp(pool, opts = {}) {
     if (JSON.stringify(data).length > 2.5e6) return err(res, 413, 'Workbook is too large.');
     const s = summaryCols(data, a.district);
     const r = await q(`UPDATE jobs SET owner_id = $1, district = $2, customer = $3, well = $4, ticket = $5, start_date = $6, job_type = $7, amount = $8, data = $9, version = version + 1, updated_at = now(), updated_by = $10, crew = $13, work = $14
-      WHERE id = $11 AND version = $12 RETURNING *`, [a.ownerId, a.district, s[0], s[1], s[2], s[3], s[4], s[5], JSON.stringify(data), req.user.id, cur.id, cur.version, JSON.stringify(a.crew), JSON.stringify(credit(cur.work, data, cur.owner_id, cur.crew))]);
+      WHERE id = $11 AND version = $12 RETURNING *`, [a.ownerId, a.district, s[0], s[1], s[2], s[3], s[4], s[5], JSON.stringify(data), req.user.id, cur.id, cur.version, JSON.stringify(a.crew), JSON.stringify(credit(C.moveWorkDates(objCol(cur.work), objCol(cur.data), data), data, cur.owner_id, cur.crew))]);
     if (!r.rows.length) return conflict((await q(`SELECT * FROM jobs WHERE id = $1`, [cur.id])).rows[0]);
     if (P.onCrew(req.user, { ...r.rows[0], crew: crewOf(r.rows[0]) })) await touchOpen(cur.id, req.user.id);
     const names = await nameOf([a.ownerId, req.user.id]);

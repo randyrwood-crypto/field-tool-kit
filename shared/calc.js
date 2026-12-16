@@ -165,6 +165,32 @@ function creditWork(work, dates, people) {
   for (const d of dates) out[d] = work && Array.isArray(work[d]) && work[d].length ? work[d].map(Number) : ids.slice();
   return out;
 }
+/* a daily report day's date was changed: the people credited on the old date move to the new one (days paired by position) */
+function moveWorkDates(work, prevData, data) {
+  const w = { ...(work || {}) }, pd = (prevData && prevData.daily && prevData.daily.days) || [], nd = (data && data.daily && data.daily.days) || [];
+  const isD = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+  const was = new Set(pd.map(d => d && d.date)), stillUsed = new Set(nd.map(d => d && d.date));
+  /* only a date that is gone, replaced at the same position by a date that is new, counts as a changed date (adding or removing days is not) */
+  const moves = []; pd.forEach((d, i) => { const o = d && d.date, n = nd[i] && nd[i].date; if (isD(o) && isD(n) && o !== n && !stillUsed.has(o) && !was.has(n) && Array.isArray(w[o])) moves.push([o, n, w[o]]); });
+  moves.forEach(([o]) => { if (!stillUsed.has(o)) delete w[o]; });
+  moves.forEach(([o, n, ids]) => { w[n] = [...new Set([...(w[n] || []), ...ids].map(Number))]; });
+  return w;
+}
+/* carry a changed date through the workbook: every field that held the old date takes the new one */
+function remapDates(j, map) {
+  const m = map instanceof Map ? map : new Map(Object.entries(map || {})); if (!j || !m.size) return 0;
+  let n = 0; const sw = (o, k) => { if (o && m.has(o[k])) { o[k] = m.get(o[k]); n++; } };
+  ['start', 'end'].forEach(k => sw(j.gi, k));
+  if (j.jsa) { sw(j.jsa, 'date'); sw(j.jsa, 'revDate'); }
+  sw(j.obs, 'date');
+  (j.bha || []).forEach(b => sw(b, 'date'));
+  ((j.ft && j.ft.lines) || []).forEach(l => {
+    const own = Array.isArray(l.fromDays) ? l.fromDays.some(k => m.has(k)) : true;   /* older lines: go by their dates */
+    if (Array.isArray(l.fromDays)) l.fromDays = l.fromDays.map(k => m.get(k) || k);
+    if (own) { sw(l, 'start'); sw(l, 'stop'); }
+  });
+  return n;
+}
 const hasWork = j => j && j.work && typeof j.work === 'object' && Object.keys(j.work).length > 0;
 /* the days a person worked in a month, from their workbooks: { date: [job ids] } */
 function personJobDays(p, jobs, month, todayIso) {
@@ -307,4 +333,4 @@ function mergeDailyCosts(days, lines, opt = {}) {
 }
 const riskOf = s => { const l = num(s.l), e = num(s.e), c = num(s.c); return l && e && c ? l * e * c : null; };
 
-if (typeof module !== 'undefined') module.exports = { ticketDays, sameItem, sortActs, tallyHeads, reverseTally, FTS_OUT, ftsStatus, mergeDailyCosts, utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
+if (typeof module !== 'undefined') module.exports = { moveWorkDates, remapDates, ticketDays, sameItem, sortActs, tallyHeads, reverseTally, FTS_OUT, ftsStatus, mergeDailyCosts, utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };

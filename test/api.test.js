@@ -269,6 +269,16 @@ const { createApp, migrate } = require('../server/app');
   r = await dispatcher.get('/api/utilization?today=2026-12-02'); ok(r.body.rows.every(x => x.district === 'Kilgore') && r.body.districts.length === 1, 'dispatchers see their own district');
   r = await ftsAa.get('/api/utilization?today=2026-12-02'); ok(r.body.rows.length === 1 && r.body.rows[0].id === ftsA.id, 'FTS sees only their own');
   ok((await admin.get('/api/utilization')).body.rows.some(x => x.district === 'Midland'), 'admin sees every district');
+  // changing a daily report date moves the hand's worked day with it (utilization)
+  { const base = job('DateMove'); let j = (await ftsBa.post('/api/jobs').set(H).send(base)).body;
+    const days0 = { days: [{ date: '2026-10-03', acts: [], costs: [] }, { date: '2026-10-04', acts: [], costs: [] }] };
+    j = (await ftsBa.put('/api/jobs/' + j.id).set(H).send({ data: { ...base.data, mods: { ...base.data.mods, daily: true }, daily: days0 }, version: j.version })).body;
+    const wd = async () => (await managerK.get(`/api/people/${ftsB.id}/days?month=2026-10&today=2026-12-10`)).body.days.filter(d => d.worked).map(d => d.date);
+    let w = await wd(); ok(w.includes('2026-10-03') && w.includes('2026-10-04'), 'report days count as worked days');
+    const days1 = { days: [{ date: '2026-10-02', acts: [], costs: [] }, { date: '2026-10-04', acts: [], costs: [] }] };
+    r = await ftsBa.put('/api/jobs/' + j.id).set(H).send({ data: { ...base.data, mods: { ...base.data.mods, daily: true }, daily: days1 }, version: j.version }); ok(r.status === 200, 'date change saved');
+    w = await wd(); ok(w.includes('2026-10-02') && !w.includes('2026-10-03') && w.includes('2026-10-04'), 'utilization follows the changed report date');
+    ok((await admin.delete('/api/jobs/' + j.id).set(H)).status < 300, 'cleanup'); }
   // FTS status: automatic from workbooks, manual time out set by the district's manager or dispatcher
   { const T = '2026-12-02', st = async (who, id) => (await who.get('/api/utilization?today=' + T)).body.rows.find(x => x.id === id);
     let x = await st(managerK, ftsA.id); ok(['in', 'available'].includes(x.status) && x.statusLabel && !x.out && x.can_status, 'status is automatic until someone marks the hand out');

@@ -30,4 +30,15 @@ ok([...C.ticketDays(days, a1.lines)].join() === '0,1' && [...C.ticketDays(days, 
 const legacy = [{ item: 'PS-210', desc: 'Power swivel', q: '1', min: '1850', add: '925', start: '2026-12-08', stop: '2026-12-09', minDays: '1', addDays: '1' }];
 ok(C.mergeDailyCosts(days, legacy, { days: [0, 1, 2] }).lines[0].addDays === '2', 'older ticket line (no day record): days inside its dates are not counted twice');
 ok(C.mergeDailyCosts(days, [{ item: 'PS-305', desc: 'x', q: '1' }], { days: [0, 1] }).lines[0].addDays === '0', 'hand-entered line without days gets the copied days');
+// a daily report date changes: carried through the workbook and the work record
+{ const j = { gi: { start: '2026-12-08', end: '2026-12-10' }, jsa: { date: '2026-12-08' }, obs: { date: '2026-12-09' }, bha: [{ date: '2026-12-08' }],
+    ft: { lines: [{ item: 'PS-210', start: '2026-12-08', stop: '2026-12-10', fromDays: ['2026-12-08', '2026-12-09', '2026-12-10'] }, { item: 'X', start: '2026-12-09', stop: '2026-12-09', fromDays: ['2026-12-09'] }, { item: 'OLD', start: '2026-12-08', stop: '2026-12-08' }] } };
+  const n = C.remapDates(j, { '2026-12-08': '2026-12-07' });
+  ok(j.gi.start === '2026-12-07' && j.gi.end === '2026-12-10' && j.jsa.date === '2026-12-07' && j.obs.date === '2026-12-09' && j.bha[0].date === '2026-12-07', 'job start, JSA and BHA dates follow the changed day');
+  ok(j.ft.lines[0].start === '2026-12-07' && j.ft.lines[0].fromDays[0] === '2026-12-07' && j.ft.lines[1].start === '2026-12-09' && j.ft.lines[2].start === '2026-12-07' && n === 6, 'ticket lines that carry that day follow it');
+  const w = C.moveWorkDates({ '2026-12-08': [5, 6], '2026-12-09': [5] }, { daily: { days: [{ date: '2026-12-08' }, { date: '2026-12-09' }] } }, { daily: { days: [{ date: '2026-12-07' }, { date: '2026-12-09' }] } });
+  ok(JSON.stringify(w) === JSON.stringify({ '2026-12-09': [5], '2026-12-07': [5, 6] }), 'the crew credited on the old date moves to the new date');
+  const cw = C.creditWork(w, ['2026-12-07', '2026-12-09'], [9]);
+  ok(cw['2026-12-07'].join() === '5,6' && !cw['2026-12-08'], 'utilization credit follows the new date');
+}
 console.log(bad ? `merge tests: ${bad} failed` : 'merge tests: all passed'); process.exit(bad ? 1 : 0);

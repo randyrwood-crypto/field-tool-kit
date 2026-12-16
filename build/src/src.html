@@ -737,8 +737,32 @@ main.addEventListener('input', e => {
   setP(J, p, el.type === 'checkbox' ? el.checked : el.value); if (el.classList.contains('blank') && el.value) el.classList.remove('blank');
   touch(); calc();
 });
+/* remember a daily report date before it is edited, so the change can be carried through the workbook */
+main.addEventListener('focusin', e => { const el = e.target; if (J && el.dataset && /^daily\.days\.\d+\.date$/.test(el.dataset.p || '') && el.dataset.was === undefined) el.dataset.was = getP(J, el.dataset.p) || ''; });
+function dayDateChanged(i, was, now) {
+  const days = J.daily.days, iso = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
+  if (!iso(now) || was === now) return;
+  const map = new Map(iso(was) ? [[was, now]] : []);
+  let n = remapDates(J, map);
+  if (i === 0 && !iso(J.gi.start)) { J.gi.start = now; n++; }
+  touch(); render();
+  const dup = days.findIndex((d, k) => k !== i && d.date === now);
+  const parts = [`Day ${i + 1} is now ${usDate(now)}`, n ? `${n} matching date${n > 1 ? 's' : ''} in the workbook updated (job start/end, JSA, observation, BHA, ticket lines)` : '', 'FTS utilization follows on the next save'].filter(Boolean).join(' · ');
+  toast(dup >= 0 ? `Day ${dup + 1} already has ${usDate(now)} — check the dates` : parts);
+  /* later days that ran in sequence from the old date can move with it */
+  if (!iso(was)) return;
+  const follow = []; for (let k = i + 1; k < days.length; k++) { if (days[k].date === addDays(was, k - i)) follow.push(k); else break; }
+  if (!follow.length) return;
+  const to = k => addDays(now, k - i);
+  ask(`Move the following day${follow.length > 1 ? 's' : ''} too?`, `Day${follow.length > 1 ? 's' : ''} ${follow.map(k => k + 1).join(', ')} ran in sequence after day ${i + 1}. Move ${follow.length > 1 ? 'them' : 'it'} to ${follow.map(k => usDate(to(k))).join(', ')} so the days stay in order? Matching dates in the workbook move with them.`, `Move ${follow.length} day${follow.length > 1 ? 's' : ''}`, () => {
+    const m2 = new Map(follow.map(k => [days[k].date, to(k)]));
+    follow.forEach(k => { days[k].date = to(k); }); const n2 = remapDates(J, m2); touch(); render();
+    toast(`Days ${follow.map(k => k + 1).join(', ')} moved${n2 ? ` · ${n2} matching date${n2 > 1 ? 's' : ''} updated` : ''}`);
+  });
+}
 main.addEventListener('change', e => {
   const el = e.target; if (RO) return;
+  { const m = /^daily\.days\.(\d+)\.date$/.exec(el.dataset.p || ''); if (m) { const was = el.dataset.was ?? ''; delete el.dataset.was; setP(J, el.dataset.p, el.value); dayDateChanged(+m[1], was, el.value); return; } }
   if (el.dataset.mod) { J.mods[el.dataset.mod] = el.checked; J.preset = ''; touch(); render(); }
   if (el.dataset.flag) { setP(J, el.dataset.flag, el.checked); touch(); if (el.dataset.flag === 'daily.detail') render(); else calc(); }
   if (el.tagName === 'SELECT' && el.dataset.p) { touch(); calc(); }
