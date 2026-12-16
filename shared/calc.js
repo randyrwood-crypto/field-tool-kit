@@ -238,11 +238,20 @@ function sameItem(a, b) {
   const s1 = n(a.sn), s2 = n(b.sn); if (s1 && s2) return s1 === s2;
   const d1 = n(a.desc), d2 = n(b.desc); return !!d1 && d1 === d2;
 }
+/* report days already copied onto the ticket (by the lines' fromDays; older lines by their start-stop dates) */
+function ticketDays(days, lines) {
+  const on = new Set();
+  (days || []).forEach((d, di) => { const k = d.date || '#' + di;
+    if ((lines || []).some(l => Array.isArray(l.fromDays) ? l.fromDays.includes(k) : (l.start && l.stop && d.date && d.date >= l.start && d.date <= l.stop))) on.add(di); });
+  return on;
+}
 function mergeDailyCosts(days, lines, opt = {}) {
   const split = opt.split || new Set();   /* group numbers the user chose to keep as new line items */
+  const pick = opt.days ? new Set(opt.days) : null;   /* which report days to bring over (day indexes); all when not given */
+  const dk = x => x.date || '#' + x.di;
   const norm = v => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
   const groups = [];
-  (days || []).forEach((day, di) => (day.costs || []).filter(c => String(c.desc ?? '').trim() || String(c.sn ?? '').trim() || num(c.q) != null).forEach(c => {
+  (days || []).forEach((day, di) => (pick && !pick.has(di) ? [] : day.costs || []).filter(c => String(c.desc ?? '').trim() || String(c.sn ?? '').trim() || num(c.q) != null).forEach(c => {
     const e = { c, date: day.date || '', di };
     let g = groups.find(g => g.items.some(x => sameItem(x.c, c)));
     if (!g) groups.push(g = { items: [] });
@@ -268,18 +277,29 @@ function mergeDailyCosts(days, lines, opt = {}) {
     /* a match = the same item on more than one report line, or already on the ticket: the user decides */
     if (it.length > 1 || ex) matches.push({ key: gi, sn, desc, entries: it.length, days: dayKeys.length, onTicket: !!ex, qty: qs.size > 1 && ps.size === 1, addDays: row.addDays, q: row.q });
     if (split.has(gi)) {                            /* new line item: each report line becomes its own ticket line */
-      it.forEach(x => { out.push({ q: x.c.q ?? '', item: String(x.c.sn ?? '').trim(), desc: String(x.c.desc ?? '').trim(), po: '', min: x.c.p ?? '', add: '', start: x.date || '', stop: x.date || '', minDays: '1', addDays: '0', d: x.c.d ?? '', tax: false }); added++; });
+      it.forEach(x => { out.push({ q: x.c.q ?? '', item: String(x.c.sn ?? '').trim(), desc: String(x.c.desc ?? '').trim(), po: '', min: x.c.p ?? '', add: '', start: x.date || '', stop: x.date || '', minDays: '1', addDays: '0', d: x.c.d ?? '', tax: false, fromDays: [dk(x)] }); added++; });
       return;
     }
     if (ex) {
-      Object.assign(ex, { q: row.q, start: row.start || ex.start, stop: row.stop || ex.stop, minDays: row.minDays, addDays: row.addDays });
+      /* add only the days this line does not already carry, so copying a day twice never double-charges.
+         fromDays records the report days on the line; for lines made before that, days inside its start-stop dates count as on it */
+      const had = Array.isArray(ex.fromDays) ? new Set(ex.fromDays) : null;
+      const onIt = k => had ? had.has(k) : !!(ex.start && ex.stop && !k.startsWith('#') && k >= ex.start && k <= ex.stop);
+      const fresh = it.filter(x => !onIt(dk(x))), freshDays = [...new Set(fresh.map(dk))];
+      if (!freshDays.length) { ex.fromDays = [...new Set([...(had || []), ...dayKeys])]; return; }
+      const before = had ? had.size : num(ex.minDays) == null && num(ex.addDays) == null ? 0 : (num(ex.minDays) ?? 0) + (num(ex.addDays) ?? 0);
+      const fd = fresh.map(x => x.date).filter(Boolean).sort();
+      if (qs.size > 1 && ps.size === 1) ex.q = String(+((num(ex.q) ?? 0) + fresh.reduce((a, x) => a + (num(x.c.q) ?? 0), 0)).toFixed(4));
+      else { ex.minDays = '1'; ex.addDays = String(before + freshDays.length - 1); if (num(ex.add) == null && fresh.length) ex.add = fresh.at(-1).c.p ?? ''; if (num(ex.q) == null) ex.q = row.q; }
+      if (fd.length) { ex.start = [ex.start, fd[0]].filter(Boolean).sort()[0]; ex.stop = [ex.stop, fd.at(-1)].filter(Boolean).sort().at(-1); }
+      ex.fromDays = [...new Set([...(had || []), ...dayKeys])];
       if (num(ex.min) == null) ex.min = row.min;
       if (num(ex.add) == null && num(row.add) != null) ex.add = row.add;
       if (!String(ex.item ?? '').trim() && sn) ex.item = sn;
       if (!String(ex.desc ?? '').trim()) ex.desc = desc;
       merged++;
     } else {
-      out.push({ q: row.q, item: sn, desc, po: '', min: row.min, add: row.add, start: row.start, stop: row.stop, minDays: row.minDays, addDays: row.addDays, d: f.d ?? '', tax: false });
+      out.push({ q: row.q, item: sn, desc, po: '', min: row.min, add: row.add, start: row.start, stop: row.stop, minDays: row.minDays, addDays: row.addDays, d: f.d ?? '', tax: false, fromDays: dayKeys });
       added++;
     }
   });
@@ -287,4 +307,4 @@ function mergeDailyCosts(days, lines, opt = {}) {
 }
 const riskOf = s => { const l = num(s.l), e = num(s.e), c = num(s.c); return l && e && c ? l * e * c : null; };
 
-if (typeof module !== 'undefined') module.exports = { sameItem, sortActs, tallyHeads, reverseTally, FTS_OUT, ftsStatus, mergeDailyCosts, utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
+if (typeof module !== 'undefined') module.exports = { ticketDays, sameItem, sortActs, tallyHeads, reverseTally, FTS_OUT, ftsStatus, mergeDailyCosts, utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };

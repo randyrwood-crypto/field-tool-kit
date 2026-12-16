@@ -19,4 +19,15 @@ ok(pl.matches.length === 2 && k210 && k210.days === 3, 'matches listed for the q
 const sp = C.mergeDailyCosts(days, [], { split: new Set([k210.key]) });
 ok(sp.lines.filter(l => l.item === 'PS-210').length === 3 && sp.lines.filter(l => l.item === 'PS-210').every(l => l.addDays === '0' && l.start === l.stop), 'new line item: each day of PS-210 becomes its own ticket line');
 ok(sp.lines.filter(l => l.desc === 'Service supervisor').length === 1, 'items not split still combine');
+// choosing which days: copy days 1-2, then day 3 later, then day 3 again
+const a1 = C.mergeDailyCosts(days, [], { days: [0, 1] }), p1 = a1.lines.find(l => l.item === 'PS-210');
+ok(p1.addDays === '1' && p1.stop === '2026-12-09' && !a1.lines.some(l => l.desc === 'Service supervisor - night' && false), 'only the chosen days are copied (PS-210: 2 days)');
+const a2 = C.mergeDailyCosts(days, a1.lines, { days: [2] }), p2 = a2.lines.find(l => l.item === 'PS-210');
+ok(p2.addDays === '2' && p2.start === '2026-12-08' && p2.stop === '2026-12-10' && a2.lines.filter(l => l.item === 'PS-210').length === 1, 'adding day 3 later adds one more day to the same line');
+const a3 = C.mergeDailyCosts(days, a2.lines, { days: [2] });
+ok(a3.lines.find(l => l.item === 'PS-210').addDays === '2' && a3.added === 0, 'copying a day that is already on the ticket changes nothing');
+ok([...C.ticketDays(days, a1.lines)].join() === '0,1' && [...C.ticketDays(days, a2.lines)].join() === '0,1,2', 'ticket knows which report days are on it');
+const legacy = [{ item: 'PS-210', desc: 'Power swivel', q: '1', min: '1850', add: '925', start: '2026-12-08', stop: '2026-12-09', minDays: '1', addDays: '1' }];
+ok(C.mergeDailyCosts(days, legacy, { days: [0, 1, 2] }).lines[0].addDays === '2', 'older ticket line (no day record): days inside its dates are not counted twice');
+ok(C.mergeDailyCosts(days, [{ item: 'PS-305', desc: 'x', q: '1' }], { days: [0, 1] }).lines[0].addDays === '0', 'hand-entered line without days gets the copied days');
 console.log(bad ? `merge tests: ${bad} failed` : 'merge tests: all passed'); process.exit(bad ? 1 : 0);
