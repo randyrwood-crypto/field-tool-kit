@@ -535,29 +535,48 @@ function costCheckDialog(c0) {
   dlg.classList.add('wide'); dlg.addEventListener('close', () => dlg.classList.remove('wide'), { once: true }); dlg.showModal();
 }
 /* carry over: pick which of the previous day's cost lines come forward to today */
+/* copy cost lines into the open day from any other day: pick a day (or all days), tick lines, copy */
 function carryDialog() {
-  const days = J.daily.days, cur = days[ui.day], prev = days[ui.day - 1]; if (!cur || !prev) return;
-  const has = c => (cur.costs || []).some(x => sameItem(x, c));
-  const lines = (prev.costs || []).map((c, k) => ({ c, k })).filter(o => String(o.c.desc ?? '').trim() || String(o.c.sn ?? '').trim());
+  const days = J.daily.days, to = ui.day, cur = days[to]; if (!cur) return;
+  const real = c => String(c.desc ?? '').trim() || String(c.sn ?? '').trim();
+  const srcDays = days.map((d, i) => i).filter(i => i !== to && (days[i].costs || []).some(real));
+  if (!srcDays.length) { toast('No other day has cost lines to copy'); return; }
+  let view = srcDays.includes(to - 1) ? to - 1 : srcDays.filter(i => i < to).pop() ?? srcDays[0];   /* the day before by default */
+  const picked = new Map();   /* "day:line" -> cost line */
+  const onToday = c => (cur.costs || []).some(x => real(x) && sameItem(x, c));
+  const pickedSame = (c, key) => [...picked.entries()].some(([k, x]) => k !== key && sameItem(x, c));
   const dlg = $('#dlg');
-  if (!lines.length) { toast(`Day ${ui.day} has no cost lines to carry over`); return; }
-  dlg.innerHTML = `<h2 style="margin-top:0">Carry over cost lines from day ${ui.day}</h2>
-    <p class="small muted" style="margin-top:0">Tick the lines to bring forward to day ${ui.day + 1}. Quantity, price and discount come with them — check them for today.</p>
-    <div style="max-height:52vh;overflow:auto"><table class="grid carry"><thead><tr><th><input type="checkbox" id="co-all" aria-label="Select all lines"></th><th>Serial #</th><th>Description</th><th class="n">Qty</th><th class="n">Price ea.</th><th class="n">Disc.</th><th class="n">Amount</th></tr></thead><tbody>
-    ${lines.map(o => { const on = has(o.c); return `<tr class="${on ? 'muted' : ''}"><td><input type="checkbox" class="co" value="${o.k}"${on ? ' disabled' : ''} aria-label="Carry over ${H(o.c.desc || o.c.sn)}"></td><td>${H(o.c.sn || '')}</td><td>${H(o.c.desc || '')}${on ? ' <span class="tag st-av">already on today</span>' : ''}</td><td class="n">${H(o.c.q || '')}</td><td class="n">${num(o.c.p) != null ? money(num(o.c.p)) : ''}</td><td class="n">${num(o.c.d) ? H(o.c.d) + '%' : ''}</td><td class="n">${lineAmt(o.c) != null ? money(lineAmt(o.c)) : ''}</td></tr>`; }).join('')}
-    </tbody></table></div>
-    <div class="row" style="justify-content:space-between;align-items:center;margin-top:12px"><span class="small muted" id="co-n">None selected</span><span><button type="button" class="btn ghost" data-close>Cancel</button> <button type="button" class="btn pri" id="co-go" disabled>Carry over</button></span></div>`;
-  const boxes = () => [...dlg.querySelectorAll('input.co:not(:disabled)')], picked = () => boxes().filter(x => x.checked);
-  const sync = () => { const n = picked().length, all = boxes(); $('#co-n').textContent = n ? `${n} line${n > 1 ? 's' : ''} selected` : 'None selected'; $('#co-go').disabled = !n; $('#co-go').textContent = n ? `Carry over ${n} line${n > 1 ? 's' : ''}` : 'Carry over'; $('#co-all').checked = all.length > 0 && n === all.length; $('#co-all').indeterminate = n > 0 && n < all.length; };
-  dlg.onchange = ev => { if (ev.target.id === 'co-all') boxes().forEach(x => { x.checked = ev.target.checked; }); sync(); };
+  const draw = () => {
+    const rows = (view === 'all' ? srcDays : [view]).flatMap(i => (days[i].costs || []).map((c, k) => ({ c, i, key: i + ':' + k })).filter(o => real(o.c)));
+    dlg.innerHTML = `<h2 style="margin-top:0">Copy cost lines into day ${to + 1}${cur.date ? ' · ' + H(usDate(cur.date)) : ''}</h2>
+      <p class="small muted" style="margin:0 0 8px">Pick a day, tick the tools and charges to copy, and repeat for other days if you need to. Quantity, price and discount come with them — check them for day ${to + 1}.</p>
+      <div class="daypick">${srcDays.map(i => { const n = (days[i].costs || []).filter(real).length, sel = [...picked.keys()].filter(k => k.startsWith(i + ':')).length;
+        return `<label><input type="radio" name="co-day" value="${i}"${view === i ? ' checked' : ''}><span><b>Day ${i + 1}</b> ${days[i].date ? H(usDate(days[i].date)) : ''}<small>${n} line${n > 1 ? 's' : ''}${sel ? ` · <em>${sel} picked</em>` : ''}</small></span></label>`; }).join('')}
+        <label><input type="radio" name="co-day" value="all"${view === 'all' ? ' checked' : ''}><span><b>All days</b><small>every line, by day</small></span></label></div>
+      <div style="max-height:44vh;overflow:auto;margin-top:10px"><table class="grid carry"><thead><tr><th><input type="checkbox" id="co-all" aria-label="Select all lines shown"></th>${view === 'all' ? '<th>Day</th>' : ''}<th>Serial #</th><th>Description</th><th class="n">Qty</th><th class="n">Price ea.</th><th class="n">Disc.</th><th class="n">Amount</th></tr></thead><tbody>
+      ${rows.map(o => { const on = onToday(o.c), dup = !on && pickedSame(o.c, o.key), off = on || dup;
+        return `<tr class="${off ? 'muted' : ''}"><td><input type="checkbox" class="co" value="${o.key}"${picked.has(o.key) ? ' checked' : ''}${off ? ' disabled' : ''} aria-label="Copy ${H(o.c.desc || o.c.sn)}"></td>${view === 'all' ? `<td>${o.i + 1}</td>` : ''}<td>${H(o.c.sn || '')}</td><td>${H(o.c.desc || '')}${on ? ' <span class="tag st-av">already on day ' + (to + 1) + '</span>' : dup ? ' <span class="tag st-av">picked from another day</span>' : ''}</td><td class="n">${H(o.c.q || '')}</td><td class="n">${num(o.c.p) != null ? money(num(o.c.p)) : ''}</td><td class="n">${num(o.c.d) ? H(o.c.d) + '%' : ''}</td><td class="n">${lineAmt(o.c) != null ? money(lineAmt(o.c)) : ''}</td></tr>`; }).join('')}
+      </tbody></table></div>
+      <div class="row" style="justify-content:space-between;align-items:center;margin-top:12px"><span class="small muted">${picked.size ? `${picked.size} line${picked.size > 1 ? 's' : ''} picked${picked.size ? ' · ' + money(sum([...picked.values()].map(c => lineAmt(c) || 0))) : ''}` : 'None picked'}</span><span><button type="button" class="btn ghost" data-close>Cancel</button> <button type="button" class="btn pri" id="co-go"${picked.size ? '' : ' disabled'}>${picked.size ? `Copy ${picked.size} line${picked.size > 1 ? 's' : ''} into day ${to + 1}` : 'Copy'}</button></span></div>`;
+    const bx = [...dlg.querySelectorAll('input.co:not(:disabled)')], n = bx.filter(x => x.checked).length;
+    $('#co-all').checked = bx.length > 0 && n === bx.length; $('#co-all').indeterminate = n > 0 && n < bx.length;
+  };
+  const lineOf = key => { const [i, k] = key.split(':').map(Number); return days[i].costs[k]; };
+  dlg.onchange = ev => {
+    const t = ev.target;
+    if (t.name === 'co-day') { view = t.value === 'all' ? 'all' : +t.value; draw(); return; }
+    if (t.id === 'co-all') { dlg.querySelectorAll('input.co:not(:disabled)').forEach(x => { if (t.checked) { if (!pickedSame(lineOf(x.value), x.value)) picked.set(x.value, lineOf(x.value)); } else picked.delete(x.value); }); draw(); return; }
+    if (t.classList.contains('co')) { t.checked ? picked.set(t.value, lineOf(t.value)) : picked.delete(t.value); draw(); }
+  };
   dlg.onclick = ev => {
     if (ev.target.closest('[data-close]')) return dlg.close();
-    if (ev.target.id !== 'co-go') return;
-    const add = picked().map(x => prev.costs[+x.value]).map(c => ({ sn: c.sn || '', desc: c.desc || '', q: c.q || '', p: c.p || '', d: c.d || '' }));
+    if (ev.target.id !== 'co-go' || !picked.size) return;
+    const add = [...picked.values()].map(c => ({ sn: c.sn || '', desc: c.desc || '', q: c.q || '', p: c.p || '', d: c.d || '' }));
     const keep = (cur.costs || []).filter(c => Object.keys(c).some(k => String(c[k] ?? '').trim()));
-    cur.costs = keep.concat(add); dlg.close(); touch(); render(); toast(`${add.length} line${add.length > 1 ? 's' : ''} carried over from day ${ui.day}`);
+    const from = [...new Set([...picked.keys()].map(k => +k.split(':')[0] + 1))].sort((a, b) => a - b);
+    cur.costs = keep.concat(add); dlg.close(); touch(); render(); toast(`${add.length} line${add.length > 1 ? 's' : ''} copied into day ${to + 1} from day${from.length > 1 ? 's' : ''} ${from.join(', ')}`);
   };
-  sync(); dlg.showModal();
+  draw(); dlg.classList.add('wide'); dlg.addEventListener('close', () => dlg.classList.remove('wide'), { once: true }); dlg.showModal();
 }
 V.daily = () => {
   if (!RO) J.daily.days.forEach(d => { if (d.acts) { const r = sortActs(d.acts); if (r.moved) { d.acts = r.acts; touch(); } } });
@@ -580,7 +599,7 @@ V.daily = () => {
   </div>
   <h2>Job activity</h2><p class="small muted" style="margin:-4px 0 8px">Lines keep themselves in time order — enter a time and the line moves to where it belongs. A line with no time stays under the line above it.</p>${grid(`daily.days.${i}.acts`, acols, { add: 'Add activity line' })}
   ${src ? `<div class="row" style="margin-top:10px;align-items:center"><span class="small muted">Add milled plugs from the ${src === 'plugs' ? 'plug milling' : 'CT milling'} log:</span><div class="fld" style="flex:0 1 7em"><label for="pfrom">From plug #</label><input id="pfrom" inputmode="numeric"></div><div class="fld" style="flex:0 1 7em"><label for="pto">To plug #</label><input id="pto" inputmode="numeric"></div><button type="button" class="btn sm" data-act="plugremarks" data-src="${src}">Add plug remarks</button></div>` : ''}
-  <h2>Daily cost estimate</h2><p class="small muted" style="margin:-4px 0 8px">Today’s charges only — each new day starts at $0.00 so the report shows cost per day. The running total for the whole job stays up top and carries forward day to day.${i > 0 && !RO ? ` <button type="button" class="linkbtn" data-act="copycosts">Carry over lines from day ${i}…</button> to pick which of yesterday’s lines to bring forward.` : ''}</p>${noQtyNote(d.costs)}${serialNote(J.daily.days, i)}${grid(`daily.days.${i}.costs`, COST_COLS, { add: 'Add cost line', foot: ['Today’s estimated cost', 'd.today'], cellCls: (r, k, key) => key === 'q' && needsQty(r) ? 'needq' : key === 'sn' && snClash(r) ? 'needq' : '' })}`;
+  <h2>Daily cost estimate</h2><p class="small muted" style="margin:-4px 0 8px">Today’s charges only — each new day starts at $0.00 so the report shows cost per day. The running total for the whole job stays up top and carries forward day to day.${days.length > 1 && !RO ? ` <button type="button" class="linkbtn" data-act="copycosts">Copy lines from another day…</button> to pick tools and charges from any day.` : ''}</p>${noQtyNote(d.costs)}${serialNote(J.daily.days, i)}${grid(`daily.days.${i}.costs`, COST_COLS, { add: 'Add cost line', foot: ['Today’s estimated cost', 'd.today'], cellCls: (r, k, key) => key === 'q' && needsQty(r) ? 'needq' : key === 'sn' && snClash(r) ? 'needq' : '' })}`;
 };
 
 /*TICKET*/
