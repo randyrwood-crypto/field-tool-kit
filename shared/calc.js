@@ -259,11 +259,35 @@ function districtUtil(rows) {
    Items whose quantity changes day to day (mileage, hours) at one price are summed into one line.
    A ticket line already carrying that serial or description is updated instead of duplicated. */
 /* same item? serial number first, then description (trimmed; capital letters and extra spaces ignored) */
+/* description words, so "RENTAL - XK90 POWER SWIVEL" and "Rental - Power Swivel XK90" read as the same thing */
+const descWords = v => String(v ?? '').toLowerCase().replace(/[^a-z0-9./]+/g, ' ').trim().split(' ').filter(Boolean);
+const descKey = v => [...new Set(descWords(v))].sort().join(' ');
+const GENERIC = new Set(['rental', 'sale', 'rent', 'the', 'w', 'w/', 'with', 'and', 'of', 'per', 'day', 'ea', 'each', '-']);
+/* do two descriptions name the same kind of thing? (enough shared words, ignoring words like "rental") */
+function descAlike(a, b) {
+  const A = new Set(descWords(a).filter(w => !GENERIC.has(w))), B = new Set(descWords(b).filter(w => !GENERIC.has(w)));
+  if (!A.size || !B.size) return true;
+  let n = 0; A.forEach(w => { if (B.has(w)) n++; });
+  return n / Math.min(A.size, B.size) >= 0.5;
+}
+/* same item? serial number first, then description (word order, capitals, spaces and punctuation ignored).
+   A serial typed on a line whose description is plainly a different item (a junk mill carrying a Kelley valve's serial)
+   is a mistake, not a match — those stay apart and are reported by serialConflicts. */
 function sameItem(a, b) {
   const n = v => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
-  const s1 = n(a.sn), s2 = n(b.sn); if (s1 && s2) return s1 === s2;
-  const d1 = n(a.desc), d2 = n(b.desc); return !!d1 && d1 === d2;
+  const s1 = n(a.sn), s2 = n(b.sn);
+  if (s1 && s2) return s1 === s2 && descAlike(a.desc, b.desc);
+  const d1 = descKey(a.desc), d2 = descKey(b.desc); return !!d1 && d1 === d2;
 }
+/* the same serial number on two different items anywhere in the daily reports */
+function serialConflicts(days) {
+  const by = {}; (days || []).forEach((d, i) => (d.costs || []).forEach(c => { const s = String(c.sn ?? '').trim().toUpperCase(); if (s && String(c.desc ?? '').trim()) (by[s] = by[s] || []).push({ day: i, desc: String(c.desc).trim() }); }));
+  const out = [];
+  Object.entries(by).forEach(([sn, es]) => { const kinds = []; es.forEach(e => { let k = kinds.find(k => descAlike(k[0].desc, e.desc)); if (!k) kinds.push(k = []); k.push(e); }); if (kinds.length > 1) out.push({ sn, items: kinds.map(k => ({ desc: k[0].desc, days: [...new Set(k.map(e => e.day))] })) }); });
+  return out;
+}
+/* a daily cost line with nothing to charge (no quantity and no price) is a note, not a charge: it is not copied */
+const chargeable = c => !!c && (String(c.desc ?? '').trim() || String(c.sn ?? '').trim()) && (num(c.p) != null || num(c.q) != null);
 /* report days already copied onto the ticket (by the lines' fromDays; older lines by their start-stop dates) */
 function ticketDays(days, lines) {
   const on = new Set();
@@ -308,7 +332,7 @@ function changedDays(days, lines) {
   const derived = (lines || []).filter(l => Array.isArray(l.fromDays) && l.fromDays.length);
   (days || []).forEach((d, i) => {
     if (!on.has(i)) return; const k = dk(d, i);
-    const es = (d.costs || []).filter(c => String(c.desc ?? '').trim() || String(c.sn ?? '').trim() || num(c.q) != null).map(c => ({ c }));
+    const es = (d.costs || []).filter(chargeable).map(c => ({ c }));
     const items = []; es.forEach(e => { let g = items.find(g => sameItem(g[0].c, e.c)); if (!g) items.push(g = []); g.push(e); });
     for (const g of items) {
       const ls = derived.filter(l => sameItem({ sn: l.item, desc: l.desc }, { sn: g[0].c.sn, desc: g[0].c.desc }));
@@ -327,7 +351,7 @@ function mergeDailyCosts(days, lines, opt = {}) {
   const dk = x => x.date || '#' + x.di, keyOf = i => (days[i] && days[i].date) || '#' + i;
   const S = new Set([...pick].map(keyOf));
   const groups = [];
-  (days || []).forEach((day, di) => (day.costs || []).filter(c => String(c.desc ?? '').trim() || String(c.sn ?? '').trim() || num(c.q) != null).forEach(c => {
+  (days || []).forEach((day, di) => (day.costs || []).filter(chargeable).forEach(c => {
     const e = { c, date: day.date || '', di };
     let g = groups.find(g => g.items.some(x => sameItem(x.c, c)));
     if (!g) groups.push(g = { items: [] });
@@ -388,4 +412,4 @@ function mergeDailyCosts(days, lines, opt = {}) {
 }
 const riskOf = s => { const l = num(s.l), e = num(s.e), c = num(s.c); return l && e && c ? l * e * c : null; };
 
-if (typeof module !== 'undefined') module.exports = { changedDays, moveWorkDates, remapDates, ticketDays, sameItem, sortActs, tallyHeads, reverseTally, FTS_OUT, ftsStatus, mergeDailyCosts, utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
+if (typeof module !== 'undefined') module.exports = { serialConflicts, descAlike, chargeable, changedDays, moveWorkDates, remapDates, ticketDays, sameItem, sortActs, tallyHeads, reverseTally, FTS_OUT, ftsStatus, mergeDailyCosts, utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };

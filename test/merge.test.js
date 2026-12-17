@@ -29,7 +29,7 @@ ok(a3.lines.find(l => l.item === 'PS-210').addDays === '2' && a3.added === 0, 'c
 ok([...C.ticketDays(days, a1.lines)].join() === '0,1' && [...C.ticketDays(days, a2.lines)].join() === '0,1,2', 'ticket knows which report days are on it');
 const legacy = [{ item: 'PS-210', desc: 'Power swivel', q: '1', min: '1850', add: '925', start: '2026-12-08', stop: '2026-12-09', minDays: '1', addDays: '1' }];
 ok(C.mergeDailyCosts(days, legacy, { days: [0, 1, 2] }).lines[0].addDays === '2', 'older ticket line (no day record): days inside its dates are not counted twice');
-ok(C.mergeDailyCosts(days, [{ item: 'PS-305', desc: 'x', q: '1' }], { days: [0, 1] }).lines[0].addDays === '0', 'hand-entered line without days gets the copied days');
+ok(C.mergeDailyCosts(days, [{ item: 'PS-305', desc: 'Power swivel', q: '1' }], { days: [0, 1] }).lines[0].addDays === '0', 'hand-entered line without days gets the copied days');
 // a daily report date changes: carried through the workbook and the work record
 { const j = { gi: { start: '2026-12-08', end: '2026-12-10' }, jsa: { date: '2026-12-08' }, obs: { date: '2026-12-09' }, bha: [{ date: '2026-12-08' }],
     ft: { lines: [{ item: 'PS-210', start: '2026-12-08', stop: '2026-12-10', fromDays: ['2026-12-08', '2026-12-09', '2026-12-10'] }, { item: 'X', start: '2026-12-09', stop: '2026-12-09', fromDays: ['2026-12-09'] }, { item: 'OLD', start: '2026-12-08', stop: '2026-12-08' }] } };
@@ -99,5 +99,19 @@ ok(C.mergeDailyCosts(days, [{ item: 'PS-305', desc: 'x', q: '1' }], { days: [0, 
     if (Math.abs(tk - dl) > 0.02 || !r.check.ok) { fails++; if (fails < 4) console.log('  mismatch', tk, dl, JSON.stringify(r.check.bad)); }
   }
   ok(!fails, 'random adds, changes and deletes on days already on the ticket: copying just those days keeps ticket = daily total (1500 workbooks)');
+}
+// the problems found on ticket 125114
+{ const ds = [
+    { date: '2026-12-15', costs: [{ sn: 'A28773', desc: 'RENTAL - 2 7/8 IF LOWER KELLEY VALVE', q: '1', p: '190', d: '20' }, { sn: 'BMT427', desc: 'RENTAL - POWER SWIVEL XK90', q: '1', p: '1250', d: '20' }] },
+    { date: '2026-12-16', costs: [{ desc: 'RENTAL - 3 5/8 OD 4 BLADED JUNK MILL', q: '', p: '' }, { desc: 'RENTAL - XK90 POWER SWIVEL', q: '', p: '' }] },
+    { date: '2026-12-17', costs: [{ sn: 'A28773', desc: 'RENTAL - 3 5/8 OD 4 BLADED JUNK MILL', q: '1', p: '750' }, { sn: 'A28773', desc: 'RENTAL - 2 7/8 IF LOWER KELLEY VALVE', q: '1', p: '136', d: '20' }, { sn: 'BMT427', desc: 'RENTAL - POWER SWIVEL XK90', q: '1', p: '1250', d: '20' }] }];
+  const r = C.mergeDailyCosts(ds, []);
+  const kv = r.lines.filter(l => /KELLEY/.test(l.desc)), jm = r.lines.filter(l => /JUNK MILL/.test(l.desc)), sw = r.lines.filter(l => /SWIVEL/.test(l.desc));
+  ok(kv.length === 1 && kv[0].addDays === '1' && kv[0].add === '136', 'Kelley valve: one line, its own two days');
+  ok(jm.length === 1 && jm[0].min === '750', 'junk mill with the wrong serial stays its own line, not merged into the Kelley valve');
+  ok(sw.length === 1 && sw[0].addDays === '1', 'swivel: no duplicate from a description with the words in a different order');
+  ok(!r.lines.some(l => C.tktLine(l) == null), 'lines with no quantity and no price are not copied');
+  const sc = C.serialConflicts(ds); ok(sc.length === 1 && sc[0].sn === 'A28773' && sc[0].items.length === 2, 'serial A28773 on two different items is reported');
+  ok(C.descAlike('RENTAL - XK90 POWER SWIVEL', 'Power swivel XK90') && !C.descAlike('2 7/8 IF lower Kelley valve', '3 5/8 OD 4 bladed junk mill'), 'description matching ignores word order, catches different items');
 }
 console.log(bad ? `merge tests: ${bad} failed` : 'merge tests: all passed'); process.exit(bad ? 1 : 0);

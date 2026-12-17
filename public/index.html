@@ -620,11 +620,35 @@ function districtUtil(rows) {
    Items whose quantity changes day to day (mileage, hours) at one price are summed into one line.
    A ticket line already carrying that serial or description is updated instead of duplicated. */
 /* same item? serial number first, then description (trimmed; capital letters and extra spaces ignored) */
+/* description words, so "RENTAL - XK90 POWER SWIVEL" and "Rental - Power Swivel XK90" read as the same thing */
+const descWords = v => String(v ?? '').toLowerCase().replace(/[^a-z0-9./]+/g, ' ').trim().split(' ').filter(Boolean);
+const descKey = v => [...new Set(descWords(v))].sort().join(' ');
+const GENERIC = new Set(['rental', 'sale', 'rent', 'the', 'w', 'w/', 'with', 'and', 'of', 'per', 'day', 'ea', 'each', '-']);
+/* do two descriptions name the same kind of thing? (enough shared words, ignoring words like "rental") */
+function descAlike(a, b) {
+  const A = new Set(descWords(a).filter(w => !GENERIC.has(w))), B = new Set(descWords(b).filter(w => !GENERIC.has(w)));
+  if (!A.size || !B.size) return true;
+  let n = 0; A.forEach(w => { if (B.has(w)) n++; });
+  return n / Math.min(A.size, B.size) >= 0.5;
+}
+/* same item? serial number first, then description (word order, capitals, spaces and punctuation ignored).
+   A serial typed on a line whose description is plainly a different item (a junk mill carrying a Kelley valve's serial)
+   is a mistake, not a match — those stay apart and are reported by serialConflicts. */
 function sameItem(a, b) {
   const n = v => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
-  const s1 = n(a.sn), s2 = n(b.sn); if (s1 && s2) return s1 === s2;
-  const d1 = n(a.desc), d2 = n(b.desc); return !!d1 && d1 === d2;
+  const s1 = n(a.sn), s2 = n(b.sn);
+  if (s1 && s2) return s1 === s2 && descAlike(a.desc, b.desc);
+  const d1 = descKey(a.desc), d2 = descKey(b.desc); return !!d1 && d1 === d2;
 }
+/* the same serial number on two different items anywhere in the daily reports */
+function serialConflicts(days) {
+  const by = {}; (days || []).forEach((d, i) => (d.costs || []).forEach(c => { const s = String(c.sn ?? '').trim().toUpperCase(); if (s && String(c.desc ?? '').trim()) (by[s] = by[s] || []).push({ day: i, desc: String(c.desc).trim() }); }));
+  const out = [];
+  Object.entries(by).forEach(([sn, es]) => { const kinds = []; es.forEach(e => { let k = kinds.find(k => descAlike(k[0].desc, e.desc)); if (!k) kinds.push(k = []); k.push(e); }); if (kinds.length > 1) out.push({ sn, items: kinds.map(k => ({ desc: k[0].desc, days: [...new Set(k.map(e => e.day))] })) }); });
+  return out;
+}
+/* a daily cost line with nothing to charge (no quantity and no price) is a note, not a charge: it is not copied */
+const chargeable = c => !!c && (String(c.desc ?? '').trim() || String(c.sn ?? '').trim()) && (num(c.p) != null || num(c.q) != null);
 /* report days already copied onto the ticket (by the lines' fromDays; older lines by their start-stop dates) */
 function ticketDays(days, lines) {
   const on = new Set();
@@ -669,7 +693,7 @@ function changedDays(days, lines) {
   const derived = (lines || []).filter(l => Array.isArray(l.fromDays) && l.fromDays.length);
   (days || []).forEach((d, i) => {
     if (!on.has(i)) return; const k = dk(d, i);
-    const es = (d.costs || []).filter(c => String(c.desc ?? '').trim() || String(c.sn ?? '').trim() || num(c.q) != null).map(c => ({ c }));
+    const es = (d.costs || []).filter(chargeable).map(c => ({ c }));
     const items = []; es.forEach(e => { let g = items.find(g => sameItem(g[0].c, e.c)); if (!g) items.push(g = []); g.push(e); });
     for (const g of items) {
       const ls = derived.filter(l => sameItem({ sn: l.item, desc: l.desc }, { sn: g[0].c.sn, desc: g[0].c.desc }));
@@ -688,7 +712,7 @@ function mergeDailyCosts(days, lines, opt = {}) {
   const dk = x => x.date || '#' + x.di, keyOf = i => (days[i] && days[i].date) || '#' + i;
   const S = new Set([...pick].map(keyOf));
   const groups = [];
-  (days || []).forEach((day, di) => (day.costs || []).filter(c => String(c.desc ?? '').trim() || String(c.sn ?? '').trim() || num(c.q) != null).forEach(c => {
+  (days || []).forEach((day, di) => (day.costs || []).filter(chargeable).forEach(c => {
     const e = { c, date: day.date || '', di };
     let g = groups.find(g => g.items.some(x => sameItem(x.c, c)));
     if (!g) groups.push(g = { items: [] });
@@ -749,7 +773,7 @@ function mergeDailyCosts(days, lines, opt = {}) {
 }
 const riskOf = s => { const l = num(s.l), e = num(s.e), c = num(s.c); return l && e && c ? l * e * c : null; };
 
-if (typeof module !== 'undefined') module.exports = { changedDays, moveWorkDates, remapDates, ticketDays, sameItem, sortActs, tallyHeads, reverseTally, FTS_OUT, ftsStatus, mergeDailyCosts, utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
+if (typeof module !== 'undefined') module.exports = { serialConflicts, descAlike, chargeable, changedDays, moveWorkDates, remapDates, ticketDays, sameItem, sortActs, tallyHeads, reverseTally, FTS_OUT, ftsStatus, mergeDailyCosts, utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
 
 </script>
 <script>
@@ -2902,7 +2926,7 @@ function importCostsDialog() {
           <td><div class="seg"><label><input type="radio" name="mt-${m.key}" data-id="${H(idOf(m))}" value="add"${c === 'add' ? ' checked' : ''}><span>Additional charge</span></label><label><input type="radio" name="mt-${m.key}" data-id="${H(idOf(m))}" value="new"${c === 'new' ? ' checked' : ''}><span>New line item${m.entries > 1 ? 's' : ''}</span></label></div></td></tr>`; }).join('')}
         </tbody></table></div>
         <p class="small" style="margin:8px 0 0"><button type="button" class="linkbtn" data-allmt="add">All additional charge</button> · <button type="button" class="linkbtn" data-allmt="new">All new line items</button></p>` : ''}`}
-      ${sel.size ? `<p class="small muted" style="margin:12px 0 4px"><b>3. Check.</b> Each item’s ticket line${'s'} must add up to the same money as its daily cost lines.</p>${chk(plan.check)}${noQtyList(days.filter((d, i) => sel.has(i)).length ? days.map((d, i) => sel.has(i) ? d : { costs: [] }) : [])}` : ''}
+      ${sel.size ? `<p class="small muted" style="margin:12px 0 4px"><b>3. Check.</b> Each item’s ticket line${'s'} must add up to the same money as its daily cost lines.</p>${chk(plan.check)}${serialNote(days)}${noQtyList(days.filter((d, i) => sel.has(i)).length ? days.map((d, i) => sel.has(i) ? d : { costs: [] }) : [])}` : ''}
       <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="btn ghost" data-close>Cancel</button><button type="button" class="btn pri" id="mt-go"${sel.size && plan.added + plan.merged + plan.removed ? '' : ' disabled'}>${!sel.size ? 'Copy to ticket' : plan.added + plan.merged + plan.removed ? `Copy ${sel.size} day${sel.size === 1 ? '' : 's'} to ticket` : 'Ticket already up to date'}</button></div>`;
     dlg._plan = plan;
   };
@@ -2932,6 +2956,12 @@ function noQtyNote(costs) {
   const n = (costs || []).filter(needsQty).length;
   return n ? `<div class="costchk bad" style="margin:0 0 8px"><b>⚠ ${n} line${n > 1 ? 's have' : ' has'} a price but no quantity</b> — ${n > 1 ? 'they are' : 'it is'} charged $0.00 today and on the ticket. Enter the quantity (usually 1) in the red box${n > 1 ? 'es' : ''}.</div>` : '';
 }
+/* the same serial number typed on two different items */
+const snClash = c => { const s = String((c && c.sn) ?? '').trim().toUpperCase(); return !!s && serialConflicts(J.daily.days).some(x => x.sn === s); };
+function serialNote(days, only) {
+  const L = serialConflicts(days).filter(x => only == null || x.items.some(it => it.days.includes(only))); if (!L.length) return '';
+  return `<div class="costchk bad" style="margin:0 0 8px"><b>⚠ Same serial number on different items</b> — ${L.map(x => `<b>${H(x.sn)}</b> is on ${x.items.map(it => `${H(it.desc)} (day ${it.days.map(n => n + 1).join(', ')})`).join(' and ')}`).join('; ')}. Check the serial number in the red box — the ticket keeps them as separate items.</div>`;
+}
 function noQtyList(days) {
   const L = noQtyLines(days); if (!L.length) return '';
   return `<div class="costchk bad" style="margin-top:8px"><b>⚠ ${L.length} daily cost line${L.length > 1 ? 's have' : ' has'} a price but no quantity, so ${L.length > 1 ? 'they are' : 'it is'} not charged:</b> ${L.map(x => `day ${x.day + 1} ${H(x.label)}`).join(' · ')}. Fill in the quantities on the daily report, then copy those days again.</div>`;
@@ -2960,7 +2990,7 @@ function costCheckDialog(c0) {
       <tr><td class="muted">Daily cost estimate — all days</td><td class="n muted">${money(dAll)}</td></tr>
     </tbody></table>
     <div class="costchk ${ok && !badRows.length ? 'good' : 'bad'}" style="margin-top:10px">${ok && !badRows.length ? '<b>✓ The ticket matches the daily cost estimate</b> for the days on it.' : `<b>⚠ Not matching.</b> ${badRows.map(r => `${H(r.label)}: daily ${money(r.daily)}, ticket ${money(r.ticket)}`).join(' · ') || 'A ticket line from a daily report was changed by hand after copying.'}`}
-      ${notOn.length ? `<br>Not on the ticket yet: day${notOn.length > 1 ? 's' : ''} ${notOn.map(i => i + 1).join(', ')} (${money(cents(sum(notOn.map(i => tot[i].today))))}).` : ''}</div>${noQtyList(days)}
+      ${notOn.length ? `<br>Not on the ticket yet: day${notOn.length > 1 ? 's' : ''} ${notOn.map(i => i + 1).join(', ')} (${money(cents(sum(notOn.map(i => tot[i].today))))}).` : ''}</div>${serialNote(days)}${noQtyList(days)}
     <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="btn pri" data-close>Close</button></div>`;
   dlg.onclick = ev => { if (ev.target.closest('[data-close]')) dlg.close(); };
   dlg.classList.add('wide'); dlg.addEventListener('close', () => dlg.classList.remove('wide'), { once: true }); dlg.showModal();
@@ -3011,7 +3041,7 @@ V.daily = () => {
   </div>
   <h2>Job activity</h2><p class="small muted" style="margin:-4px 0 8px">Lines keep themselves in time order — enter a time and the line moves to where it belongs. A line with no time stays under the line above it.</p>${grid(`daily.days.${i}.acts`, acols, { add: 'Add activity line' })}
   ${src ? `<div class="row" style="margin-top:10px;align-items:center"><span class="small muted">Add milled plugs from the ${src === 'plugs' ? 'plug milling' : 'CT milling'} log:</span><div class="fld" style="flex:0 1 7em"><label for="pfrom">From plug #</label><input id="pfrom" inputmode="numeric"></div><div class="fld" style="flex:0 1 7em"><label for="pto">To plug #</label><input id="pto" inputmode="numeric"></div><button type="button" class="btn sm" data-act="plugremarks" data-src="${src}">Add plug remarks</button></div>` : ''}
-  <h2>Daily cost estimate</h2><p class="small muted" style="margin:-4px 0 8px">Today’s charges only — each new day starts at $0.00 so the report shows cost per day. The running total for the whole job stays up top and carries forward day to day.${i > 0 && !RO ? ` <button type="button" class="linkbtn" data-act="copycosts">Carry over lines from day ${i}…</button> to pick which of yesterday’s lines to bring forward.` : ''}</p>${noQtyNote(d.costs)}${grid(`daily.days.${i}.costs`, COST_COLS, { add: 'Add cost line', foot: ['Today’s estimated cost', 'd.today'], cellCls: (r, k, key) => key === 'q' && needsQty(r) ? 'needq' : '' })}`;
+  <h2>Daily cost estimate</h2><p class="small muted" style="margin:-4px 0 8px">Today’s charges only — each new day starts at $0.00 so the report shows cost per day. The running total for the whole job stays up top and carries forward day to day.${i > 0 && !RO ? ` <button type="button" class="linkbtn" data-act="copycosts">Carry over lines from day ${i}…</button> to pick which of yesterday’s lines to bring forward.` : ''}</p>${noQtyNote(d.costs)}${serialNote(J.daily.days, i)}${grid(`daily.days.${i}.costs`, COST_COLS, { add: 'Add cost line', foot: ['Today’s estimated cost', 'd.today'], cellCls: (r, k, key) => key === 'q' && needsQty(r) ? 'needq' : key === 'sn' && snClash(r) ? 'needq' : '' })}`;
 };
 
 /* ---------- Field ticket in the standard signature-page layout ----------
