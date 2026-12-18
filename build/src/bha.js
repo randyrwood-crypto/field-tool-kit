@@ -71,7 +71,7 @@ function bhaSvg(b, o) {
   const colW = Math.max(o.minCol || 40, Math.min(o.maxCol || 84, W * 0.32, (fitH - 60) * 0.55 / ratio)), x0 = 8, cx = x0 + colW / 2, top = 34, X = s => H(s);
   const nat = tools.map(t => { const T = TOOL[t.tid]; return colW * (T ? T.h / T.w : 1.2); });
   const avail = o.print ? Math.max(fitH - 60, nat.reduce((s, h) => s + h, 0) * 1.15) : Math.max(fitH - 60, nat.reduce((s, h) => s + h, 0) * 1.6);   /* room to lengthen long tools (tighter on paper) */
-  const gap = o.print ? 25 : 32, f1s = o.print ? 11 : 12.5, f2s = o.print ? 9.5 : 11;
+  const gap = o.print ? 35 : 44, f1s = o.print ? 11 : 12.5, f2s = o.print ? 9.5 : 11;   /* three label lines: name / OD · ID / length · top */
   const len = tools.map(t => Math.max(0, num(t.len) || 0));
   const heightsFor = a => nat.map((h, i) => TOOL[tools[i].tid] ? Math.max(h, a * Math.sqrt(len[i])) : h);
   let lo = 0, hi = 1e4;
@@ -95,10 +95,12 @@ function bhaSvg(b, o) {
   const lim = yb - 18; if (prev > lim) { let p2 = lim; for (let q = labs.length - 1; q >= 0; q--) { labs[q].y = Math.min(labs[q].y, p2); p2 = labs[q].y - gap; } prev = Math.max(...labs.map(l => l.y)); }
   const maxCh = Math.max(12, Math.floor((W - lx - 4) / 6.6)), cut = s => s.length > maxCh ? s.slice(0, maxCh - 1) + '…' : s;
   labs.forEach(l => {
-    const r = c.rows[l.i], od = num(l.t.od);
+    const r = c.rows[l.i], od = num(l.t.od), id = num(l.t.id);
     g += `<polyline points="${x0 + colW + 3},${l.toolY} ${lx - 10},${l.toolY} ${lx - 3},${l.y - 4}" fill="none" stroke="#9a9a9a" stroke-width="1"/>`;
     g += `<text x="${lx}" y="${l.y - 1}" font-size="${f1s}" font-weight="700" fill="#000">${X(cut((l.i + 1) + '. ' + (l.t.desc || (l.T ? l.T.name : 'Tool'))))}</text>`;
-    g += `<text x="${lx}" y="${l.y + f2s + 2}" font-size="${f2s}" fill="#000">${X(cut([od != null ? l.t.od + '" OD' : '', num(l.t.len) != null ? f2(num(l.t.len)) + ' ft' : '', r.depthTop != null ? 'top ' + f2(r.depthTop) : ''].filter(Boolean).join(' · ')))}</text>`;
+    const l2 = [od != null ? l.t.od + '" OD' : '', id != null ? l.t.id + '" ID' : ''].filter(Boolean).join(' · '), l3 = [num(l.t.len) != null ? f2(num(l.t.len)) + ' ft' : '', r.depthTop != null ? 'top ' + f2(r.depthTop) : ''].filter(Boolean).join(' · ');
+    const lines = [l2, l3].filter(Boolean);
+    lines.forEach((t, k) => { g += `<text x="${lx}" y="${l.y + (f2s + 2) * (k + 1)}" font-size="${f2s}" fill="#000">${X(cut(t))}</text>`; });
   });
   const by = Math.max(yb + 18, prev + gap), Ht = by + 12;
   g += `<line x1="0" x2="${W - 4}" y1="${yb + 1}" y2="${yb + 1}" stroke="#2563EB" stroke-width="3"/><text x="0" y="${by}" font-size="11" fill="#000">Bottom${num(w.bottom) ? ' @ ' + f2(num(w.bottom)) + ' ft MD' : ''} · ${f2(c.total)} ft BHA · not to scale</text>`;
