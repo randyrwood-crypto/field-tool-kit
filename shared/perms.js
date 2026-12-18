@@ -87,8 +87,10 @@
   const TOOL_STATUS = { available: 'Available', on_job: 'On job', inspection: 'Inspection', repair: 'Repair', sold: 'Sold', lost: 'Lost in hole', retired: 'Retired' };
   const canSeeTools = (u, district) => !!u && (COMPANY_WIDE.includes(u.role) || same(district, u.district));
   const canManageTools = (u, district) => !!u && (u.role === 'admin' || (['manager', 'dispatcher'].includes(u.role) && same(district, u.district)));   // add, edit, inspect
+  /* dispatch log (load-out sheet): whoever can edit the workbook, plus the district's dispatchers (they fill it at load-out) */
+  const canEditDispatch = (u, job) => !!u && !!job && !isArchived(job) && statusOf(job) !== 'submitted' && (canEditJob(u, job) || (u.role === 'dispatcher' && same(u.district, job.district)));
   const canMoveTools = (u, job) => !!u && !!job && !isArchived(job) && statusOf(job) !== 'submitted' && (canEditJob(u, job) || canManageTools(u, job.district));   // check out / check in on a workbook
   const canEditSettings = u => !!u && u.role === 'admin';            // districts, company remit-to, tax rate
 
-  return { ROLES, ROLE_NAMES, COMPANY_WIDE, TOOL_STATUS, canSeeTools, canManageTools, canMoveTools, isBilling, canInvoice, canArchive, canEditUtil, canSetFtsStatus, canExportInvoices, canEditPriceBook, STATUS, statusOf, isArchived, canFinalize, canApprove, canReopen, canReassign, canAttach, canRemoveFile, onCrew, crewIds, canSetCrew, canBeOnCrew, canViewJob, canEditJob, canCreateJob, canDeleteJob, canAssign, manageableRoles, canSeeTeam, canManageUser, canSeeUser, canEditSettings, same };
+  return { canEditDispatch, ROLES, ROLE_NAMES, COMPANY_WIDE, TOOL_STATUS, canSeeTools, canManageTools, canMoveTools, isBilling, canInvoice, canArchive, canEditUtil, canSetFtsStatus, canExportInvoices, canEditPriceBook, STATUS, statusOf, isArchived, canFinalize, canApprove, canReopen, canReassign, canAttach, canRemoveFile, onCrew, crewIds, canSetCrew, canBeOnCrew, canViewJob, canEditJob, canCreateJob, canDeleteJob, canAssign, manageableRoles, canSeeTeam, canManageUser, canSeeUser, canEditSettings, same };
 });

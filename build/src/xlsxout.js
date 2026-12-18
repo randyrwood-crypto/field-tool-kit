@@ -59,6 +59,42 @@ async function buildXlsx(j) {
     return r + 1;
   };
 
+  /* Dispatch log: header fields shared with job setup are formulas pointing at General Info */
+  if (j.mods.dl && j.dl) {
+    const d = j.dl, pipe = (j.tally && j.tally.pipe) || {}, w = ((j.bha || [])[0] || {}).well || {};
+    const ws = sheet('Dispatch Log', 'FFF3E700', [6, 14, 40, 7, 7, 6, 7, 8, 8, 6, 6, 6, 12, 7], true);
+    let r = head(ws, 'Dispatch log sheet / product removal record — fishing & thru-tubing', jobName(j), 14);
+    const dtv = v => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(v || ''); return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])) : null; };
+    const items = [['Date & time of call', { v: dtv(d.callAt), fmt: 'm/d/yyyy h:mm AM/PM' }], ['Customer name', { k: 'customer' }], ['Lease & well #', { formula: `TRIM(${GI.lease}&" "&${GI.well})`, result: [g.lease, g.well].filter(Boolean).join(' ') }],
+      ['County / parish', { k: 'county' }], ['State', { k: 'state' }], ['Start date', { k: 'start', fmt: DATE }], ['Customer rep', { k: 'dayCo' }], ['Customer PO / AFE / network #', { k: 'afe' }], ['Field', { k: 'field' }],
+      ['Rig', { k: 'rig' }], ['DT number', { k: 'ticket' }], ['Customer rep phone', { k: 'coPhone' }], ['Trucking company', { k: 'shipVia' }], ['Ship date / time', { v: dtv(d.shipAt), fmt: 'm/d/yyyy h:mm AM/PM' }], ['Comments', { v: d.comments }],
+      ['Directions / coordinates', { v: d.directions }], ['CSG / OH size & wt', { k: 'hole' }], ['TBG size & wt', { v: d.tbg || [pipe.tbgOd && pipe.tbgOd + '"', pipe.tbgWt && pipe.tbgWt + '#', pipe.tbgThread].filter(Boolean).join(' ') }],
+      ['Workstring size, wt, connection', { k: 'workString' }], ['Drill collar size', { k: 'collars' }], ['Washpipe size & wt', { v: d.washpipe }], ['CSG drift ID', { v: d.drift || w.csgId || pipe.csgId }], ['TBG upset OD', { v: d.upset }],
+      ['TBG collar / tool jt OD', { v: d.collarOd }], ['Inspection #1 (warehouse)', { v: d.insp1 }], ['Inspection #2 (ops coord / mgr)', { v: d.insp2 }], ['Inspection #3 (FTS running job)', { v: d.insp3 || g.daySup }]];
+    const spans = [[1, 2, 3, 4], [5, 7, 8, 9], [10, 12, 13, 14]];
+    for (let i = 0; i < items.length; i += 3) {
+      items.slice(i, i + 3).forEach(([l, o], s) => { const [a0, a1, b0, b1] = spans[s]; lab(ws.getCell(r, a0), l); if (a1 > a0) ws.mergeCells(r, a0, r, a1);
+        const c = ws.getCell(r, b0);
+        if (o.k && GI[o.k]) { c.value = { formula: `IF(${GI[o.k]}="","",${GI[o.k]})`, result: o.fmt === DATE ? D(g[o.k]) || '' : g[o.k] || '' }; c.font = F(); c.border = bord; if (o.fmt) c.numFmt = o.fmt; }
+        else if (o.formula) { c.value = { formula: o.formula, result: o.result }; c.font = F(); c.border = bord; }
+        else inp(c, o.v == null ? '' : o.v, o.fmt);
+        if (b1 > b0) ws.mergeCells(r, b0, r, b1); });
+      ws.getRow(r).height = 22; r++;
+    }
+    r++;
+    const t0 = r + 2, rows = (d.tools || []).filter(t => ['q', 'sn', 'desc', 'id', 'od', 'len'].some(k => String(t[k] ?? '').trim())), nRows = Math.max(rows.length + 10, 18), t1 = t0 + nRows - 1;
+    lab(ws.getCell(r, 1), 'Min. restriction BHA must pass through — MIN ID'); ws.mergeCells(r, 1, r, 3);
+    const mi = ws.getCell(r, 4); if (num(d.minId) != null) inp(mi, num(d.minId)); else fx(mi, `IF(COUNT(D${t0}:D${t1})=0,"",MIN(D${t0}:D${t1}))`, dlSizes(rows).minId, '0.000', true);
+    lab(ws.getCell(r, 6), 'Maximum fishable OD — MAX OD'); ws.mergeCells(r, 6, r, 9);
+    const mo = ws.getCell(r, 10); if (num(d.maxOd) != null) inp(mo, num(d.maxOd)); else fx(mo, `IF(COUNT(E${t0}:E${t1},G${t0}:G${t1})=0,"",MAX(E${t0}:E${t1},G${t0}:G${t1}))`, dlSizes(rows).maxOd, '0.000', true);
+    r += 1;
+    r = thead(ws, r, ['Qty', 'Serial number', 'Description', 'ID', 'OD', 'GR', 'FN OD', 'FN length', 'Length', 'Insp 1st', 'Insp 2nd', 'Insp 3rd', 'Checked back in', 'Used?']);
+    rows.concat(Array(nRows - rows.length).fill({})).forEach(t => {
+      const nv = v => num(v) != null ? num(v) : (v || '');
+      [nv(t.q), t.sn || '', t.desc || '', nv(t.id), nv(t.od), t.gr || '', nv(t.fnOd), nv(t.fnLen), nv(t.len), t.i1 || '', t.i2 || '', t.i3 || ''].forEach((v, k) => inp(ws.getCell(r, k + 1), v));
+      inp(ws.getCell(r, 13), D(t.back), DATE); inp(ws.getCell(r, 14), t.used || ''); r++; });
+    r++; lab(ws.getCell(r, 1), 'Signature'); ws.mergeCells(r, 1, r, 2); inp(ws.getCell(r, 3), d.signName || ''); lab(ws.getCell(r, 4), 'Date'); ws.mergeCells(r, 4, r, 5); inp(ws.getCell(r, 6), D(d.signDate), DATE); ws.mergeCells(r, 6, r, 8);
+  }
   /* Daily reports: one sheet per day; previous total links to the day before */
   if (j.mods.daily) {
     let prevRef = null; const tot = dailyTotals(j.daily);

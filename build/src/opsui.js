@@ -704,13 +704,20 @@ function assetSuggest(el) {
   const out = []; for (const [s, a] of ASSETS) { if (s.startsWith(k)) { out.push(`<option value="${H(a.serial)}">${H(a.description)}${a.rate1 != null ? ' · ' + H(money(a.rate1)) : ''}</option>`); if (out.length >= 15) break; } }
   dl.innerHTML = out.join('');
 }
-const isSerialField = p => /^ft\.lines\.\d+\.item$/.test(p || '') || /^daily\.days\.\d+\.costs\.\d+\.sn$/.test(p || '');
+const isSerialField = p => /^ft\.lines\.\d+\.item$/.test(p || '') || /^daily\.days\.\d+\.costs\.\d+\.sn$/.test(p || '') || /^dl\.tools\.\d+\.sn$/.test(p || '') || /^bha\.\d+\.tools\.\d+\.sn$/.test(p || '');
 document.addEventListener('input', e => { const el = e.target; if (isSerialField(el.dataset.p) || el.id === 'at-serial') assetSuggest(el); });
 document.addEventListener('change', async e => {
   const el = e.target, p = el.dataset.p;
   if (el.id === 'at-serial') { const a = await assetLookup(el.value); if (a) { const c = $('#at-cat'); if (c && !c.value) c.value = a.description; toast(`${a.serial}: ${a.description}`); } return; }
   if (!isSerialField(p) || RO || !J) return;
-  const a = await assetLookup(el.value); if (!a) { if (el.value.trim() && ASSETS && ASSETS.size) toast(`${el.value.trim()} is not in the asset list — fill the line in by hand.`); return; }
+  const a = await assetLookup(el.value);
+  let m0;
+  /* dispatch log: asset list + BHA + tool register + the OD in the description */
+  if ((m0 = /^dl\.tools\.(\d+)\.sn$/.exec(p))) { const t = J.dl.tools[+m0[1]]; if (t) dlSerialChanged(t, a); return; }
+  /* BHA tool: sizes from the dispatch log line with that serial, description from the asset list */
+  if ((m0 = /^bha\.(\d+)\.tools\.(\d+)\.sn$/.exec(p))) { const bt = J.bha[+m0[1]] && J.bha[+m0[1]].tools[+m0[2]]; if (!bt) return;
+    let n = bhaFromDispatch(bt); if (a && !String(bt.desc || '').trim()) { bt.desc = a.description; n++; }
+    if (n) { touch(); render(); toast(`${String(bt.sn).trim()}: filled from the ${a ? 'asset list and ' : ''}dispatch log`); } return; } if (!a) { if (el.value.trim() && ASSETS && ASSETS.size) toast(`${el.value.trim()} is not in the asset list — fill the line in by hand.`); return; }
   let m;
   if ((m = /^ft\.lines\.(\d+)\.item$/.exec(p))) fillTicketLine(J.ft.lines[+m[1]], a);
   else if ((m = /^daily\.days\.(\d+)\.costs\.(\d+)\.sn$/.exec(p))) fillCostLine(J.daily.days[+m[1]].costs[+m[2]], a, +m[1]);

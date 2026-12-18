@@ -410,6 +410,27 @@ function mergeDailyCosts(days, lines, opt = {}) {
   const check = { daily: dailyNow, ticket: ticketNow, change: cents(after - before), items: checks, bad, ok: !bad.length };
   return { lines: out, added, merged, removed, groups: groups.length, matches, check };
 }
+/* ---------- dispatch log ----------
+   Header fields that ARE the job setup fields (one value, edited from either place). The rest of the log lives in data.dl. */
+const DL_GI = ['customer', 'lease', 'well', 'county', 'state', 'start', 'dayCo', 'coPhone', 'afe', 'field', 'rig', 'ticket', 'shipVia', 'workString', 'collars', 'hole', 'daySup'];
+/* a dispatcher saving only the dispatch log: take everything else from the saved workbook */
+function dispatchOnly(saved, incoming) {
+  const out = JSON.parse(JSON.stringify(saved || {})); out.gi = out.gi || {};
+  out.dl = incoming && incoming.dl ? incoming.dl : out.dl;
+  DL_GI.forEach(k => { if (incoming && incoming.gi && k in incoming.gi) out.gi[k] = incoming.gi[k]; });
+  if (incoming && incoming.mods && 'dl' in incoming.mods) { out.mods = out.mods || {}; out.mods.dl = incoming.mods.dl; }
+  return out;
+}
+/* the OD written in a description: 4-5/8" OD, 3.625 OD, 2 1/16" OD */
+function odFromDesc(s) {
+  const m = /(\d+(?:\.\d+)?)(?:\s*[- ]\s*(\d+)\s*\/\s*(\d+))?\s*(?:"|''|in\.?)?\s*O\.?D\b/i.exec(String(s || '')); if (!m) return '';
+  const v = +m[1] + (m[2] ? +m[2] / +m[3] : 0); return v > 0 && v < 40 ? String(+v.toFixed(4)) : '';
+}
+/* smallest ID and largest OD among the tools going out (what has to pass through / what can be fished) */
+function dlSizes(tools) {
+  const ids = (tools || []).map(t => num(t.id)).filter(v => v != null && v > 0), ods = (tools || []).flatMap(t => [num(t.od), num(t.fnOd)]).filter(v => v != null && v > 0);
+  return { minId: ids.length ? Math.min(...ids) : null, maxOd: ods.length ? Math.max(...ods) : null };
+}
 const riskOf = s => { const l = num(s.l), e = num(s.e), c = num(s.c); return l && e && c ? l * e * c : null; };
 
-if (typeof module !== 'undefined') module.exports = { serialConflicts, descAlike, chargeable, changedDays, moveWorkDates, remapDates, ticketDays, sameItem, sortActs, tallyHeads, reverseTally, FTS_OUT, ftsStatus, mergeDailyCosts, utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };
+if (typeof module !== 'undefined') module.exports = { DL_GI, dispatchOnly, odFromDesc, dlSizes, serialConflicts, descAlike, chargeable, changedDays, moveWorkDates, remapDates, ticketDays, sameItem, sortActs, tallyHeads, reverseTally, FTS_OUT, ftsStatus, mergeDailyCosts, utilization, districtUtil, personJobDays, workedDays, creditWork, jobDates, jobRunningTotal, num, sum, lineAmt, tktLine, ticketCalc, migrateTicket, jobSummary, cents, dailyTotals, ticketTotals, plugStats, ctStats, tallyCalc, bhaCalc, bha2Calc, cap, annCap, riskOf };

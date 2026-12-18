@@ -6,6 +6,25 @@ function sections(j, keys, opt = {}) {
   const T = (head, rows, o = {}) => ({ t: { head, rows: rows.map(r => r.map(c => c == null ? '' : String(c))), num: o.num || [], foot: o.foot || [], fills: o.fills || null } });
   const pct = d => num(d) ? d + '%' : '';
   if (keys.includes('setup')) sec('General information', 'Job setup', [{ kv: GI_L.concat(GI_R).filter(x => typeof x !== 'string').map(x => [x[1], x[2] === 'date' ? usDate(g[x[0]]) : g[x[0]]]), cols: 4 }]);
+  if (keys.includes('dl') && j.dl) {
+    /* dispatch log / product removal record — landscape like the paper form */
+    const d = j.dl, pipe = (j.tally && j.tally.pipe) || {}, w = ((j.bha || [])[0] || {}).well || {};
+    const dt = v => { const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/.exec(v || ''); if (!m) return v || ''; const h = +m[2]; return `${usDate(m[1])} ${h % 12 || 12}:${m[3]} ${h < 12 ? 'AM' : 'PM'}`; };
+    const tbg = d.tbg || [pipe.tbgOd && pipe.tbgOd + '"', pipe.tbgWt && pipe.tbgWt + '#', pipe.tbgThread].filter(Boolean).join(' ');
+    const tools = (d.tools || []).filter(t => ['q', 'sn', 'desc', 'id', 'od', 'len'].some(k => String(t[k] ?? '').trim()));
+    const sz = dlSizes(tools), f = v => v == null ? '' : String(+(+v).toFixed(3));
+    sec('Dispatch log sheet / product removal record', 'Fishing & thru-tubing', [
+      { kv: [['Date & time of call', dt(d.callAt)], ['Customer name', g.customer], ['Lease & well #', [g.lease, g.well].filter(Boolean).join(' ')], ['County / parish', g.county], ['State', g.state], ['Start date', usDate(g.start)],
+        ['Customer rep', g.dayCo], ['Customer PO / AFE / network #', g.afe], ['Field', g.field], ['Rig', g.rig], ['DT number', g.ticket], ['Customer rep phone', g.coPhone],
+        ['Trucking company', g.shipVia], ['Ship date / time', dt(d.shipAt)], ['Comments', d.comments], ['Directions / coordinates', d.directions],
+        ['CSG / OH size & wt', g.hole], ['TBG size & wt', tbg], ['Workstring size, wt, connection', g.workString], ['Drill collar size', g.collars], ['Washpipe size & wt', d.washpipe],
+        ['CSG drift ID', d.drift || w.csgId || pipe.csgId], ['TBG upset OD', d.upset], ['TBG collar / tool jt OD', d.collarOd],
+        ['Inspection #1 (warehouse)', d.insp1], ['Inspection #2 (ops coord / manager)', d.insp2], ['Inspection #3 (FTS running job)', d.insp3 || g.daySup]], cols: 4 },
+      { kv: [['Min. restriction (BHA must pass through) — MIN ID', f(num(d.minId) ?? sz.minId)], ['Maximum fishable OD — MAX OD', f(num(d.maxOd) ?? sz.maxOd)]], cols: 4 },
+      T(['Qty', 'Serial number', 'Description', 'ID', 'OD', 'GR', 'FN OD', 'FN len', 'Length', '1st', '2nd', '3rd', 'Checked back in', 'Used?'],
+        tools.concat(Array(Math.max(0, 9 - tools.length)).fill({})).map(t => [t.q, t.sn, t.desc, t.id, t.od, t.gr, t.fnOd, t.fnLen, t.len, t.i1, t.i2, t.i3, usDate(t.back), t.used]), { num: [0, 3, 4, 6, 7, 8] }),
+      { kv: [['Dispatched by (signature)', d.signName], ['Date', usDate(d.signDate)]], cols: 4 }], true);
+  }
   if (keys.includes('daily')) {
     const tot = dailyTotals(j.daily);
     j.daily.days.forEach((d, i) => {

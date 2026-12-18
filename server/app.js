@@ -249,7 +249,7 @@ function createApp(pool, opts = {}) {
   const jobOut = (row, u, names, files) => ({ work_summary: row.work !== undefined ? workSummary(row, names) : undefined, status: row.status || 'active', status_log: jsonCol(row.status_log).map(e => ({ ...e, by_name: names[e.by] || '' })), file_count: files ? (files[row.id] || 0) : undefined,
     can_finalize: P.canFinalize(u, row), can_approve: P.canApprove(u, row), can_invoice: P.canInvoice(u, row), can_move_tools: P.canMoveTools(u, row), invoice_summary: invSummary(row), can_reopen: P.canReopen(u, row), can_reassign: P.canReassign(u, row), can_attach: P.canAttach(u, row), id: row.id, owner_id: row.owner_id, owner_name: names[row.owner_id] || 'Unassigned', crew: crewOf(row), crew_names: crewOf(row).map(id => names[id] || 'Removed account'), can_set_crew: P.canSetCrew(u, { ...row, crew: crewOf(row) }), district: row.district, customer: row.customer, well: row.well, ticket: row.ticket,
     start_date: row.start_date, job_type: row.job_type, amount: row.amount == null ? null : Number(row.amount), version: row.version, updated_at: row.updated_at, updated_by_name: names[row.updated_by] || '',
-    can_edit: P.canEditJob(u, row), can_delete: P.canDeleteJob(u, row), archived: !!row.archived, can_archive: P.canArchive(u, row), last_open_at: row.last_open_at || row.created_at || null });
+    can_edit: P.canEditJob(u, row), can_dispatch: P.canEditDispatch(u, row), can_delete: P.canDeleteJob(u, row), archived: !!row.archived, can_archive: P.canArchive(u, row), last_open_at: row.last_open_at || row.created_at || null });
   const summaryCols = (data, district) => { const s = C.jobSummary(data); return [s.customer, s.well, s.ticket, s.start, s.jobType, s.amount, district]; };
 
   app.get('/api/jobs', auth, wrap(async (req, res) => {
@@ -314,11 +314,17 @@ function createApp(pool, opts = {}) {
   app.put('/api/jobs/:id', auth, wrap(async (req, res) => {
     const cur0 = (await q(`SELECT * FROM jobs WHERE id = $1`, [req.params.id])).rows[0], cur = cur0 && { ...cur0, crew: crewOf(cur0) };
     if (!cur || !P.canViewJob(req.user, cur)) return err(res, 404, 'Workbook not found.');
-    if (!P.canEditJob(req.user, cur)) return err(res, 403, cur.status === 'approved' ? 'This workbook is archived. A manager can reopen it.' : cur.status === 'submitted' ? 'This workbook is finalized and waiting for approval. A manager can send it back for changes.' : 'You can view and print this workbook but not change it.');
-    const data = req.body?.data; if (!data || typeof data !== 'object' || !data.gi) return err(res, 400, 'Missing workbook data.');
+    const dispatchSave = !P.canEditJob(req.user, cur) && P.canEditDispatch(req.user, cur);
+    if (!P.canEditJob(req.user, cur) && !dispatchSave) return err(res, 403, cur.status === 'approved' ? 'This workbook is archived. A manager can reopen it.' : cur.status === 'submitted' ? 'This workbook is finalized and waiting for approval. A manager can send it back for changes.' : 'You can view and print this workbook but not change it.');
+    let data = req.body?.data; if (!data || typeof data !== 'object' || !data.gi) return err(res, 400, 'Missing workbook data.');
+    if (dispatchSave) {
+      const crewNow = JSON.stringify([...crewOf(cur)].sort()), crewNew = Array.isArray(req.body.crew) ? JSON.stringify(req.body.crew.map(Number).sort()) : crewNow;
+      if (crewNew !== crewNow || (req.body.owner_id != null && Number(req.body.owner_id) !== Number(cur.owner_id))) return err(res, 403, 'A dispatcher can fill in the dispatch log but cannot change the crew or the lead tool hand.');
+      data = C.dispatchOnly(objCol(cur.data), data);   /* a dispatcher changes the dispatch log and its header only */
+    }
     const conflict = async row => { const names = await nameOf([row.owner_id, row.updated_by]); return res.status(409).json({ error: 'Someone else saved this workbook since you opened it.', version: row.version, current: { ...jobOut(row, req.user, names), data: row.data } }); };
     if (Number(req.body.version) !== cur.version) return conflict(cur);
-    const a = await resolveOwnerDistrict(req, req.body, cur); if (a.error) return err(res, 403, a.error);
+    const a = dispatchSave ? { ownerId: cur.owner_id, district: cur.district, crew: crewOf(cur) } : await resolveOwnerDistrict(req, req.body, cur); if (a.error) return err(res, 403, a.error);
     data.id = cur.id; data.gi.district = a.district;
     if (JSON.stringify(data).length > 2.5e6) return err(res, 413, 'Workbook is too large.');
     const s = summaryCols(data, a.district);

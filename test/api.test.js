@@ -346,10 +346,21 @@ const { createApp, migrate } = require('../server/app');
   // editing
   const full = async (a, id) => (await a.get('/api/jobs/' + id)).body;
   let w = await full(dispatcher, jA.id); ok(w.can_edit === false && w.data.gi.lease === 'Alpha', 'dispatcher can open (print) but not edit');
-  ok((await dispatcher.put('/api/jobs/' + jA.id).set(H).send({ data: w.data, version: w.version })).status === 403, 'dispatcher PUT refused');
+  // dispatch log: the district's dispatcher fills it in at load-out, but cannot change the rest of the workbook
+  { ok(w.can_dispatch === true, 'dispatcher can fill in the dispatch log');
+    const d2 = JSON.parse(JSON.stringify(w.data));
+    d2.dl = { callAt: '2026-12-18T07:30', tools: [{ q: '1', sn: 'PS-210', desc: 'Power swivel', od: '4.5', i1: 'AR' }] };
+    d2.gi.rig = 'Rig 7 (from dispatch)'; d2.ft = { lines: [{ desc: 'sneaky line', q: '1', min: '9999' }] }; d2.gi.customer = w.data.gi.customer;
+    r = await dispatcher.put('/api/jobs/' + jA.id).set(H).send({ data: d2, version: w.version });
+    ok(r.status === 200, 'dispatcher saves the dispatch log');
+    const w2 = await full(admin, jA.id);
+    ok(w2.data.dl && w2.data.dl.tools[0].sn === 'PS-210' && w2.data.gi.rig === 'Rig 7 (from dispatch)', 'dispatch log and its header fields (shared with job setup) are saved');
+    ok(JSON.stringify(w2.data.ft) === JSON.stringify(w.data.ft), 'the rest of the workbook is not changed by a dispatcher');
+    ok((await dispatcher.put('/api/jobs/' + jA.id).set(H).send({ data: w2.data, version: w2.version, crew: [ftsB.id] })).status === 403, 'dispatcher cannot change the crew');
+    w = await full(dispatcher, jA.id); }
   ok((await sales.put('/api/jobs/' + jA.id).set(H).send({ data: w.data, version: w.version })).status === 403, 'sales PUT refused');
   w = await full(managerK, jA.id); w.data.gi.rig = 'Rig 9';
-  r = await managerK.put('/api/jobs/' + jA.id).set(H).send({ data: w.data, version: w.version }); ok(r.status === 200 && r.body.version === 2, 'manager edits district workbook');
+  r = await managerK.put('/api/jobs/' + jA.id).set(H).send({ data: w.data, version: w.version }); ok(r.status === 200 && r.body.version === w.version + 1, 'manager edits district workbook');
   ok((await ftsAa.put('/api/jobs/' + jA.id).set(H).send({ data: w.data, version: w.version })).status === 409, 'stale save is refused (version check)');
   w = await full(ftsAa, jA.id); r = await ftsAa.put('/api/jobs/' + jA.id).set(H).send({ data: w.data, version: w.version }); ok(r.status === 200, 'FTS edits own workbook');
   w = await full(managerK, jA.id); r = await managerK.put('/api/jobs/' + jA.id).set(H).send({ data: w.data, version: w.version, owner_id: ftsB.id }); ok(r.status === 200 && r.body.owner_id === ftsB.id, 'manager reassigns tool hand within district');
